@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "Batteri lavt eller opladt"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Denne enheds batteri"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Batteri: {percent}%"
@@ -731,11 +726,6 @@ msgstr "Tegneplade"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Slip filer, tekst eller links her, eller"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Under et opkald på denne enhed"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1309,11 +1299,6 @@ msgstr "Lås skærmen"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Låser"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Log"
 
@@ -1405,11 +1390,6 @@ msgstr "Monter enhedens filer, hver gang den forbindes"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Monter dem, hver gang enheden forbindes"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Mus og tastatur"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1680,11 +1660,6 @@ msgstr "Notifikationer"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Underretninger fra denne computer"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Underretninger som denne computer sender til enheden"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2529,11 +2504,6 @@ msgstr "Angiv udklipsholderens indhold på de forbundne enheder"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Indstillinger"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Indstillinger for denne enhed"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3422,11 +3392,6 @@ msgstr "Hvad enheden flytter, når den peger på dias"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Hvad enheden viser"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Hvad denne enhed og denne computer gør for hinanden"
 
 # Machine translation.
 #: src/api/ui/index.html

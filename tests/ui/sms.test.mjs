@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
+import { world, red, markup } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -22,6 +23,7 @@ function cut(name) {
 
 function load(names, globals) {
   const ctx = vm.createContext({ tr, ...globals });
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(names.map(cut).join('\n') + `\n;globalThis.__f = {${names.join(',')}};`, ctx);
   return ctx.__f;
 }
@@ -100,9 +102,10 @@ function smsPage(answer, more = {}) {
     smsRecipients: null, smsFiles: [], smsSending: [], smsMessages: [], smsDrafts: new Map(), smsSeen: new Map(),
     console: { warn() {} }, logEvent() {}, clearTimeout() {}, setTimeout() {},
     URL: { createObjectURL: (blob) => `blob:${blob.name}`, revokeObjectURL: (url) => ctx.revoked.push(url) }, revoked: [],
-    TABS: [], loadDevices() {}, refreshDeviceState() {}, resetDevicePanes() {}, resetSettings() {}, withdrawLock() {},
+    TABS: [], knownDevices: [], applyTabs() {}, loadDevices() {}, refreshDeviceState() {}, resetDevicePanes() {}, resetSettings() {}, withdrawLock() {},
     ...more,
   });
+  vm.runInContext(sayInSource, ctx);
   vm.runInContext(between('// --- Messages ---', '// --- Media ---') + cut('refreshData') + cut('selectDevice'), ctx);
   // The list as drawn, unless a test looks at what was to be drawn.
   ctx.renderPluginData = (plugin, data) => {
@@ -551,7 +554,7 @@ test('conversations are found by name, number and words', () => {
 
 test('what was not read stands out until it is seen here', async () => {
   const o = phone({ messages: [{ body: 'hi', date: 100, type: 1 }] });
-  const weight = () => o.els['sms-threads'].all('div')[2].style.fontWeight;
+  const weight = () => (/\bunread\b/.test(o.els['sms-threads'].all('div')[2].className) ? 'bold' : 'normal');
   o.ctx.smsThreads = [thread({ unread: true })];
   o.ctx.renderSmsList();
   assert.equal(weight(), 'bold');
@@ -566,7 +569,7 @@ test('what was sent from the phone, or could not be, is on the side of what is s
   const { ctx } = smsPage();
   // Android's types: inbox, sent, draft, outbox, failed, queued.
   const row = (type) => ctx.smsMessageRow({ body: 'x', date: 1, type }, false);
-  assert.deepEqual([1, 2, 3, 4, 5, 6].map((type) => row(type).style.marginLeft === 'auto'), [false, true, false, true, true, true]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((type) => /\bsent\b/.test(row(type).className)), [false, true, false, true, true, true]);
   assert.match(row(5).textContent, /not sent/);
 });
 
@@ -717,4 +720,40 @@ test('a message another program wants written is begun here', () => {
   o.ctx.writeSms('+1557');
   assert.deepEqual(plain(o.ctx.smsRecipients), ['+1557']);
   assert.equal(o.el('sms-msg').value, 'see you', 'what was being written is not lost');
+});
+
+test('the Messages header has a status line of its own, outside the open conversation', () => {
+  const line = markup.match(/<p [^>]*id="sms-list-status"[^>]*>/)?.[0];
+  assert.ok(line, 'sms-list-status');
+  assert.match(line, /role="status"/);
+  assert.match(line, /class="card-status"/);
+  const detail = markup.indexOf('id="sms-thread-detail"');
+  const end = markup.indexOf('<dialog id="sms-viewer"');
+  const at = markup.indexOf('id="sms-list-status"');
+  assert.ok(at < detail || at > end, 'not inside #sms-thread-detail');
+});
+
+test('a failed ask for the messages is said in that line, in red', async () => {
+  const w = world();
+  w.run('requestData');
+  await w.ctx.requestData('sms');
+  assert.equal(w.els['sms-list-status'].textContent, 'it said no');
+  assert.ok(red(w.els['sms-list-status']));
+  assert.equal(w.els['sms-status']?.textContent ?? '', '');
+});
+
+// ---- the review panel's fix wave
+
+test('a failed load of a conversation is red in its own line', async () => {
+  const w = world();
+  const container = w.node();
+  w.els['sms-thread-messages'] = container;
+  w.ctx.fetchAPI = async () => { throw new Error('it said no'); };
+  Object.assign(w.ctx, { smsThreadShown: 0, smsThreadShownId: null, smsThreadNames: {}, openSmsThreadId: 't' });
+  vm.runInContext('let smsThreadSeq = 0, smsThreadShown = 0, smsThreadShownId = null, openSmsThreadId = "t", smsThreadNames = {};', w.ctx);
+  w.run('renderSmsThread');
+  await w.ctx.renderSmsThread('t');
+  const line = container.children[0];
+  assert.match(line.textContent, /it said no/);
+  assert.ok(red(line));
 });

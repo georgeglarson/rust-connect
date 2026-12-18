@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "Χαμηλή μπαταρία ή φορτισμένη"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Μπαταρία αυτής της συσκευής"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Μπαταρία: {percent}%"
@@ -731,11 +726,6 @@ msgstr "Σχεδιαστική tablet"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Αφήστε εδώ αρχεία, κείμενο ή συνδέσμους, ή"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Κατά τη διάρκεια κλήσης σε αυτή τη συσκευή"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1310,11 +1300,6 @@ msgstr "Κλείδωμα της οθόνης"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Κλείδωμα"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Αρχείο καταγραφής"
 
@@ -1407,11 +1392,6 @@ msgstr "Προσάρτηση των αρχείων της συσκευής κά�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Προσάρτησή τους κάθε φορά που συνδέεται η συσκευή"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Ποντίκι και πληκτρολόγιο"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1682,11 +1662,6 @@ msgstr "Ειδοποιήσεις"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Ειδοποιήσεις από αυτόν τον υπολογιστή"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Ειδοποιήσεις που στέλνει αυτός ο υπολογιστής στη συσκευή"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2533,11 +2508,6 @@ msgstr "Ορισμός του περιεχομένου του προχείρου
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Ρυθμίσεις"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Ρυθμίσεις αυτής της συσκευής"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3426,11 +3396,6 @@ msgstr "Τι κινεί η συσκευή όταν δείχνει σε διαφ�
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Τι εμφανίζει η συσκευή"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Τι κάνουν αυτή η συσκευή και αυτός ο υπολογιστής μεταξύ τους"
 
 # Machine translation.
 #: src/api/ui/index.html

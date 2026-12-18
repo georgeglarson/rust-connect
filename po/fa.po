@@ -323,11 +323,6 @@ msgid "Battery low or charged"
 msgstr "باتری کم یا پرشده"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "باتری این افزاره"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "باتری: {percent}٪"
@@ -733,11 +728,6 @@ msgstr "رایانک طراحی"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "پرونده، متن یا پیوند را اینجا رها کنید، یا"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "در طول یک تماس روی این افزاره"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1313,11 +1303,6 @@ msgstr "قفل کردن صفحه"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "در حال قفل کردن"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "گزارش"
 
@@ -1410,11 +1395,6 @@ msgstr "سوار کردن پرونده‌های افزاره هر بار که و
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "سوار کردن آن‌ها هر بار که افزاره وصل می‌شود"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "موشی و صفحه‌کلید"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1687,11 +1667,6 @@ msgstr "آگاهی‌ها"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "آگاهی‌ها از این رایانه"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "آگاهی‌هایی که این رایانه به افزاره می‌فرستد"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2553,11 +2528,6 @@ msgstr "تنظیم محتوای تخته‌گیره روی افزاره‌های
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "تنظیمات"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "تنظیمات این افزاره"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3447,11 +3417,6 @@ msgstr "آنچه افزاره هنگام اشاره به اسلایدها جاب
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "آنچه افزاره نشان می‌دهد"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "آنچه این افزاره و این رایانه برای یکدیگر انجام می‌دهند"
 
 # Machine translation.
 #: src/api/ui/index.html

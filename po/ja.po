@@ -328,11 +328,6 @@ msgid "Battery low or charged"
 msgstr "バッテリー残量低下または充電中"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "このデバイスのバッテリー"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "バッテリー: {percent}%"
@@ -736,11 +731,6 @@ msgstr "ペンタブレット"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "ここにファイル、テキスト、リンクをドロップするか、"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "このデバイスでの通話中"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1317,11 +1307,6 @@ msgstr "画面をロック"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "ロック中"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "ログ"
 
@@ -1413,11 +1398,6 @@ msgstr "接続時にデバイスのファイルをマウントします"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "接続時にデバイスのファイルがマウントされます"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "マウスとキーボード"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1689,11 +1669,6 @@ msgstr "通知"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "このコンピューターからの通知"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "このコンピューターがデバイスに送る通知"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2540,11 +2515,6 @@ msgstr "接続中のデバイスのクリップボード内容を設定する"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "設定"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "このデバイスの設定"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3434,11 +3404,6 @@ msgstr "スライドを指差すときにデバイスが動かすもの"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "デバイスが表示するもの"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "このデバイスとこのコンピュータがお互いに行えること"
 
 # Machine translation.
 #: src/api/ui/index.html

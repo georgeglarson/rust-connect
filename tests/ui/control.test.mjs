@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Control ---');
@@ -33,7 +33,7 @@ function open({ device = { device_type: 'phone' }, ready = true, fails } = {}) {
     clearTimeout: (id) => { if (id) timers[id - 1].f = () => {}; },
     document: { getElementById: element, pointerLockElement: null, addEventListener(name, f) { this[name] = f; } },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   const pad = element('touchpad');
   const field = element('typed-there');
   const key = (name, more = {}) => {

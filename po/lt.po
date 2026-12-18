@@ -320,11 +320,6 @@ msgid "Battery low or charged"
 msgstr "Akumuliatorius baigia išsikrauti arba įkrautas"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Šio įrenginio akumuliatorius"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Akumuliatorius: {percent}%"
@@ -725,11 +720,6 @@ msgstr "Piešimo planšetė"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Numeskite čia failus, tekstą arba nuorodas arba"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Šio įrenginio skambučio metu"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1303,11 +1293,6 @@ msgstr "Užrakinti ekraną"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Užrakinama"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Žurnalas"
 
@@ -1398,11 +1383,6 @@ msgstr "Prijungti įrenginio failus kiekvieną kartą, kai jis prisijungia"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Prijungti juos kiekvieną kartą, kai įrenginys prisijungia"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Pelė ir klaviatūra"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1673,11 +1653,6 @@ msgstr "Pranešimai"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Šio kompiuterio pranešimai"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Pranešimai, kuriuos šis kompiuteris siunčia įrenginiui"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2520,11 +2495,6 @@ msgstr "Nustatyti iškarpinės turinį prijungtuose įrenginiuose"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Nuostatos"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Šio įrenginio nuostatos"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3412,11 +3382,6 @@ msgstr "Ką įrenginys judina, kai nukreipia į skaidres"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Ką rodo įrenginys"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Ką šis įrenginys ir šis kompiuteris daro vienas kitam"
 
 # Machine translation.
 #: src/api/ui/index.html

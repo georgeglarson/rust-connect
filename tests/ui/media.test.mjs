@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Media ---');
@@ -36,7 +36,7 @@ function open(picture = async () => 'a picture') {
     Date: { now: () => now },
     setInterval: (f) => { tick = f; },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   const all = (el) => [el, ...el.children.flatMap(all)];
   const find = (what) => all(pane).find(what);
   const button = (text) => find((e) => e.tag === 'button' && e.textContent.includes(text));

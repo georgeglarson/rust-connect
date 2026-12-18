@@ -259,10 +259,6 @@ msgstr ""
 msgid "Battery low or charged"
 msgstr ""
 
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr ""
-
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr ""
@@ -308,7 +304,15 @@ msgid "Browse this device"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "By keyboard, use the buttons below."
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Calls"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Calls and messages"
 msgstr ""
 
 #: src/api/ui/index.html
@@ -593,10 +597,6 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
-msgstr ""
-
-#: src/api/ui/index.html
-msgid "During a call on this device"
 msgstr ""
 
 #: src/api/ui/index.html
@@ -1060,10 +1060,6 @@ msgid "Lock the screen"
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr ""
-
-#: src/api/ui/index.html
 msgid "Log"
 msgstr ""
 
@@ -1093,6 +1089,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Media"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Media and sound"
 msgstr ""
 
 #: src/api/ui/index.html
@@ -1140,7 +1140,7 @@ msgid "Mount them whenever the device connects"
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "Mouse and keyboard"
+msgid "Mouse, keyboard and screen"
 msgstr ""
 
 #: src/services/device_popups.rs
@@ -1363,10 +1363,6 @@ msgstr ""
 msgid "Notifications from this computer"
 msgstr ""
 
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr ""
-
 #: src/cli/mod.rs
 msgid "Number to send it to; repeat it for a group"
 msgstr ""
@@ -1473,6 +1469,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Other"
 msgstr ""
 
 #: src/cli/output.rs
@@ -1724,6 +1724,10 @@ msgid "Remove {address}"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Remove {name}"
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Repeat"
 msgstr ""
 
@@ -1841,6 +1845,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Save the log"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Save {name}"
 msgstr ""
 
 #: src/api/ui/index.html
@@ -2063,12 +2071,12 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr ""
-
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Sharing"
 msgstr ""
 
 #: src/cli/mod.rs
@@ -2224,6 +2232,10 @@ msgid "Start it. Then do what does not work"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Status"
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
 msgstr ""
 
@@ -2337,6 +2349,10 @@ msgstr ""
 
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "The daemon did not answer in 30 seconds."
 msgstr ""
 
 #: src/api/ui/index.html
@@ -2784,10 +2800,6 @@ msgid "What the device shows"
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr ""
-
-#: src/api/ui/index.html
 msgid "What you type here is typed there"
 msgstr ""
 
@@ -2797,6 +2809,10 @@ msgstr ""
 
 #: src/cli/mod.rs
 msgid "Where to"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Whether they are mounted whenever the device connects is set under Settings."
 msgstr ""
 
 #: src/cli/mod.rs

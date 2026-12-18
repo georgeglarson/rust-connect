@@ -324,11 +324,6 @@ msgid "Battery low or charged"
 msgstr "மின்கலம் குறைவாக அல்லது முழுமையாக ஆற்றல் பெற்றுள்ளது"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "இச்சாதனத்தின் மின்கலம்"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "மின்கலம்: {percent}%"
@@ -733,11 +728,6 @@ msgstr "வரைவு மாதிரித் தட்டு"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "கோப்புகள், உரை அல்லது இணைப்புகளை இங்கே இடவும், அல்லது"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "இந்தச் சாதனத்தில் அழைப்பின்போது"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1314,11 +1304,6 @@ msgstr "திரையைப் பூட்டு"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "பூட்டப்படுகிறது"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "பதிவு"
 
@@ -1410,11 +1395,6 @@ msgstr "சாதனம் இணைந்தவுடன் அதன் கோ
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "சாதனம் இணைந்தவுடன் அவற்றை ஏற்று"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "சுட்டியும் விசைப்பலகையும்"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1686,11 +1666,6 @@ msgstr "அறிவிப்புகள்"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "இந்தக் கணியிலிருந்து வரும் அறிவிப்புகள்"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "இந்தக் கணி சாதனத்திற்கு அனுப்பும் அறிவிப்புகள்"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2535,11 +2510,6 @@ msgstr "இணைந்துள்ள சாதனங்களில் பி�
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "அமைப்புகள்"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "இந்தச் சாதனத்தின் அமைப்புகள்"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3429,11 +3399,6 @@ msgstr "பக்கங்களைக் குறிப்பதில் ச�
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "சாதனம் காட்டுவது"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "இந்தச் சாதனமும் இந்தக் கணினியும் ஒன்றுக்கொன்று என்ன செய்கின்றன"
 
 # Machine translation.
 #: src/api/ui/index.html

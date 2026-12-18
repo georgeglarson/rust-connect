@@ -326,11 +326,6 @@ msgid "Battery low or charged"
 msgstr "Батарея паст ё пур"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Батареяи ин дастгоҳ"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Батарея: {percent}%"
@@ -740,11 +735,6 @@ msgstr "Планшети кашида"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Дар ин компютер файлҳо, матн ё пайванзҳоро кашида кунед, ё"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Вақти занг дар ин дастгоҳ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1323,11 +1313,6 @@ msgstr "Қулф кардани экран"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Дар ҳоли қулф кардан"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Журнал"
 
@@ -1420,11 +1405,6 @@ msgstr "Монтир кардани файлҳои дастгоҳ ҳар даф�
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Монтир кардани онҳо ҳар дафа ки дастгоҳ пайваст мешавад"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Муш ва клавиатура"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -1699,11 +1679,6 @@ msgstr "Огоҳиҳо"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Огоҳиҳо аз ин компютер"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Огоҳиҳо, ки ин компютер ба дастгоҳ мефиристодад"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2565,11 +2540,6 @@ msgstr "Гузоришни мазмуни фарқ дар дастгоҳҳои �
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Танзимот"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Танзимот барои ин дастгоҳ"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3464,11 +3434,6 @@ msgstr "Он дастгоҳ чӣ гузараст, вақте ки ба слай
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Он чӣ нишон медиҳад дастгоҳ"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Он чиза, ки ин дастгоҳ ва ин компютер барои якдигар мекунанд"
 
 # Machine translation.
 #: src/api/ui/index.html

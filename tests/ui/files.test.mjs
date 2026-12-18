@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf('// --- Files ---');
@@ -17,15 +17,19 @@ const transfer = (over) => ({
   files: 1, files_done: 0, files_failed: 0, bytes_done: 0, bytes: 10, ...over,
 });
 
-function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
+function open({ answer = () => ({ ok: true }), transfers = [], deleteAnswer = answer } = {}) {
   const els = {};
-  const element = (tag) => ({
-    tag, style: {}, children: [], textContent: '',
-    append(...c) { this.children.push(...c); },
-    replaceChildren(...c) { this.children = c; this.textContent = ''; },
-  });
+  const element = (tag) => {
+    const classes = new Set();
+    return {
+      tag, style: {}, children: [], textContent: '', classes,
+      classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+      append(...c) { this.children.push(...c); },
+      replaceChildren(...c) { this.children = c; this.textContent = ''; },
+    };
+  };
   const el = (id) => (els[id] ??= element(id));
-  const seen = { posts: [], deleted: [], alerts: [], refreshed: [] };
+  const seen = { posts: [], deleted: [], refreshed: [] };
   const ctx = vm.createContext({
     tr,
     currentDeviceId: 'a', apiKey: 'k', API_BASE: '/api/v1', crypto: webcrypto, URLSearchParams, console,
@@ -36,15 +40,14 @@ function open({ answer = () => ({ ok: true }), transfers = [] } = {}) {
     },
     fetchAPI: async (method, path, body) => {
       if (method === 'POST') { seen.posts.push({ path, body }); return answer(); }
-      if (method === 'DELETE') { seen.deleted.push(path); return answer(); }
+      if (method === 'DELETE') { seen.deleted.push(path); return deleteAnswer(); }
       return { data: { transfers: typeof transfers === 'function' ? transfers(seen) : transfers } };
     },
-    alert: (text) => seen.alerts.push(text),
     logEvent: () => {},
     refreshData: (what) => seen.refreshed.push(what),
     document: { getElementById: el, createElement: element },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   const rows = () => el('transfers').children.map((row) => ({
     text: row.children[0].textContent,
     bar: row.children.find((c) => c.tag === 'progress'),
@@ -67,7 +70,7 @@ test('several files go one after the other, as one batch', async () => {
   assert.deepEqual([first.files, first.total_size], ['2', '5']);
   assert.equal(first.batch.length, 32);
   assert.equal(second.batch, first.batch);
-  assert.deepEqual(p.seen.alerts, []);
+  assert.equal(p.el('transfers-status').textContent, '');
 });
 
 test('a failure ends the batch, and says what the daemon knows', async () => {
@@ -77,14 +80,14 @@ test('a failure ends the batch, and says what the daemon knows', async () => {
   });
   await p.ctx.sendFiles([file('a'), file('b')]);
   assert.equal(p.seen.posts.length, 1);
-  assert.deepEqual(p.seen.alerts, ['a was not sent: out of reach']);
+  assert.equal(p.el('transfers-status').textContent, 'a was not sent: out of reach');
   assert.deepEqual(p.seen.deleted, ['/transfers/4']);
 });
 
 test('a refusal is told as it is', async () => {
   const p = open({ answer: () => ({ ok: false, status: 409, json: async () => ({ error: { message: 'turned off' } }) }) });
   await p.ctx.sendFiles([file('a')]);
-  assert.deepEqual(p.seen.alerts, ['a was not sent: turned off']);
+  assert.equal(p.el('transfers-status').textContent, 'a was not sent: turned off');
 });
 
 test('what the user cancelled needs no message', async () => {
@@ -94,7 +97,7 @@ test('what the user cancelled needs no message', async () => {
   });
   await p.ctx.sendFiles([file('a'), file('b')]);
   assert.equal(p.seen.posts.length, 1);
-  assert.deepEqual(p.seen.alerts, []);
+  assert.equal(p.el('transfers-status').textContent, '');
 });
 
 test('transfers of this device are listed, the latest first', async () => {
@@ -177,7 +180,7 @@ test('a dropped folder is refused, dropped files are sent', async () => {
   });
   p.ctx.dropFiles(drop(true));
   assert.equal(p.seen.posts.length, 0);
-  assert.match(p.seen.alerts[0], /folder/);
+  assert.match(p.el('transfers-status').textContent, /folder/);
   p.ctx.dropFiles(drop(false));
   assert.equal(p.seen.posts.length, 1);
 });
@@ -297,4 +300,31 @@ test('files in use stay mounted, and the page says so', async () => {
     assert.deepEqual(p.seen.deleted, ['/devices/a/sftp/mount']);
     assert.match(p.el('sftp-status').textContent, /Still in use/);
   }
+});
+
+test('the drop area shows when files are over it', () => {
+  const p = open();
+  const event = { preventDefault() {} };
+  p.ctx.dragFiles(event, true);
+  assert.ok(p.el('share-drop').classes.has('over'));
+  p.ctx.dragFiles(event, false);
+  assert.ok(!p.el('share-drop').classes.has('over'));
+});
+
+test('a failed cancel says why in the transfers line, for the device it is about', async () => {
+  const p = open({ transfers: [transfer({ id: 3, direction: 'sending' })], deleteAnswer: () => { throw new Error('too late'); } });
+  await p.ctx.loadTransfers();
+  await p.rows()[0].cancel.onclick();
+  assert.equal(p.el('transfers-status').textContent, 'too late');
+  assert.ok(p.el('transfers-status').classes.has('error'));
+  p.el('transfers-status').textContent = '';
+  p.ctx.currentDeviceId = 'b';
+  await p.rows()[0].cancel.onclick();
+  assert.equal(p.el('transfers-status').textContent, '');
+});
+
+test('a failed send is not told in the pane of another device', async () => {
+  const p = open({ answer: () => { p.ctx.currentDeviceId = 'b'; throw new TypeError('NetworkError'); } });
+  await p.ctx.sendFiles([file('a')]);
+  assert.equal(p.el('transfers-status').textContent, '');
 });

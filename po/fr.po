@@ -328,11 +328,6 @@ msgid "Battery low or charged"
 msgstr "Batterie faible ou chargée"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Batterie de ce périphérique"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Batterie : {percent} %"
@@ -732,11 +727,6 @@ msgstr "Tablette graphique"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Déposez ici des fichiers, du texte ou des liens, ou"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Pendant un appel sur ce périphérique"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1310,11 +1300,6 @@ msgstr "Verrouiller l'écran"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Verrouillage"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Journal"
 
@@ -1405,11 +1390,6 @@ msgstr "Monter les fichiers du périphérique à chaque fois qu'il se connecte"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Les monter à chaque fois que le périphérique se connecte"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Souris et clavier"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1680,11 +1660,6 @@ msgstr "Notifications"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notifications de cet ordinateur"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notifications que cet ordinateur envoie au périphérique"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2527,11 +2502,6 @@ msgstr "Définir le contenu du presse-papier sur les périphériques connectés"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Configuration"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Configuration de ce périphérique"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3419,11 +3389,6 @@ msgstr "Ce que le périphérique déplace quand il pointe sur les diapositives"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Ce que le périphérique affiche"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Ce que cet appareil et cet ordinateur font l'un pour l'autre"
 
 # Machine translation.
 #: src/api/ui/index.html

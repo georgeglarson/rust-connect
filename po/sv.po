@@ -322,11 +322,6 @@ msgid "Battery low or charged"
 msgstr "Batteri lågt eller laddat"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Batteri i den här apparaten"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Batteri: {percent} %"
@@ -726,11 +721,6 @@ msgstr "Ritplatta"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Släpp filer, text eller länkar här, eller"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Under ett samtal på den här apparaten"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1304,11 +1294,6 @@ msgstr "Lås skärmen"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Låser skärmen"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Logg"
 
@@ -1399,11 +1384,6 @@ msgstr "Montera enhetens filer varje gång den ansluter"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Montera dem varje gång enheten ansluter"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Mus och tangentbord"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1674,11 +1654,6 @@ msgstr "Underrättelser"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Underrättelser från den här datorn"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Underrättelser som den här datorn skickar till apparaten"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2520,11 +2495,6 @@ msgstr "Ange klippbordinnehållet på anslutna enheter"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Inställningar"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Inställningar för den här enheten"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3412,11 +3382,6 @@ msgstr "Vad enheten flyttar när den pekar på sidor"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Vad enheten visar"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Vad den här apparaten och den här datorn gör för varandra"
 
 # Machine translation.
 #: src/api/ui/index.html

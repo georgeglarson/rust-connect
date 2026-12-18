@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -16,16 +16,15 @@ const section = page.slice(start, page.indexOf('// --- Generic Actions ---', sta
 function open(fetchAPI = async () => ({})) {
   const els = {};
   const el = (id) => (els[id] ??= { textContent: '', style: {}, dataset: {}, open: false });
-  const seen = { asked: [], alerts: [], loads: 0 };
+  const seen = { asked: [], loads: 0 };
   const ctx = vm.createContext({
     tr,
     currentDeviceId: 'a',
     fetchAPI: (method, path) => { seen.asked.push(`${method} ${path}`); return fetchAPI(); },
-    alert: (text) => seen.alerts.push(text),
     loadDevices: () => { seen.loads++; },
     document: { getElementById: el },
   });
-  vm.runInContext(section, ctx);
+  vm.runInContext(`${sayInSource}\n${section}`, ctx);
   const shown = (id) => el(id).style.display !== 'none';
   return { ctx, el, seen, shown, render: (d) => ctx.renderPairing({ id: 'a', ...d }) };
 }
@@ -63,7 +62,7 @@ test('cancelling asks the daemon and reads the devices again', async () => {
   const p = open(async () => { throw new Error('nothing to cancel'); });
   await p.ctx.cancelPairing();
   assert.deepEqual(p.seen.asked, ['DELETE /devices/a/pair']);
-  assert.deepEqual(p.seen.alerts, ['nothing to cancel']);
+  assert.equal(p.el('core-status').textContent, 'nothing to cancel');
   assert.equal(p.seen.loads, 1);
 });
 

@@ -323,11 +323,6 @@ msgid "Battery low or charged"
 msgstr "Bateria baixa o carregada"
 
 # Machine translation.
-#: src/api/ui/index.html
-msgid "Battery of this device"
-msgstr "Bateria d'aquest dispositiu"
-
-# Machine translation.
 #: src/services/tray.rs
 msgid "Battery: {percent}%"
 msgstr "Bateria: {percent}%"
@@ -727,11 +722,6 @@ msgstr "Tauleta de dibuix"
 #: src/api/ui/index.html
 msgid "Drop files, text or links here, or"
 msgstr "Deixeu anar aquí fitxers, text o enllaços, o"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "During a call on this device"
-msgstr "Durant una crida en aquest dispositiu"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1305,11 +1295,6 @@ msgstr "Bloqueja la pantalla"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Locking"
-msgstr "Bloquejant"
-
-# Machine translation.
-#: src/api/ui/index.html
 msgid "Log"
 msgstr "Registre"
 
@@ -1400,11 +1385,6 @@ msgstr "Munta els fitxers del dispositiu cada cop que es connecta"
 #: src/api/ui/index.html
 msgid "Mount them whenever the device connects"
 msgstr "Munta'ls cada cop que el dispositiu es connecta"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Mouse and keyboard"
-msgstr "Ratolí i teclat"
 
 #: src/services/device_popups.rs
 msgid "Mute"
@@ -1675,11 +1655,6 @@ msgstr "Notificacions"
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
 msgstr "Notificacions d'aquest ordinador"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Notifications this computer sends to the device"
-msgstr "Notificacions que aquest ordinador envia al dispositiu"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2521,11 +2496,6 @@ msgstr "Estableix el contingut del porta-retalls als dispositius connectats"
 #: src/api/ui/index.html
 msgid "Settings"
 msgstr "Configuració"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "Settings for this device"
-msgstr "Arranjament d'aquest dispositiu"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
@@ -3413,11 +3383,6 @@ msgstr "Què mou el dispositiu quan apunta a les diapositives"
 #: src/cli/mod.rs
 msgid "What the device shows"
 msgstr "Allò que mostra el dispositiu"
-
-# Machine translation.
-#: src/api/ui/index.html
-msgid "What this device and this computer do for each other"
-msgstr "Allò que fan aquest dispositiu i aquest ordinador l'un per l'altre"
 
 # Machine translation.
 #: src/api/ui/index.html

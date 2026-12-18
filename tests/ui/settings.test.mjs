@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { tr } from './tr.mjs';
+import { tr, sayInSource } from './tr.mjs';
+import { world, appsWorld, rowOf, red, commandWorld } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -13,21 +14,26 @@ const fields = [...page.matchAll(/<(?:input type="(\w+)"|select)[^>]*? data-sett
 
 function open(fetchAPI, hostname = 'localhost') {
   const els = {};
-  const set = Object.fromEntries(fields.map(([, type, name]) => [name, { type, dataset: { setting: name } }]));
+  // A field sits in a card whose status line is els['status-<name>'].
+  const card = (name) => ({ querySelector: () => (els['status-' + name] ??= {}) });
+  const set = Object.fromEntries(fields.map(([, type, name]) => [name, {
+    type, value: '', dataset: { setting: name }, closest: (selector) => (selector === '[data-feature]' ? card(name) : null),
+  }]));
   const ctx = vm.createContext({
     tr,
+    AbortSignal,
     currentDeviceId: 'a',
     fetchAPI,
     location: { hostname },
     document: {
-      getElementById: (id) => (els[id] ??= {}),
-      querySelectorAll: () => Object.values(set),
+      getElementById: (id) => (els[id] ??= id === 'group-other' ? { querySelectorAll: () => [], append() {} } : {}),
+      querySelectorAll: (selector) => (selector === '[data-setting]' ? Object.values(set) : selector === '.read-lock' ? [(els['settings-form'] ??= {})] : []),
       querySelector: (selector) => set[selector.match(/"(\w+)"/)[1]],
     },
   });
-  const start = page.indexOf('let settingsSeq = 0;');
+  const start = page.indexOf('// One queue for the daemon');
   const end = page.indexOf('async function refreshDeviceState(');
-  vm.runInContext(page.slice(start, end), ctx);
+  vm.runInContext(sayInSource + page.slice(page.indexOf('const FEATURES = {'), page.indexOf('function showSetup(')) + page.slice(start, end), ctx);
   return { ctx, els, set, save: ctx.saveSettings, reset: ctx.resetSettings };
 }
 const settings = (o) => ({ data: { receive_folder: null, clipboard_send: true, clipboard_send_passwords: true, ...o } });
@@ -39,7 +45,7 @@ test('the form has every setting, and each field saves the one it shows', () => 
   // The applications and the commands have lists of their own.
   const known = [...struct.matchAll(/pub (\w+):/g)].map((m) => m[1]).filter((name) => !['notify_apps', 'commands'].includes(name));
   assert.deepEqual(fields.map((f) => f[2]).sort(), known.sort());
-  const saved = [...page.matchAll(/data-setting="(\w+)"[^]*?saveSettings\(\{ (\w+):/g)];
+  const saved = [...page.matchAll(/<(?:input|select)[^>]*? data-setting="(\w+)"[^]*?saveSettings\(\{ (\w+):/g)];
   assert.equal(saved.length, known.length);
   for (const [, shown, changed] of saved) assert.equal(changed, shown);
 });
@@ -78,13 +84,14 @@ test('the tab shows what the daemon holds', async () => {
   assert.equal(set.clipboard_send_passwords.disabled, true, 'nothing is sent, so nothing to choose');
 });
 
-test('a refused folder says why and stays to be corrected', async () => {
+test('a refused folder says why beside it and stays to be corrected', async () => {
   const { els, set, save } = open(async () => { throw new Error('cannot write to "/x"'); });
   set.receive_folder.value = '/x';
-  await save({ receive_folder: '/x' });
-  assert.equal(els['settings-status'].textContent, 'cannot write to "/x"');
+  await save({ receive_folder: '/x' }, set.receive_folder);
+  assert.equal(els['status-receive_folder'].textContent, 'cannot write to "/x"');
+  assert.ok(!set.receive_folder.disabled);
   assert.equal(set.receive_folder.value, '/x');
-  assert.equal(els['settings-form'].disabled, false);
+  assert.ok(!els['settings-form']?.disabled);
 });
 
 test('a box that was not saved goes back', async () => {
@@ -93,9 +100,9 @@ test('a box that was not saved goes back', async () => {
     return settings();
   });
   set.clipboard_send_passwords.checked = false;
-  await save({ clipboard_send_passwords: false });
+  await save({ clipboard_send_passwords: false }, set.clipboard_send_passwords);
   assert.equal(set.clipboard_send_passwords.checked, true);
-  assert.equal(els['settings-status'].textContent, 'no');
+  assert.equal(els['status-clipboard_send_passwords'].textContent, 'no');
 });
 
 test('a choice that was not saved goes back', async () => {
@@ -105,20 +112,24 @@ test('a choice that was not saved goes back', async () => {
   });
   await save(null);
   set.notify_min_urgency.value = 'critical';
-  await save({ notify_min_urgency: 'critical' });
+  await save({ notify_min_urgency: 'critical' }, set.notify_min_urgency);
   assert.equal(set.notify_min_urgency.value, 'low');
+  assert.equal(set.notify_min_urgency.disabled, false);
 });
 
-test('a list of applications read before a change is not shown after it', async () => {
+test('two reads of the applications are answered in order, the later shown last', async () => {
   const waiting = [];
   const { ctx } = open(() => new Promise((answer) => waiting.push(answer)));
   const shown = [];
   ctx.showNotifyApps = (apps) => shown.push(apps);
   const both = [ctx.loadNotifyApps(), ctx.loadNotifyApps()];
-  waiting[1]({ data: { apps: ['new'] } });
+  while (!waiting.length) await tick();
+  assert.equal(waiting.length, 1, 'the second waits for the first answer');
   waiting[0]({ data: { apps: ['old'] } });
+  while (waiting.length < 2) await tick();
+  waiting[1]({ data: { apps: ['new'] } });
   await Promise.all(both);
-  assert.deepEqual(shown, [['new']]);
+  assert.deepEqual(shown, [['old'], ['new']]);
 });
 
 test('an answer for another phone is not shown', async () => {
@@ -127,24 +138,161 @@ test('an answer for another phone is not shown', async () => {
   const loading = save(null);
   ctx.currentDeviceId = 'b';
   reset();
+  while (!answer) await tick();
   answer(settings({ receive_folder: '/data/a' }));
   await loading;
   assert.equal(set.receive_folder.value, '');
   assert.equal(els['settings-form'].disabled, true);
 });
 
-test('nothing can be edited until the settings are read, or while a change is sent', async () => {
+test('nothing can be edited until the settings are read', async () => {
   const { els, set, save, reset } = open(async (method) => {
     assert.equal(els['settings-form'].disabled, true, method);
     return settings({ receive_folder: '/data/a' });
   });
   await save(null);
   assert.equal(els['settings-form'].disabled, false);
-  await save({ clipboard_send: true });
-  assert.equal(els['settings-form'].disabled, false);
   reset();
   assert.equal(els['settings-form'].disabled, true);
   assert.equal(set.receive_folder.value, '');
+});
+
+test('a save locks only the field it saves', async () => {
+  let during;
+  const { els, set, save } = open(async () => {
+    during = [els['settings-form'].disabled, set.clipboard_send.disabled, set.battery_low.disabled];
+    return settings({ clipboard_send: true });
+  });
+  els['settings-form'] = { disabled: false };
+  await save({ clipboard_send: true }, set.clipboard_send);
+  assert.deepEqual(during, [false, true, undefined]);
+  assert.equal(set.clipboard_send.disabled, false);
+});
+
+test('two quick saves both land and leave nothing locked', async () => {
+  const waiting = [];
+  const { els, set, save } = open(() => new Promise((answer) => waiting.push(answer)));
+  els['settings-form'] = { disabled: false };
+  const first = save({ clipboard_send: true }, set.clipboard_send);
+  const second = save({ battery_low: true }, set.battery_low);
+  while (!waiting.length) await tick();
+  waiting[0](settings({ clipboard_send: true, battery_low: false }));
+  await first;
+  while (waiting.length < 2) await tick();
+  waiting[1](settings({ clipboard_send: true, battery_low: true }));
+  await second;
+  assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
+  assert.equal(els['settings-form'].disabled, false);
+  assert.equal(set.battery_low.checked, true, 'the latest answer is shown');
+  assert.equal(els['status-clipboard_send'].textContent, 'Saved', 'a save that landed says so');
+  assert.equal(els['status-battery_low'].textContent, 'Saved');
+});
+
+test('a save whose answer is thrown away still frees its field', async () => {
+  const waiting = [];
+  const { set, save } = open(async (method) => (method === 'GET' ? settings() : new Promise((answer, fail) => waiting.push(fail))));
+  const first = save({ clipboard_send: true }, set.clipboard_send);
+  const second = save({ battery_low: true }, set.battery_low);
+  while (!waiting.length) await tick();
+  waiting[0](new Error('no'));
+  // The read after the refusal waits behind the second save.
+  while (waiting.length < 2) await tick();
+  waiting[1](new Error('no'));
+  await Promise.all([first, second]);
+  assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
+});
+
+test('only a save that Enter started puts the keyboard back', async () => {
+  const { ctx, set, save } = open(async () => settings());
+  const focused = [];
+  ctx.document.activeElement = null;
+  ctx.document.body = {};
+  set.battery_low.focus = (o) => focused.push(JSON.parse(JSON.stringify(o)));
+  await save({ battery_low: true }, set.battery_low);
+  assert.deepEqual(focused, [], 'a click or Tab is not given focus back');
+  set.battery_low.enterSave = true;
+  await save({ battery_low: true }, set.battery_low);
+  assert.deepEqual(focused, [{ preventScroll: true }]);
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(focused.length, 1, 'the mark is used up');
+  set.battery_low.enterSave = true;
+  ctx.document.activeElement = set.clipboard_send;
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(focused.length, 1, 'focus that went elsewhere stays there');
+});
+
+test('a box used by keyboard keeps the focus through its save, one used otherwise does not', async () => {
+  const { ctx, set, save } = open(async () => settings());
+  const focused = [];
+  ctx.document.body = {};
+  set.battery_low.focus = (o) => focused.push(JSON.parse(JSON.stringify(o)));
+  set.battery_low.type = 'checkbox';
+  // The browser drops focus to the body when the field is disabled.
+  const answer = save({ battery_low: true }, set.battery_low);
+  ctx.document.activeElement = ctx.document.body;
+  await answer;
+  assert.equal(focused.length, 0, 'it was not the one with focus when it began');
+  ctx.document.activeElement = set.battery_low;
+  const kept = save({ battery_low: true }, set.battery_low);
+  ctx.document.activeElement = ctx.document.body;
+  await kept;
+  assert.deepEqual(focused, [{ preventScroll: true }]);
+  // A text field saved without Enter never gets it.
+  set.ring_sound.focus = () => focused.push('text');
+  ctx.document.activeElement = set.ring_sound;
+  const typed = save({ ring_sound: 'x' }, set.ring_sound);
+  ctx.document.activeElement = ctx.document.body;
+  await typed;
+  assert.equal(focused.length, 1);
+});
+
+test('Enter saves a changed text field by leaving it, and does nothing for an unchanged one', () => {
+  const { ctx, set } = open(async () => settings());
+  let blurs = 0;
+  let marked;
+  const field = { value: 'a', shown: 'a', blur() { blurs++; marked = this.enterSave; } };
+  ctx.enterSaves(field);
+  assert.equal(blurs, 0);
+  field.value = 'b';
+  ctx.enterSaves(field);
+  assert.equal(blurs, 1);
+  assert.equal(marked, true, 'marked while its change fires');
+  assert.equal(field.enterSave, false);
+});
+
+test('saved and errors show beside the field', async () => {
+  let refuse = false;
+  const { els, set, save } = open(async () => {
+    if (refuse) throw new Error('not allowed');
+    return settings();
+  });
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(els['status-battery_low'].textContent, 'Saved');
+  refuse = true;
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(els['status-battery_low'].textContent, 'not allowed');
+  assert.equal(els['settings-status']?.textContent || '', '', 'not on the line at the top');
+});
+
+test('with no card around a field the one line at the top says it', async () => {
+  const { els, set, save } = open(async () => settings());
+  set.battery_low.closest = () => null;
+  await save({ battery_low: true }, set.battery_low);
+  assert.equal(els['settings-status'].textContent, 'Saved');
+});
+
+test('text fields save on change and on Enter, and no Save button saves a setting', () => {
+  for (const name of ['receive_folder', 'ring_sound']) {
+    const tag = page.match(new RegExp(`<input[^>]*data-setting="${name}"[^>]*>`))[0];
+    assert.match(tag, new RegExp(`onchange="saveSettings\\(\\{ ${name}: this\\.value\\.trim\\(\\) \\}, this\\)"`));
+    assert.match(tag, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this, event\)"/);
+  }
+  const name = page.match(/<input[^>]*id="computer-name"[^>]*>/)[0];
+  assert.match(name, /onchange="saveComputer\(\{ name: this\.value\.trim\(\) \}, this\)"/);
+  assert.match(name, /onkeydown="if \(event\.key === 'Enter'\) enterSaves\(this, event\)"/);
+  for (const [button] of page.matchAll(/<button[^>]*>/g)) {
+    assert.doesNotMatch(button, /saveSettings\(|saveComputer\(\{ name|saveNotifyApp\(/, button);
+  }
 });
 
 test('settings that cannot be read cannot be edited', async () => {
@@ -166,6 +314,7 @@ test('the folder can be chosen on the screen of this computer only', async () =>
   assert.equal(els['choose-folder'].hidden, false);
   await ctx.chooseFolder();
   assert.deepEqual(calls, [['POST', '/computer/choose-folder'], ['PUT', '/devices/a/settings']]);
+  assert.equal(ctx.document.querySelector('[data-setting="receive_folder"]').value, '/data/new', 'the field shows what was chosen');
   chosen = null;
   await ctx.chooseFolder();
   assert.equal(calls.length, 3, 'a closed dialog changes nothing');
@@ -193,7 +342,7 @@ test('why no folder was chosen is not said of another phone', async () => {
       throw new Error('no dialog');
     });
     await ctx.chooseFolder();
-    assert.equal(els['settings-status']?.textContent || '', other ? '' : 'no dialog');
+    assert.equal(els['status-receive_folder']?.textContent || '', other ? '' : 'no dialog');
   }
 });
 
@@ -203,19 +352,26 @@ test('the sound can be tried', async () => {
     return { data: { ringing: true } };
   });
   await ctx.tryRingSound();
-  assert.equal(els['settings-status'].textContent, 'Playing the saved sound');
+  assert.equal(els['status-ring_sound'].textContent, 'Playing the saved sound');
 });
 
 test('saving one setting keeps what is typed in another, and shows what changed elsewhere', async () => {
   let ring = '/old.ogg';
-  const { set, save } = open(async (method, path, change) => settings({ receive_folder: '/data', ring_sound: ring, ...change }));
+  const { set, save } = open(async (method, path, change) => settings({ receive_folder: '/data', ring_sound: ring, battery_at: 80, ...change }));
   await save(null);
+  assert.equal(set.battery_at.value, '80');
   set.ring_sound.value = '/half/typ';
-  await save({ receive_folder: '/data/new' });
+  // A number half typed is kept the same way.
+  set.battery_at.value = '7';
+  set.receive_folder.value = '/data/new';
+  await save({ receive_folder: '/data/new' }, set.receive_folder);
   assert.equal(set.receive_folder.value, '/data/new');
   assert.equal(set.ring_sound.value, '/half/typ');
+  assert.equal(set.battery_at.value, '7');
   await save(null);
-  assert.equal(set.ring_sound.value, '/old.ogg');
+  assert.equal(set.ring_sound.value, '/half/typ', 'a read keeps it too');
+  // Put back as it was, it is shown as the daemon has it again.
+  set.ring_sound.value = '/old.ogg';
   ring = '/by/cli.ogg';
   await save({ call_resume: true });
   assert.equal(set.ring_sound.value, '/by/cli.ogg');
@@ -233,9 +389,10 @@ test('applications are listed as text, and changed one by one', async () => {
   });
   const made = () => ({ append(...c) { this.children = c; } });
   ctx.document.createElement = made;
-  els['notify-apps'] = { replaceChildren(...rows) { this.rows = this.children = rows; } };
+  els['notify-apps'] = { children: [], get rows() { return this.children; }, append(...rows) { this.children.push(...rows); } };
   await ctx.loadNotifyApps();
-  const [label, pattern, button] = els['notify-apps'].rows[0].children;
+  const [label, pattern, ...more] = els['notify-apps'].rows[0].children;
+  assert.deepEqual(more, [], 'no Save button beside the exception');
   const [box, name] = label.children;
   assert.equal(name, ' <b>x');
   assert.equal(box.checked, true);
@@ -249,15 +406,21 @@ test('applications are listed as text, and changed one by one', async () => {
   const shown = els['notify-apps'].rows[0].children;
   shown[1].value = 'half';
   await shown[0].children[0].onchange();
-  const [, again, saveAgain] = els['notify-apps'].rows[0].children;
+  const [, again] = els['notify-apps'].rows[0].children;
   assert.equal(again.value, 'half');
-  await saveAgain.onclick();
+  let blurred = 0;
+  again.blur = () => blurred++;
+  again.onkeydown({ key: 'a' });
+  again.onkeydown({ key: 'Enter' });
+  assert.equal(blurred, 1, 'Enter leaves the field, which saves it once');
+  await again.onchange();
   assert.equal(els['notify-apps'].rows[0].children[1].value, '');
   calls.length = 0;
   refuse = true;
   pattern.value = '(';
-  await button.onclick();
+  await pattern.onchange();
   assert.equal(JSON.stringify(calls[0]), JSON.stringify(put({ except: '(' })));
+  assert.equal(pattern.disabled, false);
   assert.ok(!calls.some(([, path]) => path.endsWith('notify-apps')), 'what was typed stays');
 });
 
@@ -364,13 +527,15 @@ test('saving one command keeps what is typed in another', async () => {
   assert.deepEqual(rows().map((row) => row[1].value), ['a --half', 'by the cli']);
 });
 
-test('an older list is not shown over a newer one', async () => {
+test('two reads of the commands are answered in order, the later shown last', async () => {
   const answers = [];
   const { ctx, rows } = commands(new Map(), () => new Promise((answer) => answers.push(answer)));
   const list = (name) => ({ data: { commands: [{ key: 'k', name, command: 'x', shared: false }], ready_made: [] } });
   const loads = [ctx.loadCommands(), ctx.loadCommands()];
-  answers[1](list('new'));
+  while (!answers.length) await tick();
   answers[0](list('old'));
+  while (answers.length < 2) await tick();
+  answers[1](list('new'));
   await Promise.all(loads);
   assert.equal(rows()[0][0].value, 'new');
 });
@@ -384,25 +549,7 @@ test('a command typed while the last one is added stays', async () => {
   assert.equal(els['new-command'].value, 'next');
 });
 
-test('a save that another selection overtook leaves the form to it', async () => {
-  let saved;
-  const { ctx, els, save, reset } = commands(new Map(), (method) => new Promise((answer) => {
-    if (method === 'PUT') saved = () => answer(settings());
-  }));
-  for (const id of ['new-command-name', 'new-command']) els[id] = { value: 'x' };
-  const adding = ctx.addCommand();
-  // To another phone and back: the settings are read again.
-  reset();
-  save(null);
-  els['settings-status'].textContent = 'Saved';
-  els['new-command'].value = 'half';
-  saved();
-  await adding;
-  assert.equal(els['settings-form'].disabled, true);
-  assert.equal(els['new-command'].value, 'half');
-});
-
-test('a link to the commands of a device opens them once', () => {
+test('a link to the commands of a device opens them once, and scrolls when their card is there', () => {
   const opened = [];
   const { ctx } = open(async () => settings());
   Object.assign(ctx, {
@@ -412,13 +559,61 @@ test('a link to the commands of a device opens them once', () => {
     selectDevice: (id) => opened.push(id),
     switchTab: (tab, button) => opened.push(tab, button),
   });
-  ctx.document.querySelectorAll = () => ['first', 'second'];
-  ctx.document.getElementById = () => ({ scrollIntoView: () => opened.push('seen') });
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => (selector === '.tab' || selector === '#plugin-tabs .tab' ? ['first', 'second'] : was(selector));
+  const getElementById = ctx.document.getElementById;
+  ctx.document.getElementById = (id) => (id === 'commands-heading' ? { scrollIntoView: () => opened.push('seen') } : getElementById(id));
   ctx.openLinked([{ id: 'a' }]);
   assert.deepEqual(opened, [], 'not a device here');
   ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
   ctx.openLinked([{ id: 'a' }, { id: 'b' }]);
-  assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second', 'seen']);
+  assert.deepEqual(opened, ['/ui/', 'b', 'settings', 'second'], 'nothing to scroll to yet');
+  ctx.showFeatures([{ name: 'share', enabled: true }]);
+  assert.deepEqual(opened.slice(4), [], 'no commands card reported');
+  ctx.openLinked([{ id: 'b' }]);
+  assert.equal(opened.includes('seen'), false);
+});
+
+test('the commands card is scrolled to once it is shown, not before', () => {
+  const opened = [];
+  const { ctx } = open(async () => settings());
+  Object.assign(ctx, {
+    TABS: [{ id: 'settings' }],
+    location: { hash: '#commands=b', pathname: '/ui/' },
+    history: { replaceState: () => { ctx.location.hash = ''; } },
+    selectDevice: () => ctx.resetSettings(),
+    switchTab: () => {},
+  });
+  const getElementById = ctx.document.getElementById;
+  ctx.document.getElementById = (id) => (id === 'commands-heading' ? { scrollIntoView: () => opened.push('seen') } : getElementById(id));
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => (selector === '#plugin-tabs .tab' ? ['x'] : was(selector));
+  ctx.openLinked([{ id: 'b' }]);
+  assert.deepEqual(opened, []);
+  ctx.showFeatures([{ name: 'runcommand', enabled: true }]);
+  assert.deepEqual(opened, ['seen']);
+  ctx.showFeatures([{ name: 'runcommand', enabled: true }]);
+  assert.deepEqual(opened, ['seen'], 'once');
+});
+
+test('a failed read of the settings leaves the switches of the plugins alone', async () => {
+  const { ctx, els, save } = open(async () => { throw new Error('no'); });
+  await save(null);
+  assert.equal(els['settings-form'].disabled, true, 'settings stay shut');
+  assert.equal(els['settings-status'].textContent, 'no');
+  // The lock reaches only what is marked for it.
+  const queried = [];
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => { queried.push(selector); return was(selector); };
+  await save(null);
+  assert.ok(queried.includes('.read-lock'));
+  const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
+  const pane = page.slice(page.indexOf('id="pane-settings"'), page.indexOf('id="pane-files"'));
+  assert.ok(!pane.includes('<fieldset id="settings-form"'));
+  for (const card of pane.split('<section class="feature"').slice(1)) {
+    const head = card.slice(0, card.includes('<fieldset') ? card.indexOf('<fieldset') : undefined);
+    assert.match(head, /class="switch"/, 'the switch is before any fieldset of its card');
+  }
 });
 
 test('a link to a new message passes on who it is for and how it begins', () => {
@@ -434,42 +629,520 @@ test('a link to a new message passes on who it is for and how it begins', () => 
   assert.deepEqual(written, ['b', '+1555,+1556', 'a/b &c']);
 });
 
-// Enough of the page's elements for a list of switches.
-function withElements(ctx, els) {
-  const element = () => ({ append(...c) { this.kids = c; }, replaceChildren(...c) { this.kids = c; } });
-  ctx.document.createElement = element;
-  els.features = element();
-  ctx.FEATURES = { share: ['Files', 'Send them'], battery: ['Battery', 'Its level'] };
-  return () => els.features.kids.map((row) => [row.kids[1].trim(), row.kids[0]]);
-}
-
-test('what a device and this computer do for each other is switched here', async () => {
+// The cards and their switches are in feature-cards.test.mjs; here, which answer is shown.
+test('what the daemon reports for the device is shown as cards', async () => {
   const asked = [];
-  let answer = async () => ({ data: { plugins: [
-    { name: 'share', enabled: true }, { name: 'unheard-of', enabled: false }, { name: 'battery', enabled: false },
-  ] } });
-  const { ctx, els } = open((...a) => { asked.push(a); return answer(); });
-  const rows = withElements(ctx, els);
+  const plugins = [{ name: 'share', enabled: true }];
+  const { ctx } = open(async (...a) => { asked.push(a); return { data: { plugins } }; });
+  const shown = [];
+  ctx.showFeatures = (list) => shown.push(list);
   await ctx.loadFeatures();
-  assert.deepEqual(rows().map(([label, box]) => [label, box.checked]),
-    [['Battery', false], ['Files', true], ['unheard-of', false]]);
-  const box = rows()[0][1];
-  box.checked = true;
-  answer = async () => ({});
-  await box.onchange();
-  assert.deepEqual(JSON.parse(JSON.stringify(asked.at(-1))), ['PUT', '/devices/a/plugins/battery', { enabled: true }]);
-  assert.deepEqual([box.checked, els['features-status'].textContent], [true, 'Saved']);
-  answer = async () => { throw new Error('read-only'); };
-  box.checked = false;
-  await box.onchange();
-  assert.deepEqual([box.checked, els['features-status'].textContent], [true, 'read-only']);
-  assert.equal(box.disabled, false);
+  assert.deepEqual(asked.map((a) => a.slice(0, 2)), [['GET', '/devices/a/plugins']]);
+  assert.deepEqual(shown, [plugins]);
 });
 
 test('the switches of a device that is not selected any more are not shown', async () => {
-  const { ctx, els } = open(async () => { ctx.currentDeviceId = 'b'; return { data: { plugins: [] } }; });
-  withElements(ctx, els);
-  els.features.kids = 'as it was';
+  const { ctx } = open(async () => { ctx.currentDeviceId = 'b'; return { data: { plugins: [] } }; });
+  const shown = [];
+  ctx.showFeatures = (list) => shown.push(list);
   await ctx.loadFeatures();
-  assert.equal(els.features.kids, 'as it was');
+  assert.deepEqual(shown, []);
+});
+
+test('a device change clears what every card said', () => {
+  const { ctx, reset } = open(async () => ({}));
+  const lines = [{ textContent: 'Saved' }, { textContent: 'read-only' }];
+  const was = ctx.document.querySelectorAll;
+  ctx.document.querySelectorAll = (selector) => (selector === '.card-status' ? lines : was(selector));
+  reset();
+  assert.deepEqual(lines.map((l) => l.textContent), ['', '']);
+});
+
+test('the Files tab no longer reads settings', () => {
+  assert.doesNotMatch(page, /refreshData\('sftp'\); loadTransfers\(\); saveSettings\(null\)/);
+});
+
+test('the settings read does not wipe what the plugin list said', async () => {
+  const w = world();
+  let answer;
+  w.ctx.fetchAPI = (method, path) => (path.endsWith('/plugins') ? Promise.reject(new Error('plugins down')) : new Promise((r) => { answer = r; }));
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
+  w.run('statusFor', 'enableField', 'saveSettings', 'loadFeatures');
+  const features = w.ctx.loadFeatures();
+  const read = w.ctx.saveSettings(null);
+  await features;
+  assert.equal(w.els['settings-status'].textContent, 'plugins down');
+  answer({ data: {} });
+  await read;
+  assert.equal(w.els['settings-status'].textContent, 'plugins down');
+  assert.ok(red(w.els['settings-status']));
+});
+
+test('entering Settings clears the line once, before the reads', () => {
+  assert.match(page, /if \(tabId === 'settings'\) \{ sayIn\('settings-status', ''\); loadFeatures\(\); saveSettings\(null\);/);
+});
+
+test('a rebuild puts the focus back on the pattern that had it', () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  w.doc.activeElement = rowOf(w.list, 'chat').pattern;
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  assert.equal(w.doc.activeElement, rowOf(w.list, 'chat').pattern);
+});
+
+test('a rebuild puts the focus back on the box that had it', () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  w.doc.activeElement = rowOf(w.list, 'mail').box;
+  w.ctx.showNotifyApps([{ name: 'mail', send: false }, { name: 'chat', send: true }]);
+  assert.equal(w.doc.activeElement, rowOf(w.list, 'mail').box);
+});
+
+test('focus elsewhere is not taken by a rebuild', () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }]);
+  const other = w.node();
+  w.doc.activeElement = other;
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }]);
+  assert.equal(w.doc.activeElement, other);
+});
+
+test('a save that dropped the focus to the page gets it back on the same control', async () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true }]);
+  for (const which of ['box', 'pattern']) {
+    const control = rowOf(w.list, 'chat')[which];
+    w.doc.activeElement = control;
+    w.ctx.saveSettings = async () => { w.doc.activeElement = w.doc.body; return true; };
+    await w.ctx.saveNotifyApp('chat', {}, which === 'pattern' ? control : undefined, which === 'box' ? control : undefined);
+    assert.equal(w.doc.activeElement, rowOf(w.list, 'chat')[which], which);
+  }
+});
+
+// ---- the review panel's fix wave: races between saves
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test('an Add with a save queued behind it still reloads the list and clears its fields', async () => {
+  const w = commandWorld();
+  const add = w.button();
+  const box = w.button();
+  w.els['new-command-name'] = w.node({ value: 'Lights' });
+  w.els['new-command'] = w.node({ value: 'off' });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const puts = [];
+  let loads = 0;
+  w.ctx.loadCommands = async () => { loads++; };
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method === 'PUT') { puts.push(body); if (body.commands) await held; }
+    return { data: {} };
+  };
+  const adding = w.ctx.addCommand(add);
+  while (!puts.length) await tick();
+  const saving = w.ctx.saveSettings({ battery_low: true }, box);
+  release();
+  await Promise.all([adding, saving]);
+  assert.equal(puts.filter((p) => p.commands).length, 1);
+  assert.equal(loads, 1);
+  assert.equal(w.els['new-command-name'].value, '');
+  assert.equal(w.els['new-command'].value, '');
+});
+
+test('a save for a device that is no longer open counts as nothing', async () => {
+  const w = commandWorld();
+  w.ctx.fetchAPI = async () => { w.ctx.currentDeviceId = 'other'; return { data: {} }; };
+  assert.equal(await w.ctx.saveSettings({ battery_low: true }, w.button()), undefined);
+});
+
+// ---- the review panel's fix wave: the keyboard
+
+function enterWorld() {
+  const w = commandWorld();
+  w.run('enterSaves');
+  return w;
+}
+
+test('Enter during a composition does not save', () => {
+  const w = enterWorld();
+  let blurred = false;
+  const field = w.node({ value: 'x', shown: '', blur() { blurred = true; } });
+  w.ctx.enterSaves(field, { isComposing: true });
+  assert.equal(blurred, false);
+  w.ctx.enterSaves(field, { isComposing: false });
+  assert.equal(blurred, true);
+});
+
+test('every Enter handler passes the event', () => {
+  const script = page.slice(page.indexOf('<script'));
+  assert.equal([...page.matchAll(/enterSaves\(this\)/g)].length, 0);
+  assert.equal([...page.matchAll(/enterSaves\(\w+, event\)/g)].length >= 4, true);
+  assert.doesNotMatch(script, /enterSaves\(\w+\)(?!\s*\{)/);
+});
+
+test('a refused text save is tried again with Enter, and the focus stays', async () => {
+  const w = enterWorld();
+  let refuse = true;
+  const puts = [];
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method === 'PUT') { puts.push(body); if (refuse) throw new Error('not allowed'); }
+    return { data: {} };
+  };
+  const field = w.node({ type: 'text', value: '/nope', shown: '/nope', blur() { throw new Error('blurred'); } });
+  field.onchange = () => w.ctx.saveSettings({ receive_folder: field.value }, field);
+  w.doc.activeElement = field;
+  await w.ctx.saveSettings({ receive_folder: '/nope' }, field);
+  assert.equal(puts.length, 1);
+  refuse = false;
+  w.ctx.enterSaves(field, {});
+  await tick();
+  await tick();
+  assert.equal(puts.length, 2);
+  assert.equal(w.doc.activeElement, field);
+  assert.equal(field.refused, false);
+  // After that, an unchanged field does nothing on Enter.
+  w.ctx.enterSaves(field, {});
+  await tick();
+  assert.equal(puts.length, 2);
+});
+
+// ---- the re-review follow-ups
+
+test('a refusal answered after a slow success on the same card line stays red', async () => {
+  const w = commandWorld();
+  const x = w.button();
+  const y = w.button();
+  let release;
+  const slow = new Promise((r) => { release = r; });
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method !== 'PUT') return { data: {} };
+    if ('battery_low' in body) { await slow; return { data: {} }; }
+    throw new Error('not allowed');
+  };
+  const first = w.ctx.saveSettings({ battery_low: true }, x);
+  const second = w.ctx.saveSettings({ battery_full: true }, y);
+  release();
+  await Promise.all([first, second]);
+  assert.equal(w.status.textContent, 'not allowed');
+  assert.ok(red(w.status));
+  // A later success is a newer word and clears it.
+  w.ctx.fetchAPI = async () => ({ data: {} });
+  await w.ctx.saveSettings({ battery_full: true }, y);
+  assert.equal(w.status.textContent, 'Saved');
+});
+
+test('a refused text edited and then entered saves once more, not twice', async () => {
+  const w = enterWorld();
+  const puts = [];
+  let refuse = true;
+  w.ctx.fetchAPI = async (method, path, body) => {
+    if (method === 'PUT') { puts.push(body); if (refuse) throw new Error('no'); }
+    return { data: {} };
+  };
+  const field = w.node({ type: 'text', value: '/nope', shown: '/old' });
+  field.onchange = () => w.ctx.saveSettings({ receive_folder: field.value }, field);
+  await w.ctx.saveSettings({ receive_folder: '/nope' }, field);
+  refuse = false;
+  field.value = '/better';
+  // A browser fires change on blur once per edit.
+  let committed = '/nope';
+  field.blur = () => { if (field.value !== committed) { committed = field.value; field.onchange(); } };
+  w.ctx.enterSaves(field, {});
+  await tick();
+  field.blur();
+  await tick();
+  await tick();
+  assert.equal(puts.length, 2);
+  assert.equal(puts[1].receive_folder, '/better');
+});
+
+test('a refusal that arrives after another device was selected leaves no mark, and a reset clears marks', async () => {
+  const w = enterWorld();
+  w.ctx.fetchAPI = async () => { w.ctx.currentDeviceId = 'other'; throw new Error('no'); };
+  const field = w.node({ type: 'text', value: 'x', shown: '' });
+  await w.ctx.saveSettings({ receive_folder: 'x' }, field);
+  assert.notEqual(field.refused, true);
+  field.refused = true;
+  field.refusedValue = 'x';
+  Object.assign(w.ctx, { lockSettings() {}, showFeatures() {}, showSettings() {} });
+  w.doc.querySelectorAll = (s) => (s === '[data-setting]' ? [field] : []);
+  vm.runInContext('let scrollToCommands = false;', w.ctx);
+  w.run('resetSettings');
+  w.ctx.resetSettings();
+  assert.equal(field.refused, false);
+});
+
+// ---- one save at a time: every write waits in one queue
+
+test('a second save is not sent until the first is answered', async () => {
+  const waiting = [];
+  const sent = [];
+  const { els, set, save } = open((method, path, change) => {
+    sent.push(Object.keys(change ?? {}));
+    return new Promise((answer) => waiting.push(answer));
+  });
+  els['settings-form'] = { disabled: false };
+  const first = save({ clipboard_send: true }, set.clipboard_send);
+  const second = save({ battery_low: true }, set.battery_low);
+  await tick();
+  await tick();
+  assert.deepEqual(sent, [['clipboard_send']], 'the second waits for the first answer');
+  assert.equal(set.battery_low.disabled, true, 'its field is locked meanwhile');
+  waiting[0](settings({ clipboard_send: true, battery_low: false }));
+  await first;
+  for (let i = 0; i < 5 && sent.length < 2; i++) await tick();
+  assert.deepEqual(sent, [['clipboard_send'], ['battery_low']]);
+  waiting[1](settings({ clipboard_send: true, battery_low: true }));
+  await second;
+  assert.equal(set.battery_low.checked, true, 'the last answer is shown');
+  assert.deepEqual([set.clipboard_send.disabled, set.battery_low.disabled], [false, false]);
+  assert.equal(els['settings-form'].disabled, false);
+});
+
+test('a refused folder keeps its text and its red line when another setting is saved last', async () => {
+  const { els, set, save } = open(async (method, path, change) => {
+    if (change && 'receive_folder' in change) throw new Error('cannot write to "/x"');
+    return settings({ receive_folder: '/data', battery_at: 70 });
+  });
+  asText(set.receive_folder);
+  asText(set.battery_at);
+  const line = world().node();
+  els['status-receive_folder'] = line;
+  await save(null);
+  assert.equal(set.receive_folder.value, '/data');
+  set.receive_folder.value = '/x';
+  const folder = save({ receive_folder: '/x' }, set.receive_folder);
+  const box = save({ battery_low: true }, set.battery_low);
+  await Promise.all([folder, box]);
+  assert.equal(set.receive_folder.value, '/x', 'the refused text stays to be corrected');
+  assert.equal(line.textContent, 'cannot write to "/x"');
+  assert.ok(red(line));
+  assert.equal(set.battery_at.value, '70', "the other field shows the daemon's value");
+});
+
+test('a failure and then a success queued on one card: the line ends on Saved', async () => {
+  const w = commandWorld();
+  const pending = [];
+  w.ctx.fetchAPI = (method, path, body) => new Promise((done, fail) => pending.push(() => (
+    body && 'battery_low' in body ? fail(new Error('not allowed')) : done({ data: {} }))));
+  const both = Promise.allSettled([
+    w.ctx.saveSettings({ battery_low: true }, w.button()),
+    w.ctx.saveSettings({ battery_full: true }, w.button()),
+  ]);
+  let over = false;
+  both.then(() => { over = true; });
+  // The daemon answers the newest request it holds; the queue has only
+  // one out at a time, so they are answered in the order sent.
+  while (!over) {
+    await tick();
+    pending.pop()?.();
+  }
+  assert.equal(w.status.textContent, 'Saved');
+  assert.ok(!red(w.status));
+});
+
+test('every read and write of the settings goes through the one queue', () => {
+  const script = page.slice(page.indexOf('<script'));
+  assert.doesNotMatch(script, /\?\s*'(PUT|GET)'/, 'a method chosen at run time cannot be checked');
+  const starts = [...script.matchAll(/function (\w+)\(/g)];
+  const sites = [...script.matchAll(/fetchAPI\('(GET|PUT)', ([^,)]+)/g)].map((m) => {
+    const fn = starts.filter((f) => f.index < m.index).at(-1);
+    return { at: m.index, fn: fn[1], from: fn.index, arg: m[2] };
+  });
+  // The settings of a device and its plugins, and this computer's; the
+  // ringing banner reads /computer for whether it rings, not for the form.
+  const settingsRead = ({ arg, fn }) => /settings|plugins/.test(arg) || arg === "'/computer'" || (arg === 'path' && fn === 'saveSettings');
+  const queued = sites.filter(settingsRead).filter(({ fn }) => fn !== 'askRinging');
+  assert.deepEqual(queued.map(({ fn }) => fn), [
+    'saveSettings', 'saveSettings', 'saveSettings', 'loadFeatures', 'switchFeature', 'loadNotifyApps', 'loadCommands',
+    'askComputer', 'saveComputer', 'saveComputer', 'saveComputer',
+  ]);
+  // The request is the job itself, so nothing can run between its turn and it.
+  for (const { at } of queued) {
+    assert.ok(script.slice(0, at).endsWith('queueAPI((signal) => '), script.slice(at - 40, at + 60));
+    assert.match(script.slice(at, script.indexOf('\n', at)), /^fetchAPI\('(GET|PUT)', .*, signal\)\)/, 'it can be given up on');
+  }
+});
+
+test('a refusal of text that was edited while it was out leaves no refused mark', async () => {
+  const w = enterWorld();
+  let fail;
+  w.ctx.fetchAPI = (method) => (method === 'PUT' ? new Promise((_, no) => { fail = no; }) : Promise.resolve({ data: {} }));
+  const field = w.node({ type: 'text', value: '/x', shown: '/old' });
+  const saving = w.ctx.saveSettings({ receive_folder: '/x' }, field);
+  while (!fail) await tick();
+  field.value = '/y';
+  fail(new Error('cannot write to "/x"'));
+  await saving;
+  assert.notEqual(field.refused, true, 'what is in the field now was never sent');
+  assert.equal(w.els['settings-status'].textContent, 'cannot write to "/x"');
+});
+
+// ---- one queue for reads and writes: every answer that still belongs is shown
+
+test('another phone selected while a save waits: its settings show and the form opens', async () => {
+  let release;
+  const { ctx, els, set, save, reset } = open(async (method, path) => {
+    if (method === 'PUT') return new Promise((r) => { release = () => r(settings({ receive_folder: '/a' })); });
+    return settings({ receive_folder: path.includes('/b/') ? '/b' : '/a' });
+  });
+  const saving = save({ battery_low: true }, set.battery_low);
+  while (!release) await tick();
+  ctx.currentDeviceId = 'b';
+  reset();
+  const reading = save(null);
+  release();
+  await Promise.all([saving, reading]);
+  assert.equal(set.receive_folder.value, '/b');
+  assert.equal(els['settings-form'].disabled, false);
+});
+
+test('a refused box goes back even when a switch is saved after it', async () => {
+  let on = true;
+  const { ctx, set, save } = open(async (method, path, change) => {
+    if (method === 'PUT' && path.endsWith('/settings')) throw new Error('read-only');
+    if (method === 'PUT') return {};
+    return settings({ clipboard_send: on });
+  });
+  await save(null);
+  set.clipboard_send.checked = false;
+  const refused = save({ clipboard_send: false }, set.clipboard_send);
+  const box = { checked: true, closest: () => null };
+  const switching = ctx.switchFeature('ping', box);
+  await Promise.all([refused, switching]);
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(set.clipboard_send.checked, true);
+});
+
+test('a read queued before a save is shown first, and the save then shows the saved value', async () => {
+  const state = { battery_low: false };
+  const pending = [];
+  const { set, save } = open((method, path, change) => {
+    if (method === 'PUT') Object.assign(state, change);
+    const answer = settings({ ...state });
+    return new Promise((r) => pending.push(() => r(answer)));
+  });
+  const reading = save(null);
+  set.battery_low.checked = true;
+  const saving = save({ battery_low: true }, set.battery_low);
+  let over = false;
+  Promise.all([reading, saving]).then(() => { over = true; });
+  // The daemon answers the newest request it holds; the queue has only
+  // one out at a time, so they are answered in the order sent.
+  while (!over) {
+    await tick();
+    pending.pop()?.();
+  }
+  assert.equal(set.battery_low.checked, true);
+});
+
+test('a save from an earlier visit paints nothing in the next one', async () => {
+  let release;
+  const { els, set, save, reset } = open(async (method) => {
+    if (method === 'PUT') return new Promise((r) => { release = () => r(settings({ battery_low: true })); });
+    return settings();
+  });
+  await save(null);
+  const saving = save({ battery_low: true }, set.battery_low);
+  while (!release) await tick();
+  // To another phone and back to this one.
+  reset();
+  set.battery_low.checked = false;
+  release();
+  await saving;
+  assert.equal(els['status-battery_low']?.textContent ?? '', '');
+  assert.equal(set.battery_low.checked, false);
+  assert.equal(els['settings-form'].disabled, true, 'left to the read of the new visit');
+});
+
+// ---- panel round 3
+
+test('a typed exception survives a redraw of the list in the same field, and leaving it saves it', async () => {
+  const w = appsWorld();
+  w.ctx.showNotifyApps([{ name: 'mail', send: true }, { name: 'chat', send: true, except: 'x' }]);
+  const pattern = rowOf(w.list, 'chat').pattern;
+  pattern.value = 'x|y';
+  // A save of another row redraws the list meanwhile.
+  w.ctx.showNotifyApps([{ name: 'mail', send: false }, { name: 'chat', send: true, except: 'x' }, { name: 'new', send: true }]);
+  assert.equal(rowOf(w.list, 'chat').pattern, pattern, 'the same field');
+  assert.equal(pattern.value, 'x|y');
+  assert.equal(rowOf(w.list, 'mail').box.checked, false);
+  assert.ok(rowOf(w.list, 'new'));
+  const puts = [];
+  w.ctx.saveSettings = async (change) => { puts.push(change); return true; };
+  await pattern.onchange();
+  assert.equal(JSON.stringify(puts), JSON.stringify([{ notify_apps: { chat: { except: 'x|y' } } }]));
+  w.ctx.showNotifyApps([{ name: 'chat', send: true, except: 'x|y' }]);
+  assert.equal(rowOf(w.list, 'mail'), undefined, 'a row no longer listed goes');
+  assert.equal(rowOf(w.list, 'chat').pattern, pattern);
+});
+
+test('after two Enter saves in a row only the newer takes the keyboard back, and nothing does for another phone', async () => {
+  const w = enterWorld();
+  const answers = [];
+  w.ctx.fetchAPI = () => new Promise((r) => answers.push(() => r({ data: {} })));
+  const field = (name) => {
+    const f = w.node({ type: 'text', value: '', shown: '' });
+    f.onchange = () => w.ctx.saveSettings({ [name]: f.value }, f);
+    // Leaving a changed field fires its change; the page has the focus then.
+    f.blur = () => { w.doc.activeElement = w.doc.body; f.onchange(); };
+    return f;
+  };
+  const one = field('receive_folder');
+  const two = field('ring_sound');
+  one.focus();
+  one.value = '/a';
+  w.ctx.enterSaves(one, {});
+  two.focus();
+  two.value = '/b.ogg';
+  w.ctx.enterSaves(two, {});
+  while (!answers.length) await tick();
+  answers.shift()();
+  while (!answers.length) await tick();
+  assert.notEqual(w.doc.activeElement, one, 'the first answer leaves the keyboard alone');
+  answers.shift()();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(w.doc.activeElement, two);
+  // Another phone is selected before the answer.
+  one.focus();
+  one.value = '/c';
+  w.ctx.enterSaves(one, {});
+  w.ctx.currentDeviceId = 'other';
+  while (!answers.length) await tick();
+  answers.shift()();
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(w.doc.activeElement, w.doc.body);
+});
+
+test('a request the daemon never answers gives up after 30 seconds, says so in red, and the queue moves on', async () => {
+  const w = commandWorld();
+  const calls = [];
+  const signals = [];
+  let release;
+  const answer = { status: 200, ok: true, headers: { get: () => 'application/json' }, json: async () => ({ data: {} }) };
+  Object.assign(w.ctx, {
+    apiKey: 'k', API_BASE: '', localStorage: { removeItem() {} }, showSetup() {},
+    AbortSignal: { timeout: (ms) => { const c = new AbortController(); signals.push({ ms, c }); return c.signal; } },
+    // The first request is never answered; a real fetch gives up when its signal does.
+    fetch: (url, opts) => new Promise((done, no) => {
+      calls.push(url);
+      if (calls.length === 2) release = () => done(answer);
+      else if (calls.length > 2) done(answer);
+      else opts.signal?.addEventListener('abort', () => no(opts.signal.reason));
+    }),
+  });
+  w.run('fetchAPI');
+  const first = w.ctx.saveSettings({ battery_low: true }, w.button());
+  const second = w.ctx.saveSettings({ battery_full: true }, w.button());
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(calls.length, 1, 'the second waits');
+  assert.equal(signals[0]?.ms, 30000);
+  signals[0].c.abort(new DOMException('signal timed out', 'TimeoutError'));
+  for (let i = 0; i < 20 && calls.length < 2; i++) await tick();
+  assert.equal(calls.length, 2, 'the next one in the queue is sent');
+  assert.equal(w.status.textContent, 'The daemon did not answer in 30 seconds.');
+  assert.ok(red(w.status));
+  release();
+  assert.equal(await first, false);
+  assert.equal(await second, true);
 });
