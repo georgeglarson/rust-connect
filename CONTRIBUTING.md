@@ -171,6 +171,11 @@ what it does, how to install it, where to read on. A new command or setting goes
 in `docs/cli.md` or `docs/configuration.md`; a test fails if a command, one of its options, or
 a key of the config file is missing there.
 
+A release follows the install steps of the README on clean systems before it is
+published, and stops if one does not work. If you change those steps,
+`packaging/check-install.sh <image> <directory>` does the same here; it needs
+podman, and the `.deb` and the binary of a release in the directory.
+
 ## Getting help
 
 Open a GitHub issue. Bug reports and feature requests both have templates.
