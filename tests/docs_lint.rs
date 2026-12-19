@@ -22,14 +22,26 @@ fn has_word(text: &str, word: &str) -> bool {
 }
 
 /// The options of `command` that not every command has.
-fn own_options(cli: &clap::Command, command: &str) -> Vec<String> {
+fn own_options(cli: &clap::Command, command: &clap::Command) -> Vec<String> {
     let of_all: HashSet<_> = cli.get_arguments().map(|a| a.get_id()).collect();
-    cli.find_subcommand(command)
-        .unwrap_or_else(|| panic!("no command {command}"))
+    command
         .get_arguments()
-        .filter(|a| !of_all.contains(a.get_id()))
+        .filter(|a| !of_all.contains(a.get_id()) && !a.is_hide_set())
         .filter_map(|a| a.get_long())
         .map(|long| format!("--{long}"))
+        .collect()
+}
+
+/// What the page says about a command: each line that has it, with the
+/// indented lines that go on from there.
+fn entry(page: &str, command: &str) -> String {
+    let mut inside = false;
+    page.lines()
+        .filter(|line| {
+            inside = has_word(line, command) || (inside && line.starts_with(' '));
+            inside
+        })
+        .flat_map(|line| [line, "\n"])
         .collect()
 }
 
@@ -38,31 +50,40 @@ fn every_command_is_in_the_command_line_page() {
     let page = read("docs/cli.md");
     let cli = Cli::command();
     let mut missing = Vec::new();
+    let mut checked = 0;
     for command in cli.get_subcommands().filter(|c| !c.is_hide_set()) {
         let name = command.get_name();
-        let start = format!("rust-connect {name}");
-        let lines: Vec<_> = page.lines().filter(|line| has_word(line, &start)).collect();
-        // `unlock` is on the line of `lock`.
-        let there = !lines.is_empty() || (name == "unlock" && has_word(&page, "or: unlock"));
-        if !there {
+        // `unlock` is in the entry of `lock`.
+        let entry = match name {
+            "unlock" => entry(&page, "or: unlock"),
+            _ => entry(&page, &format!("rust-connect {name}")),
+        };
+        if entry.is_empty() {
             missing.push(name.to_string());
+            continue;
         }
-        for part in command.get_subcommands().map(|c| c.get_name()) {
-            if !lines.iter().any(|line| has_word(line, part)) {
-                missing.push(format!("{name} {part}"));
-            }
+        // The settings are in docs/configuration.md, see the next test.
+        let mut words = match name {
+            "settings" => Vec::new(),
+            _ => own_options(&cli, command),
+        };
+        for part in command.get_subcommands().filter(|c| !c.is_hide_set()) {
+            words.push(part.get_name().to_string());
+            words.extend(own_options(&cli, part));
         }
+        checked += words.len();
+        words.retain(|word| !has_word(&entry, word));
+        missing.extend(words.iter().map(|word| format!("{name} {word}")));
     }
-    let options = own_options(&cli, "computer");
-    assert!(options.len() > 5, "the options were not found: {options:?}");
-    missing.extend(options.into_iter().filter(|o| !has_word(&page, o)));
+    assert!(checked > 40, "only {checked} options and parts were found");
     assert!(missing.is_empty(), "not in docs/cli.md: {missing:?}");
 }
 
 #[test]
 fn every_setting_of_a_device_is_in_the_configuration_page() {
     let page = read("docs/configuration.md");
-    let mut options = own_options(&Cli::command(), "settings");
+    let cli = Cli::command();
+    let mut options = own_options(&cli, cli.find_subcommand("settings").unwrap());
     assert!(
         options.len() > 20,
         "the settings were not found: {options:?}"

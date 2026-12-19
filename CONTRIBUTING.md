@@ -44,7 +44,8 @@ cargo run
 ```
 
 On first run it makes an API key and keeps it in `api_key` in the data directory,
-`~/.local/share/rust-connect`; the key is never logged.
+by default `~/.local/share/rust-connect`. [The key](docs/api.md#the-key) says what
+changes that. The key is never logged.
 `RUST_LOG=debug cargo run` logs more. Stop the installed service first
 (`systemctl --user stop rust-connect`): two daemons cannot share the ports.
 
@@ -167,8 +168,8 @@ A change that alters user-visible behavior should update the page in `docs/` tha
 describes it in the same PR, and add a line to `CHANGELOG.md` under
 `[Unreleased]`. `README.md` is for someone who has not used rust-connect yet:
 what it does, how to install it, where to read on. A new command or setting goes
-in `docs/cli.md` or `docs/configuration.md`; a test fails if a command, an option of `computer` or
-`settings`, or a key of the config file is missing there.
+in `docs/cli.md` or `docs/configuration.md`; a test fails if a command, one of its options, or
+a key of the config file is missing there.
 
 ## Getting help
 

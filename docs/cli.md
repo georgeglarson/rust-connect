@@ -43,7 +43,7 @@ rust-connect plugin <device-id> <name> on|off
                                 # prints the updated row
 rust-connect settings <device-id> # show them; `--help` lists what can be changed
 rust-connect notify-apps <device-id> [app]   # Whose notifications it gets; --send, --except
-rust-connect commands <device-id> [add|remove]   # What it can run here
+rust-connect commands <device-id> [add|remove]   # What it can run here; add --key <key> changes one
 rust-connect share <device-id> <file or link>... [--open]
 rust-connect share <device-id> --text "text"
 rust-connect lock <device-id>   # Another computer; or: unlock
@@ -56,7 +56,8 @@ rust-connect notifications <device-id>     # With what each can be answered with
 rust-connect notifications <device-id> reply <id> "text"   # or: press <id> <button>, dismiss <id>
 rust-connect notify <device-id> "title" ["text"] [--app name]
 rust-connect run <device-id> [command]     # The commands it offers, or run one; --edit
-rust-connect type <device-id> "text"       # "-" reads standard input; --key enter, --ctrl, ...
+rust-connect type <device-id> "text"       # "-" reads standard input; --key enter,
+                                # with --ctrl, --alt, --shift, --super
 rust-connect media <device-id> [play-pause|next|...]  # What plays there;
                                 # --player, --seek, --position, --volume, --repeat, --shuffle
 rust-connect volume <device-id> [0-100]    # Another computer's outputs; --output, --mute, --use
@@ -72,6 +73,7 @@ rust-connect clipboard [get]    # Print clipboard (or: clipboard set "text")
 rust-connect clipboard send <device-id> ["text"]   # What is copied here, or this text
 rust-connect clipboard take <device-id>    # Put what it sent last on the clipboard
 rust-connect open [file or link...]        # What the desktop starts; see desktop.md
+                                # --device <device-id>: to that one, without asking
 rust-connect report start       # Keep a detailed log; `report save` writes it to a file
 rust-connect completion bash    # Or zsh, fish
 ```

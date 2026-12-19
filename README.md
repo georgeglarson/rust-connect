@@ -61,9 +61,16 @@ newer). It needs libxkbcommon, which most desktops have (Fedora:
 binary exits with
 `error while loading shared libraries: libxkbcommon.so.0`.
 
-The binary alone brings no service, menu entry or shell completion. Run
-`./rust-connect` and leave it running, then go on in a second terminal. Building
-from source sets up all of it.
+Put it where your shell finds programs, and start it:
+
+```bash
+install -Dm755 rust-connect ~/.local/bin/rust-connect
+rust-connect
+```
+
+If the shell does not find it, `~/.local/bin` is not in your `PATH`. Leave it
+running and go on in a second terminal: the binary alone brings no service, menu
+entry or shell completion. Building from source sets up all of it.
 
 ### From source
 
