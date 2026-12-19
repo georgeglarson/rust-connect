@@ -4,16 +4,20 @@ The web page, the command line and the Plasma widget all use it, so what they ca
 do, your programs can.
 
 ```bash
-KEY=$(cat ~/.local/share/rust-connect/api_key)
-curl -H "X-API-Key: $KEY" http://localhost:9090/api/v1/devices
+api() { printf 'X-API-Key: %s' "$(cat ~/.local/share/rust-connect/api_key)" | curl -H @- "$@"; }
+api http://localhost:9090/api/v1/devices
 ```
+
+The key goes through standard input because other users of the computer can read
+the arguments of a program while it runs. If yours is [somewhere else](#the-key),
+change the `cat` part.
 
 ## Every call
 
 The daemon describes its own API in OpenAPI:
 
 ```bash
-curl -H "X-API-Key: $KEY" http://localhost:9090/api-docs/openapi.json > openapi.json
+api http://localhost:9090/api-docs/openapi.json > openapi.json
 ```
 
 Open that file in any OpenAPI viewer or client generator. The daemon has a
@@ -38,9 +42,11 @@ POST   /api/v1/devices/{device_id}/share/text   Send a text
 
 ## The key
 
-The daemon makes a key on its first run and keeps it in
-`~/.local/share/rust-connect/api_key`, which only you can read. It is never
-logged.
+The daemon makes a key on its first run and keeps it in the file `api_key` of its
+data directory, which only you can read: `~/.local/share/rust-connect/api_key`,
+unless `data_dir` in the [config file](configuration.md#the-config-file) says
+otherwise. With `api_keys` in the config file, those are the keys and the file
+does not count. A key is never logged.
 
 Send it in the `X-API-Key` header. Every address needs it except
 `/api/v1/health`, the web page itself, and the call with which `rust-connect open`
@@ -63,7 +69,7 @@ A JSON answer is `{ "status", "data", "metadata" }`. An error has `error` in pla
 ## Events
 
 ```bash
-curl -N -H "X-API-Key: $KEY" http://localhost:9090/api/v1/events
+api -N http://localhost:9090/api/v1/events
 ```
 
 `-N` disables curl's output buffering; without it the stream appears to

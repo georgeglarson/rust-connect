@@ -50,8 +50,8 @@ systemctl --user enable --now rust-connect.service
 ```
 
 It needs glibc 2.35 or newer: Debian 12, Ubuntu 22.04 or later. The second
-command starts it for you right away; for other users of the computer it starts
-at their next login.
+command starts it now and at every login of yours. Anyone else who uses the
+computer runs it once for themselves.
 
 ### Other distributions
 
@@ -61,8 +61,9 @@ newer). It needs libxkbcommon, which most desktops have (Fedora:
 binary exits with
 `error while loading shared libraries: libxkbcommon.so.0`.
 
-The binary alone brings no service, menu entry or shell completion. Building
-from source does.
+The binary alone brings no service, menu entry or shell completion. Run
+`./rust-connect` and leave it running, then go on in a second terminal. Building
+from source sets up all of it.
 
 ### From source
 
@@ -126,11 +127,12 @@ them.
 stream of events beside it:
 
 ```bash
-curl -H "X-API-Key: $(cat ~/.local/share/rust-connect/api_key)" \
-  http://localhost:9090/api/v1/devices
+printf 'X-API-Key: %s' "$(cat ~/.local/share/rust-connect/api_key)" |
+  curl -H @- http://localhost:9090/api/v1/devices
 ```
 
-[docs/api.md](docs/api.md) says how to get the full list of calls.
+[docs/api.md](docs/api.md) has more on the key, and how to get the full list of
+calls.
 
 ## Documentation
 

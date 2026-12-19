@@ -68,7 +68,7 @@ rust-connect transfers [--cancel <number>]
 rust-connect browse <device-id> [folder]   # The device's files, in the file manager
 rust-connect mount <device-id>             # The same, and say where they are
 rust-connect unmount <device-id>
-rust-connect clipboard          # Print clipboard (or: clipboard set "text")
+rust-connect clipboard [get]    # Print clipboard (or: clipboard set "text")
 rust-connect clipboard send <device-id> ["text"]   # What is copied here, or this text
 rust-connect clipboard take <device-id>    # Put what it sent last on the clipboard
 rust-connect open [file or link...]        # What the desktop starts; see desktop.md
@@ -80,8 +80,8 @@ rust-connect completion bash    # Or zsh, fish
 
 ## Which daemon, and which key
 
-The address is `http://127.0.0.1:9090` and the key is read from
-`~/.local/share/rust-connect/api_key`, unless `config.toml` (or the `--config`
+The address is `http://127.0.0.1:9090` and the key is read from `api_key` in the
+data directory (`~/.local/share/rust-connect`), unless `config.toml` (or the `--config`
 file) sets them, `RUST_CONNECT_API_URL` and `RUST_CONNECT_API_KEY` do, or
 `--api-url` and `--api-key`. Each in this list wins over those before it.
 

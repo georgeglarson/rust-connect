@@ -16,9 +16,9 @@ default. It is read once, when the daemon starts.
 | `device_name` | the host name | The name other devices show. A name given on the web page or with `rust-connect computer --name` is used instead. |
 | `tcp_port`, `udp_port` | 1716 | Where devices connect, and where they are looked for |
 | `data_dir` | `~/.local/share/rust-connect` | Identity, pairings, settings, the API key |
-| `cert_dir` | `certs` in the data directory | |
+| `cert_dir` | `~/.local/share/rust-connect/certs` | This computer's certificate and those of paired devices. It does not follow `data_dir`: set both. |
 | `log_level` | `info` | `trace`, `debug`, `info`, `warn` or `error` |
-| `log_max_files` | 24 | How many log files are kept |
+| `log_max_files` | 24 | How many log files are kept; each is for one hour |
 | `idle_timeout_secs` | 0 | End a connection that was silent this long; 0 never does |
 | `api_enabled` | `true` | The REST API, which the web page and the command line need |
 | `api_port` | 9090 | |
@@ -207,7 +207,7 @@ Three parts of the daemon only work inside your desktop session:
   phone notifications are already on screen lives in the session's runtime
   folder (`$XDG_RUNTIME_DIR/rust-connect/`).
 - The identity and paired-device state live in `~/.local/share/rust-connect`
-  (`own.crt`, `own.key`, `device_id`, `paired.json`, `plugin-settings.json`, `device-settings.json`).
+  (`certs/own.crt`, `certs/own.key`, `device_id`, `paired.json`, `plugin-settings.json`, `device-settings.json`).
 - Received files land in `~/Downloads`, or in the folder set for the device.
 
 A system service with `ProtectHome=yes` sees none of that. It would make a new

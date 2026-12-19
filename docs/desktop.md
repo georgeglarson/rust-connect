@@ -75,7 +75,7 @@ rust-connect computer --bluetooth on
 
 or under "This computer" on the web page. The network is used wherever there is
 one: it is much faster, and the files of a phone can only be browsed over it.
-It needs BlueZ, which Linux desktops have. `--lan off` turns the network off.
+It needs the BlueZ service (the package `bluez`), which most desktops bring. `--lan off` turns the network off.
 
 ## Links from the browser
 

@@ -3,6 +3,7 @@
 
 use clap::CommandFactory;
 use rust_connect::cli::Cli;
+use rust_connect::config::settings::{AppSettings, RuncommandCommand};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -20,51 +21,91 @@ fn has_word(text: &str, word: &str) -> bool {
     })
 }
 
+/// The options of `command` that not every command has.
+fn own_options(cli: &clap::Command, command: &str) -> Vec<String> {
+    let of_all: HashSet<_> = cli.get_arguments().map(|a| a.get_id()).collect();
+    cli.find_subcommand(command)
+        .unwrap_or_else(|| panic!("no command {command}"))
+        .get_arguments()
+        .filter(|a| !of_all.contains(a.get_id()))
+        .filter_map(|a| a.get_long())
+        .map(|long| format!("--{long}"))
+        .collect()
+}
+
 #[test]
 fn every_command_is_in_the_command_line_page() {
     let page = read("docs/cli.md");
-    let missing: Vec<_> = Cli::command()
-        .get_subcommands()
-        .filter(|c| !c.is_hide_set())
-        .map(|c| c.get_name().to_string())
-        // `unlock` is shown on the line of `lock`.
-        .filter(|name| name != "unlock" && !has_word(&page, &format!("rust-connect {name}")))
-        .collect();
+    let cli = Cli::command();
+    let mut missing = Vec::new();
+    for command in cli.get_subcommands().filter(|c| !c.is_hide_set()) {
+        let name = command.get_name();
+        let start = format!("rust-connect {name}");
+        let lines: Vec<_> = page.lines().filter(|line| has_word(line, &start)).collect();
+        // `unlock` is on the line of `lock`.
+        let there = !lines.is_empty() || (name == "unlock" && has_word(&page, "or: unlock"));
+        if !there {
+            missing.push(name.to_string());
+        }
+        for part in command.get_subcommands().map(|c| c.get_name()) {
+            if !lines.iter().any(|line| has_word(line, part)) {
+                missing.push(format!("{name} {part}"));
+            }
+        }
+    }
+    let options = own_options(&cli, "computer");
+    assert!(options.len() > 5, "the options were not found: {options:?}");
+    missing.extend(options.into_iter().filter(|o| !has_word(&page, o)));
     assert!(missing.is_empty(), "not in docs/cli.md: {missing:?}");
 }
 
 #[test]
 fn every_setting_of_a_device_is_in_the_configuration_page() {
-    let cli = Cli::command();
-    let of_every_command: HashSet<_> = cli.get_arguments().map(|a| a.get_id().clone()).collect();
-    let settings = cli.find_subcommand("settings").expect("settings");
     let page = read("docs/configuration.md");
-    let flags: Vec<_> = settings
-        .get_arguments()
-        .filter(|a| !of_every_command.contains(a.get_id()))
-        .filter_map(|a| a.get_long())
-        .map(|long| format!("--{long}"))
-        .collect();
-    assert!(flags.len() > 20, "the settings were not found: {flags:?}");
-    let missing: Vec<_> = flags.iter().filter(|f| !has_word(&page, f)).collect();
+    let mut options = own_options(&Cli::command(), "settings");
     assert!(
-        missing.is_empty(),
-        "not in docs/configuration.md: {missing:?}"
+        options.len() > 20,
+        "the settings were not found: {options:?}"
     );
+    options.retain(|o| !has_word(&page, o));
+    assert!(
+        options.is_empty(),
+        "not in docs/configuration.md: {options:?}"
+    );
+}
+
+fn keys_of(value: &toml::Value, keys: &mut Vec<String>) {
+    match value {
+        toml::Value::Table(table) => {
+            for (key, value) in table {
+                keys.push(key.clone());
+                keys_of(value, keys);
+            }
+        }
+        toml::Value::Array(all) => all.iter().for_each(|value| keys_of(value, keys)),
+        _ => {}
+    }
 }
 
 #[test]
 fn every_key_of_the_config_file_is_in_the_configuration_page() {
     let page = read("docs/configuration.md");
-    let defaults =
-        toml::Value::try_from(rust_connect::config::settings::AppSettings::default()).unwrap();
-    let keys = defaults.as_table().expect("a table");
-    assert!(keys.len() > 10, "the keys were not found: {keys:?}");
-    let missing: Vec<_> = keys.keys().filter(|k| !has_word(&page, k)).collect();
-    assert!(
-        missing.is_empty(),
-        "not in docs/configuration.md: {missing:?}"
-    );
+    let mut settings = AppSettings::default();
+    // An empty list would not show the keys of an entry.
+    settings.runcommand.commands = vec![RuncommandCommand::default()];
+    let mut keys = Vec::new();
+    keys_of(&toml::Value::try_from(settings).unwrap(), &mut keys);
+    for nested in ["disable", "key", "command"] {
+        assert!(keys.iter().any(|k| k == nested), "no {nested} in {keys:?}");
+    }
+    // As it is set in an example, or as code: `name` is an ordinary word too.
+    keys.retain(|k| {
+        !page.contains(&format!("`{k}`"))
+            && !page.contains(&format!("\n{k} = "))
+            && !page.contains(&format!("[{k}]"))
+            && !page.contains(&format!(".{k}]"))
+    });
+    assert!(keys.is_empty(), "not in docs/configuration.md: {keys:?}");
 }
 
 /// The name GitHub gives a heading to link to.
