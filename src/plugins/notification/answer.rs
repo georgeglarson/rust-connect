@@ -552,7 +552,9 @@ mod tests {
         OnTheDesktop,
         CodeCopied,
         WhileAway,
+        WhileTheLinkWasReplaced,
         Unpaired,
+        UnpairedWhileConnected,
         TurnedOff,
     }
 
@@ -567,7 +569,9 @@ mod tests {
             OnTheDesktop,
             CodeCopied,
             WhileAway,
+            WhileTheLinkWasReplaced,
             Unpaired,
+            UnpairedWhileConnected,
             TurnedOff,
         ];
         futures::future::join_all(ends.map(gone_everywhere)).await;
@@ -596,8 +600,16 @@ mod tests {
             End::CodeCopied => s.desktop.press(1, "copy").await,
             End::WhileAway => {
                 s.plugin.on_disconnected(PHONE).await;
+                s.plugin.on_connected(PHONE);
                 s.arrives(chat()).await;
             }
+            // The phone is back before its old link was seen to be dead:
+            // nobody says that it was gone.
+            End::WhileTheLinkWasReplaced => {
+                s.plugin.on_connected(PHONE);
+                s.arrives(chat()).await;
+            }
+            End::UnpairedWhileConnected => s.plugin.forget(PHONE).await,
             // Two that hear of it on their own, in any order.
             End::Unpaired => {
                 s.plugin.forget(PHONE).await;
@@ -619,7 +631,10 @@ mod tests {
             s.arrives(cancel).await;
         }
         // The desktop. The user closed that one themselves.
-        let all = matches!(end, End::Unpaired | End::TurnedOff);
+        let all = matches!(
+            end,
+            End::Unpaired | End::UnpairedWhileConnected | End::TurnedOff
+        );
         if end != End::OnTheDesktop {
             until(|| s.desktop.closed().contains(&1)).await;
         }
@@ -654,6 +669,7 @@ mod tests {
         s.arrives(chat()).await;
         s.arrives(sms.clone()).await;
         s.plugin.on_disconnected(PHONE).await;
+        s.plugin.on_connected(PHONE);
         tokio::time::sleep(LIST_TAKES * 2).await;
         assert!(s.desktop.closed().is_empty(), "it has said nothing yet");
         let mut again = chat();
@@ -672,6 +688,18 @@ mod tests {
         assert!(s.desktop.closed().is_empty());
     }
 
+    /// It counts from when it came in, however long its icon takes.
+    #[tokio::test]
+    async fn one_that_is_still_being_read_stays() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        s.plugin.on_connected(PHONE);
+        s.plugin.heard_of(PHONE, CHAT);
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty());
+        assert!(s.plugin.entry(PHONE, CHAT).is_some());
+    }
+
     /// Gone again before its list was through: that list says nothing.
     #[tokio::test]
     async fn a_list_that_is_cut_off_closes_nothing() {
@@ -681,8 +709,15 @@ mod tests {
         s.arrives(chat()).await;
         s.arrives(sms.clone()).await;
         s.plugin.on_disconnected(PHONE).await;
+        s.plugin.on_connected(PHONE);
         s.arrives(chat()).await;
         s.plugin.on_disconnected(PHONE).await;
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty());
+        // Nor does one of a link that was replaced.
+        s.plugin.on_connected(PHONE);
+        s.arrives(chat()).await;
+        s.plugin.on_connected(PHONE);
         tokio::time::sleep(LIST_TAKES * 2).await;
         assert!(s.desktop.closed().is_empty());
         // The next one counts from its own start.

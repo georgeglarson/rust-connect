@@ -91,8 +91,6 @@ pub(super) struct ShadowEntry {
     pub(super) restored: bool,
     /// Same meaning as `DedupeEntry::buttons`.
     pub(super) buttons: Option<u64>,
-    /// The device has not sent it since it was last connected.
-    pub(super) away: bool,
     /// Monotonic expiry; expired entries are pruned when encountered.
     pub(super) expires: Instant,
 }
@@ -274,11 +272,8 @@ impl ShownMemory {
         }
 
         // Live-map miss: the shadow may still know what was on screen.
-        let shadow_hit = match shadow.get_mut(&key) {
-            Some(entry) if entry.expires > Instant::now() => {
-                entry.away = false;
-                Some(*entry)
-            }
+        let shadow_hit = match shadow.get(&key).cloned() {
+            Some(entry) if entry.expires > Instant::now() => Some(entry),
             Some(_) => {
                 // Expired: the TTL is the self-heal guarantee.
                 shadow.remove(&key);
@@ -361,26 +356,17 @@ impl ShownMemory {
         }
     }
 
-    /// Forget what the device has not sent again, and give the popups of it.
-    /// One whose popup is not known, or not yet after a restart, is kept.
-    pub(super) fn take_not_sent_again(&self, device_id: &str) -> Vec<u32> {
-        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
-        shadow
-            .extract_if(|(device, _), entry| {
-                device == device_id && entry.away && entry.replaces_id != 0
-            })
-            .map(|(_, entry)| entry.replaces_id)
-            .collect()
-    }
-
-    /// Forget all of a device, and give its popups.
-    pub(super) fn take_all(&self, device_id: &str) -> Vec<u32> {
+    /// Forget those of a device that are `gone`, told by id and popup (0:
+    /// not known), and give their popups.
+    pub(super) fn take_where(&self, device_id: &str, gone: impl Fn(&str, u32) -> bool) -> Vec<u32> {
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
         let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        pending.retain(|(device, _), _| device != device_id);
-        let live = live.extract_if(|(device, _), _| device == device_id);
-        let shadow = shadow.extract_if(|(device, _), _| device == device_id);
+        pending.retain(|(device, id), _| device != device_id || !gone(id, 0));
+        let live = live
+            .extract_if(|(device, id), entry| device == device_id && gone(id, entry.replaces_id));
+        let shadow = shadow
+            .extract_if(|(device, id), entry| device == device_id && gone(id, entry.replaces_id));
         // One that was sent again is in both.
         let popups: std::collections::BTreeSet<u32> = live
             .map(|(_, entry)| entry.replaces_id)
@@ -426,7 +412,6 @@ impl ShownMemory {
                             replaces_id: v.replaces_id,
                             restored: v.restored,
                             buttons: v.buttons,
-                            away: true,
                             expires: now + DEDUPE_SHADOW_TTL,
                         },
                     )
@@ -441,9 +426,6 @@ impl ShownMemory {
         // without a timer, at the cost of one O(n) sweep per disconnect.
         let now = Instant::now();
         shadow.retain(|_, entry| entry.expires > now);
-        for ((device, _), entry) in shadow.iter_mut() {
-            entry.away |= device == device_id;
-        }
         for (k, v) in collected {
             shadow.insert(k, v);
         }
@@ -483,8 +465,6 @@ impl ShownMemory {
                         replaces_id: entry.replaces_id,
                         restored: entry.restored,
                         buttons: entry.buttons,
-                        // The device has it; we have too many.
-                        away: false,
                         expires: now + DEDUPE_SHADOW_TTL,
                     },
                 ));

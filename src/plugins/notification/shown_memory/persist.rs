@@ -224,7 +224,6 @@ impl ShownMemory {
                         replaces_id: 0,
                         restored: true,
                         buttons: None,
-                        away: true,
                         expires: now + Duration::from_secs(remaining),
                     },
                 );
@@ -305,7 +304,6 @@ mod tests {
                     replaces_id: 42,
                     restored: false,
                     buttons: None,
-                    away: false,
                     expires: Instant::now() - Duration::from_secs(1),
                 },
             );
@@ -316,7 +314,6 @@ mod tests {
                     replaces_id: 42,
                     restored: false,
                     buttons: None,
-                    away: false,
                     expires: Instant::now() + DEDUPE_SHADOW_TTL,
                 },
             );
@@ -375,7 +372,7 @@ mod tests {
 
     /// What went away on the phone while the daemon was not running.
     #[test]
-    fn test_a_popup_from_before_a_restart_is_known_as_not_sent_again() {
+    fn test_a_popup_from_before_a_restart_can_be_taken() {
         let temp = tempfile::TempDir::new().expect("temp dir");
         let path = temp.path().join("shown.json");
         let before = ShownMemory::new();
@@ -391,29 +388,16 @@ mod tests {
         after.set_path(Some(path));
         after.load();
         after.track(DEV, "there", sig("there"));
+        let gone = |id: &str, popup_id: u32| popup_id != 0 && id == "gone";
         assert!(
-            after.take_not_sent_again(DEV).is_empty(),
+            after.take_where(DEV, gone).is_empty(),
             "nobody knows yet whose popups they are"
         );
         after.verify_server(Some("server"));
-        assert_eq!(after.take_not_sent_again(DEV), [41]);
-        assert!(after.take_not_sent_again(DEV).is_empty());
-        assert!(after.take_not_sent_again("another").is_empty());
-        assert_eq!(after.take_all(DEV), [42]);
-    }
-
-    /// Past the history's cap it is shelved, but the phone has it still.
-    #[test]
-    fn test_a_shelved_one_counts_as_sent_until_the_next_disconnection() {
-        let memory = ShownMemory::new();
-        memory.track(DEV, "old", sig("old"));
-        memory.record_shown(DEV, "old", 41, sig("old"));
-        memory.shelve_live_keys(&[(DEV.to_string(), "old".to_string())]);
-        assert!(memory.take_not_sent_again(DEV).is_empty());
-        memory.on_disconnected("another");
-        assert!(memory.take_not_sent_again(DEV).is_empty());
-        memory.on_disconnected(DEV);
-        assert_eq!(memory.take_not_sent_again(DEV), [41]);
+        assert!(after.take_where("another", |_, _| true).is_empty());
+        assert_eq!(after.take_where(DEV, gone), [41]);
+        assert!(after.take_where(DEV, gone).is_empty());
+        assert_eq!(after.take_where(DEV, |_, _| true), [42]);
     }
 
     /// The saved file must stay bounded: the peer controls the id, so an

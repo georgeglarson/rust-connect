@@ -240,6 +240,51 @@ impl DesktopFailureLog {
     }
 }
 
+/// Tell API subscribers that a notification is gone.
+fn tell_gone(events: &PluginEventBroadcaster, device_id: &str, notification_id: &str) {
+    events.broadcast(PluginEvent::Notification {
+        device_id: device_id.to_string(),
+        id: notification_id.to_string(),
+        // Same defaults the inbound cancel branch lands on: a cancel names a
+        // notification, it does not restate its content.
+        app_name: "unknown".to_string(),
+        title: String::new(),
+        text: String::new(),
+        ticker: None,
+        is_cancel: true,
+        silent: false,
+        actions: None,
+        conversation: None,
+        group_name: None,
+        reply_id: None,
+        icon_hash: None,
+        icon_url: None,
+    });
+}
+
+/// Drop those of a device's notifications that are `gone`, and tell.
+fn drop_from_history(
+    history: &RwLock<VecDeque<NotificationEntry>>,
+    events: &PluginEventBroadcaster,
+    device_id: &str,
+    gone: impl Fn(&str) -> bool,
+) {
+    let mut dropped = Vec::new();
+    history
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|entry| {
+            let keep = entry.device_id != device_id || !gone(&entry.id);
+            if !keep {
+                dropped.push(entry.id.clone());
+            }
+            keep
+        });
+    for id in dropped {
+        tell_gone(events, device_id, &id);
+    }
+}
+
 /// The connection of the desktop watch, while there is one.
 type Bus = Arc<std::sync::Mutex<Option<zbus::Connection>>>;
 
@@ -685,24 +730,7 @@ impl NotificationPlugin {
         // not restore it as shown.
         let popup_id = self.dedupe_take(device_id, notification_id);
 
-        self.plugin_events.broadcast(PluginEvent::Notification {
-            device_id: device_id.to_string(),
-            id: notification_id.to_string(),
-            // Same defaults the inbound cancel branch lands on: a cancel names a
-            // notification, it does not restate its content.
-            app_name: "unknown".to_string(),
-            title: String::new(),
-            text: String::new(),
-            ticker: None,
-            is_cancel: true,
-            silent: false,
-            actions: None,
-            conversation: None,
-            group_name: None,
-            reply_id: None,
-            icon_hash: None,
-            icon_url: None,
-        });
+        tell_gone(&self.plugin_events, device_id, notification_id);
 
         (removed, popup_id.filter(|id| *id != 0))
     }
@@ -724,7 +752,6 @@ impl Plugin for NotificationPlugin {
     /// hash and a server id, never servable state, so the "nothing stays
     /// servable under its id" guarantee holds.
     async fn on_disconnected(&self, device_id: &str) {
-        // Before what was shown counts as not sent again.
         self.list_over(device_id);
         self.history
             .write()
@@ -774,7 +801,8 @@ impl Plugin for NotificationPlugin {
         ]
     }
 
-    fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+    fn on_connected(&self, device_id: &str) -> Vec<Packet> {
+        self.expect_list(device_id);
         // `request` only — kdeconnect-kde notificationsplugin.cpp:29 and
         // kdeconnect-android ReceiveNotificationsPlugin.kt:39-41 both send this
         // single field. `cancel` on this packet type means "the peer dismissed
@@ -821,7 +849,7 @@ impl Plugin for NotificationPlugin {
             let id = body.id.as_deref().unwrap_or("");
             let ticker = body.ticker.as_deref().unwrap_or("");
             let is_cancel = body.is_cancel.unwrap_or(false);
-            self.list_began(device_id);
+            self.heard_of(device_id, id);
             let silent = body.silent.unwrap_or(false);
             let actions = body.actions.clone();
             let conversation = body.conversation.clone();
@@ -2168,7 +2196,6 @@ mod cancel_semantics_tests {
                     replaces_id: 0,
                     restored: false,
                     buttons: None,
-                    away: false,
                     expires: std::time::Instant::now()
                         .checked_sub(std::time::Duration::from_secs(1))
                         .expect("monotonic now is well past 1s after epoch"),
@@ -2200,7 +2227,6 @@ mod cancel_semantics_tests {
                 replaces_id: 7,
                 restored: false,
                 buttons: None,
-                away: false,
                 expires: std::time::Instant::now() + std::time::Duration::from_secs(3600),
             },
         );
