@@ -1867,7 +1867,7 @@ msgstr "Suporuoti su įrenginiu (rodomas patvirtinimo kodas ir laukiama)"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "Suporuota"
+msgstr "Suporuotas"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1882,7 +1882,7 @@ msgstr "Suporuota su {device_id}."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pairing"
-msgstr "Poruojama"
+msgstr "Poruojamas"
 
 # Machine translation.
 #: src/api/ui/index.html

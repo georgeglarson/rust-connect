@@ -1868,7 +1868,7 @@ msgstr "Пов'язати з пристроєм (показує код підт�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "Пов'язано"
+msgstr "Пов’язаний"
 
 # Machine translation.
 #: src/api/ui/index.html

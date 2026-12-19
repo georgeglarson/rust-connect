@@ -712,7 +712,7 @@ msgstr "Odpojeno"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Discovered"
-msgstr "Nalezená"
+msgstr "Nalezeno"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"

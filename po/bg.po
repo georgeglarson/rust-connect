@@ -710,7 +710,7 @@ msgstr "Без връзка"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Discovered"
-msgstr "Открито"
+msgstr "Открит"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1871,7 +1871,7 @@ msgstr "Сдвояване с устройство (показва кода за
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "Сдвоено"
+msgstr "Сдвоен"
 
 # Machine translation.
 #: src/api/ui/index.html

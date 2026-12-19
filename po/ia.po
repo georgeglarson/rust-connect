@@ -3220,7 +3220,7 @@ msgstr "Isto necessita que \"Notificationes ab iste computator\" sia activate in
 # Machine translation.
 #: src/plugins/digitizer.rs
 msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
-msgstr "Iste programma pote non crear un tabletta de disegno. Vide \"Le rat e le tastatura del telephono non face\" in docs/troubleshooting.md."
+msgstr "Iste programma pote non crear un tabuletta de disegno. Vide \"Le rat e le tastatura del telephono non face\" in docs/troubleshooting.md."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3911,7 +3911,7 @@ msgstr "pausate"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;telephono;tabletta;notificationes;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telephono;tabuletta;notificationes;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

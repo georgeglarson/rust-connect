@@ -717,7 +717,7 @@ msgstr "Nepovezan"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Discovered"
-msgstr "Otkriveno"
+msgstr "Otkriven"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
