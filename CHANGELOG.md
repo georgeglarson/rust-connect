@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
 ### Added
 
 - Rust Connect says when there is a new version: once in a popup, and on the web page and in `rust-connect status` until you have it. For that it asks GitHub once a day for the number of the latest release. Nothing about your devices is sent, and nothing is downloaded or installed. To turn it off: "Say when there is a new version" under "This computer" on the web page, or `rust-connect computer --update-check off`.
@@ -875,7 +877,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/georgeglarson/rust-connect/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/georgeglarson/rust-connect/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/georgeglarson/rust-connect/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/georgeglarson/rust-connect/compare/v0.5.0...v0.5.1
