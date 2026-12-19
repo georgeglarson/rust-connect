@@ -127,6 +127,7 @@ regex = "1.13.2"
 # The translations, packed into the program by build.rs. In the tree through
 # image.
 flate2 = "1"
+unicode-width = { version = "0.2", default-features = false }
 
 [build-dependencies]
 flate2 = "1"

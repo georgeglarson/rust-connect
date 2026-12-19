@@ -206,8 +206,8 @@ fn test_devices_table_request_shape_and_output() {
     assert!(output.contains("ID"), "table header: {output}");
     assert!(output.contains("01234567"), "short id: {output}");
     assert!(output.contains("Pixel 8"), "name: {output}");
-    assert!(output.contains("phone"), "type: {output}");
-    assert!(output.contains("connected"), "state: {output}");
+    assert!(output.contains("Phone"), "type: {output}");
+    assert!(output.contains("Connected"), "state: {output}");
     let paired_at = rust_connect::cli::output::format_timestamp("2026-07-30T12:34:56Z");
     assert!(output.contains(&paired_at), "paired_at: {output}");
 }

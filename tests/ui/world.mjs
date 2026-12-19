@@ -42,7 +42,7 @@ export function node(doc, extra = {}) {
     appendChild(c) { this.append(c); },
     replaceChildren(...c) {
       if (this.children.some((child) => child.contains?.(doc.activeElement))) doc.activeElement = doc.body;
-      for (const child of this.children) child.parent = null;
+      for (const child of this.children) if (typeof child === 'object') child.parent = null;
       this.children = [];
       this.append(...c);
     },

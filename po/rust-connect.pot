@@ -451,7 +451,7 @@ msgstr ""
 msgid "Connect over the network"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Connected"
 msgstr ""
 
@@ -523,7 +523,7 @@ msgstr ""
 msgid "Daemon:  ok (up {uptime})"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Desktop"
 msgstr ""
 
@@ -571,11 +571,11 @@ msgstr ""
 msgid "Disconnect"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Disconnected"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Discovered"
 msgstr ""
 
@@ -975,7 +975,7 @@ msgstr ""
 msgid "Known problems and what to do"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Laptop"
 msgstr ""
 
@@ -1519,7 +1519,7 @@ msgstr ""
 msgid "Pair with a device (shows the verification code and waits)"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Paired"
 msgstr ""
 
@@ -1531,7 +1531,7 @@ msgstr ""
 msgid "Paired with {device_id}."
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Pairing"
 msgstr ""
 
@@ -1567,7 +1567,7 @@ msgstr ""
 msgid "Pauses what plays here while the phone is in use"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Phone"
 msgstr ""
 
@@ -2303,7 +2303,7 @@ msgstr ""
 msgid "TCP/UDP port"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "TV"
 msgstr ""
 
@@ -2315,7 +2315,7 @@ msgstr ""
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Tablet"
 msgstr ""
 
@@ -2675,7 +2675,7 @@ msgstr ""
 msgid "Unauthorized (401)"
 msgstr ""
 
-#: src/api/ui/index.html
+#: src/api/ui/index.html src/cli/output.rs
 msgid "Unknown"
 msgstr ""
 

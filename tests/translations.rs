@@ -475,7 +475,7 @@ fn no_translation_is_cut_short_or_in_mixed_scripts() {
             .map(script)
             .collect()
     };
-    static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\w*\}").unwrap());
+    static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\w+\}").unwrap());
     let ellipsis = |t: &str| t.contains("...") || t.contains('…');
     let question = |t: &str| t.contains(['?', '؟', '？']);
     let mut wrong = Vec::new();

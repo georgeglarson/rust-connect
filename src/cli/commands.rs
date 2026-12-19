@@ -839,10 +839,10 @@ fn cmd_encryption(
     if let Some(version) = data.get("protocol_version") {
         lines.push((tr!("Protocol version:"), version.to_string()));
     }
-    let longest = lines.iter().map(|(label, _)| label.chars().count()).max();
+    let longest = lines.iter().map(|(label, _)| output::width(label)).max();
     let width = longest.unwrap_or(0) + 3;
     for (label, text) in lines {
-        writeln!(out, "{label:<width$}{text}")?;
+        writeln!(out, "{}{text}", output::padded(label, width))?;
     }
     Ok(())
 }
