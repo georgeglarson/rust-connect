@@ -6,6 +6,7 @@
 mod answer;
 mod desktop_close;
 mod icons;
+mod left_behind;
 mod popup;
 mod shown_memory;
 mod shown_store;
@@ -145,7 +146,10 @@ pub struct NotificationPlugin {
     desktop_watch_started: AtomicBool,
     /// The connection of that watch. The popups are shown through it: a
     /// server may tell only the one who showed a popup what became of it.
-    bus: std::sync::Mutex<Option<zbus::Connection>>,
+    bus: Bus,
+    /// See `left_behind`.
+    listing: left_behind::Listing,
+    list_takes: std::time::Duration,
     /// The popups whose buttons were pressed just now, and when.
     pressed: std::sync::Mutex<HashMap<u32, std::time::Instant>>,
     /// The web page, unless it is turned off.
@@ -236,6 +240,79 @@ impl DesktopFailureLog {
     }
 }
 
+/// Tell API subscribers that a notification is gone.
+fn tell_gone(events: &PluginEventBroadcaster, device_id: &str, notification_id: &str) {
+    events.broadcast(PluginEvent::Notification {
+        device_id: device_id.to_string(),
+        id: notification_id.to_string(),
+        // Same defaults the inbound cancel branch lands on: a cancel names a
+        // notification, it does not restate its content.
+        app_name: "unknown".to_string(),
+        title: String::new(),
+        text: String::new(),
+        ticker: None,
+        is_cancel: true,
+        silent: false,
+        actions: None,
+        conversation: None,
+        group_name: None,
+        reply_id: None,
+        icon_hash: None,
+        icon_url: None,
+    });
+}
+
+/// Drop those of a device's notifications that are `gone`, and tell.
+fn drop_from_history(
+    history: &RwLock<VecDeque<NotificationEntry>>,
+    events: &PluginEventBroadcaster,
+    device_id: &str,
+    gone: impl Fn(&str) -> bool,
+) {
+    let mut dropped = Vec::new();
+    history
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|entry| {
+            let keep = entry.device_id != device_id || !gone(&entry.id);
+            if !keep {
+                dropped.push(entry.id.clone());
+            }
+            keep
+        });
+    for id in dropped {
+        tell_gone(events, device_id, &id);
+    }
+}
+
+/// The connection of the desktop watch, while there is one.
+type Bus = Arc<std::sync::Mutex<Option<zbus::Connection>>>;
+
+/// The bus the popups go to, and whether it is watched: some servers
+/// tell only the client that posted a popup what was pressed on it.
+async fn bus_of(bus: &Bus) -> zbus::Result<(zbus::Connection, bool)> {
+    let watched = bus.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match watched {
+        Some(bus) => Ok((bus, true)),
+        // Never the desktop of whoever runs the tests.
+        None if cfg!(any(test, feature = "test-helpers")) => {
+            Err(zbus::Error::Failure("no test bus".to_string()))
+        }
+        // Nobody watches yet, or just now: it is shown all the same.
+        None => Ok((zbus::Connection::session().await?, false)),
+    }
+}
+
+async fn close_popup_on(bus: &Bus, popup_id: u32) {
+    let closed = match bus_of(bus).await {
+        Ok((bus, _)) => popup::close(&bus, popup_id).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = closed {
+        debug!(error = %e, popup_id, "Failed to close desktop notification");
+    }
+}
+
 impl NotificationPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         let shown = Arc::new(ShownMemory::new());
@@ -255,7 +332,9 @@ impl NotificationPlugin {
             desktop_failures: DesktopFailureLog {
                 warned: AtomicBool::new(false),
             },
-            bus: std::sync::Mutex::default(),
+            bus: Bus::default(),
+            listing: left_behind::Listing::default(),
+            list_takes: left_behind::LIST_TAKES,
             pressed: std::sync::Mutex::default(),
             page: None,
             opener: Arc::new(super::share::XdgOpenUrlOpener),
@@ -264,29 +343,8 @@ impl NotificationPlugin {
         }
     }
 
-    /// The bus the popups go to, and whether it is watched: some servers
-    /// tell only the client that posted a popup what was pressed on it.
-    async fn bus(&self) -> zbus::Result<(zbus::Connection, bool)> {
-        let watched = self.bus.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        match watched {
-            Some(bus) => Ok((bus, true)),
-            // Never the desktop of whoever runs the tests.
-            None if cfg!(any(test, feature = "test-helpers")) => {
-                Err(zbus::Error::Failure("no test bus".to_string()))
-            }
-            // Nobody watches yet, or just now: it is shown all the same.
-            None => Ok((zbus::Connection::session().await?, false)),
-        }
-    }
-
     async fn close_popup(&self, popup_id: u32) {
-        let closed = match self.bus().await {
-            Ok((bus, _)) => popup::close(&bus, popup_id).await,
-            Err(e) => Err(e),
-        };
-        if let Err(e) = closed {
-            debug!(error = %e, popup_id, "Failed to close desktop notification");
-        }
+        close_popup_on(&self.bus, popup_id).await;
     }
 
     /// Creates a notification plugin that records and broadcasts notifications
@@ -672,24 +730,7 @@ impl NotificationPlugin {
         // not restore it as shown.
         let popup_id = self.dedupe_take(device_id, notification_id);
 
-        self.plugin_events.broadcast(PluginEvent::Notification {
-            device_id: device_id.to_string(),
-            id: notification_id.to_string(),
-            // Same defaults the inbound cancel branch lands on: a cancel names a
-            // notification, it does not restate its content.
-            app_name: "unknown".to_string(),
-            title: String::new(),
-            text: String::new(),
-            ticker: None,
-            is_cancel: true,
-            silent: false,
-            actions: None,
-            conversation: None,
-            group_name: None,
-            reply_id: None,
-            icon_hash: None,
-            icon_url: None,
-        });
+        tell_gone(&self.plugin_events, device_id, notification_id);
 
         (removed, popup_id.filter(|id| *id != 0))
     }
@@ -711,6 +752,7 @@ impl Plugin for NotificationPlugin {
     /// hash and a server id, never servable state, so the "nothing stays
     /// servable under its id" guarantee holds.
     async fn on_disconnected(&self, device_id: &str) {
+        self.list_over(device_id);
         self.history
             .write()
             .unwrap_or_else(|e| e.into_inner())
@@ -726,6 +768,11 @@ impl Plugin for NotificationPlugin {
         self.shown.save_logged();
 
         self.icons.clear_device(device_id);
+    }
+
+    /// Its popups go too: the device will not say any more that one is gone.
+    async fn forget(&self, device_id: &str) {
+        self.close_all_of(device_id).await;
     }
 
     fn name(&self) -> &str {
@@ -754,7 +801,8 @@ impl Plugin for NotificationPlugin {
         ]
     }
 
-    fn on_connected(&self, _device_id: &str) -> Vec<Packet> {
+    fn on_connected(&self, device_id: &str) -> Vec<Packet> {
+        self.expect_list(device_id);
         // `request` only — kdeconnect-kde notificationsplugin.cpp:29 and
         // kdeconnect-android ReceiveNotificationsPlugin.kt:39-41 both send this
         // single field. `cancel` on this packet type means "the peer dismissed
@@ -801,6 +849,7 @@ impl Plugin for NotificationPlugin {
             let id = body.id.as_deref().unwrap_or("");
             let ticker = body.ticker.as_deref().unwrap_or("");
             let is_cancel = body.is_cancel.unwrap_or(false);
+            self.heard_of(device_id, id);
             let silent = body.silent.unwrap_or(false);
             let actions = body.actions.clone();
             let conversation = body.conversation.clone();
@@ -936,7 +985,7 @@ impl Plugin for NotificationPlugin {
             }
             if wanted && self.popups.alert(Occasion::Notification).popup {
                 let device = self.popups.device_name(device_id).await;
-                let bus = self.bus().await;
+                let bus = bus_of(&self.bus).await;
                 let watched = matches!(bus, Ok((_, true)));
                 let popup = popup::Popup {
                     note: &note,

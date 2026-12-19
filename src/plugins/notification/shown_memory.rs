@@ -356,6 +356,26 @@ impl ShownMemory {
         }
     }
 
+    /// Forget those of a device that are `gone`, told by id and popup (0:
+    /// not known), and give their popups.
+    pub(super) fn take_where(&self, device_id: &str, gone: impl Fn(&str, u32) -> bool) -> Vec<u32> {
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let mut shadow = self.shadow.write().unwrap_or_else(|e| e.into_inner());
+        let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        pending.retain(|(device, id), _| device != device_id || !gone(id, 0));
+        let live = live
+            .extract_if(|(device, id), entry| device == device_id && gone(id, entry.replaces_id));
+        let shadow = shadow
+            .extract_if(|(device, id), entry| device == device_id && gone(id, entry.replaces_id));
+        // One that was sent again is in both.
+        let popups: std::collections::BTreeSet<u32> = live
+            .map(|(_, entry)| entry.replaces_id)
+            .chain(shadow.map(|(_, entry)| entry.replaces_id))
+            .filter(|popup_id| *popup_id != 0)
+            .collect();
+        popups.into_iter().collect()
+    }
+
     /// Hand a device's live entries over to the shadow and clear its live
     /// entries.
     ///

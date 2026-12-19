@@ -261,7 +261,7 @@ mod tests {
     use super::*;
     use crate::plugins::desktop_popup::fake::{until, Desktop};
     use crate::plugins::desktop_popup::registry_with;
-    use crate::plugins::events::PluginEventBroadcaster;
+    use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
     use crate::plugins::{ClipboardPlugin, DesktopPopups, Plugin};
     use crate::protocol::ConnectionManager;
 
@@ -269,6 +269,7 @@ mod tests {
     const SMS: &str = "0|com.google.android.apps.messaging|1|a b|10";
     const CHAT: &str = "0|com.signal|1|null|10";
     const ALL: [&str; 3] = ["actions", "body-markup", "inline-reply"];
+    const LIST_TAKES: std::time::Duration = std::time::Duration::from_millis(300);
 
     #[derive(Default)]
     struct Opened(Mutex<Vec<String>>);
@@ -355,6 +356,7 @@ mod tests {
                 .with_clipboard(clipboard)
                 .with_popups(popups);
             plugin.show_desktop = true;
+            plugin.list_takes = LIST_TAKES;
             plugin.connection_manager = Some(cm);
             plugin.opener = opened.clone();
             let plugin = Arc::new(plugin);
@@ -540,6 +542,211 @@ mod tests {
             .await;
         assert!(!s.plugin.dismiss(PHONE, CHAT).await, "gone already");
         assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    /// Every way a notification ends.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum End {
+        OnThePhone,
+        OnThePage,
+        OnTheDesktop,
+        CodeCopied,
+        WhileAway,
+        WhileTheLinkWasReplaced,
+        Unpaired,
+        UnpairedWhileConnected,
+        TurnedOff,
+    }
+
+    /// Each way to end it, against each place it is shown in. A new way to
+    /// end one belongs here, and so does a new place.
+    #[tokio::test]
+    async fn one_that_ends_anywhere_is_gone_everywhere() {
+        use End::*;
+        let ends = [
+            OnThePhone,
+            OnThePage,
+            OnTheDesktop,
+            CodeCopied,
+            WhileAway,
+            WhileTheLinkWasReplaced,
+            Unpaired,
+            UnpairedWhileConnected,
+            TurnedOff,
+        ];
+        futures::future::join_all(ends.map(gone_everywhere)).await;
+    }
+
+    async fn gone_everywhere(end: End) {
+        let s = Setup::new(&["actions"], false).await;
+        s.arrives(serde_json::json!({
+            "id": SMS, "appName": "Messages", "title": "Bank", "text": "Your code is 123456.",
+        }))
+        .await;
+        s.desktop.popup(1).await;
+        // Another one, which stays.
+        s.arrives(chat()).await;
+        s.desktop.popup(2).await;
+        let mut events = s.plugin.plugin_events.subscribe();
+
+        let cancel = serde_json::json!({ "id": SMS, "isCancel": true });
+        match end {
+            End::OnThePhone => s.arrives(cancel.clone()).await,
+            End::OnThePage => {
+                // The handler tells the phone itself.
+                s.plugin.dismiss(PHONE, SMS).await;
+            }
+            End::OnTheDesktop => s.desktop.dismiss(1).await,
+            End::CodeCopied => s.desktop.press(1, "copy").await,
+            End::WhileAway => {
+                s.plugin.on_disconnected(PHONE).await;
+                s.plugin.on_connected(PHONE);
+                s.arrives(chat()).await;
+            }
+            // The phone is back before its old link was seen to be dead:
+            // nobody says that it was gone.
+            End::WhileTheLinkWasReplaced => {
+                s.plugin.on_connected(PHONE);
+                s.arrives(chat()).await;
+            }
+            End::UnpairedWhileConnected => s.plugin.forget(PHONE).await,
+            // Two that hear of it on their own, in any order.
+            End::Unpaired => {
+                s.plugin.forget(PHONE).await;
+                s.plugin.on_disconnected(PHONE).await;
+            }
+            End::TurnedOff => {
+                s.plugin.on_disconnected(PHONE).await;
+                s.plugin.forget(PHONE).await;
+            }
+        }
+
+        // The phone.
+        if matches!(end, End::OnTheDesktop | End::CodeCopied) {
+            let told = s.at_the_phone().await.1;
+            assert_eq!(told, serde_json::json!({ "cancel": SMS }), "{end:?}");
+        }
+        if end == End::CodeCopied {
+            // Which answers by taking it back.
+            s.arrives(cancel).await;
+        }
+        // The desktop. The user closed that one themselves.
+        let all = matches!(
+            end,
+            End::Unpaired | End::UnpairedWhileConnected | End::TurnedOff
+        );
+        if end != End::OnTheDesktop {
+            until(|| s.desktop.closed().contains(&1)).await;
+        }
+        assert_eq!(s.desktop.closed().contains(&2), all, "{end:?}: the other");
+        // The list the page and the API show.
+        until(|| s.plugin.entry(PHONE, SMS).is_none()).await;
+        // An open page is told, but for a device that is gone altogether.
+        if !matches!(end, End::WhileAway | End::Unpaired | End::TurnedOff) {
+            // A copied code has an event of its own first.
+            let gone = async {
+                loop {
+                    let told = events.recv().await.expect("an event");
+                    if matches!(told, PluginEvent::Notification { id, is_cancel: true, .. } if id == SMS)
+                    {
+                        return;
+                    }
+                }
+            };
+            let told = tokio::time::timeout(std::time::Duration::from_secs(40), gone).await;
+            told.unwrap_or_else(|_| panic!("{end:?}: the page was never told"));
+        }
+        // Nothing is kept of it that could hold the same one back later.
+        until(|| s.plugin.shown.find_popup(1).is_none()).await;
+    }
+
+    /// What the phone sends again when it is back stays, changed or not.
+    #[tokio::test]
+    async fn what_the_phone_still_has_stays() {
+        let s = Setup::new(&[], true).await;
+        let mut sms = chat();
+        sms["id"] = SMS.into();
+        s.arrives(chat()).await;
+        s.arrives(sms.clone()).await;
+        s.plugin.on_disconnected(PHONE).await;
+        s.plugin.on_connected(PHONE);
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty(), "it has said nothing yet");
+        let mut again = chat();
+        again["silent"] = true.into();
+        s.arrives(again).await;
+        sms["silent"] = true.into();
+        sms["text"] = "changed".into();
+        s.arrives(sms).await;
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty());
+        // A new one much later begins no second look.
+        let mut new = chat();
+        new["id"] = "new".into();
+        s.arrives(new).await;
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty());
+    }
+
+    /// It counts from when it came in, however long its icon takes.
+    #[tokio::test]
+    async fn one_that_is_still_being_read_stays() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        s.plugin.on_connected(PHONE);
+        s.plugin.heard_of(PHONE, CHAT);
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty());
+        assert!(s.plugin.entry(PHONE, CHAT).is_some());
+    }
+
+    /// Right after a restart it is not known yet whose the popups are.
+    /// What is known of one is kept until it is.
+    #[tokio::test]
+    async fn one_whose_popup_is_not_confirmed_yet_is_kept() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let before = super::super::shown_memory::ShownMemory::new();
+        before.set_path(Some(path.clone()));
+        before.verify_server(Some("a server"));
+        before.track(PHONE, SMS, 1);
+        before.record_shown(PHONE, SMS, 41, 1);
+        before.save().expect("save");
+
+        let s = Setup::new(&[], true).await;
+        s.plugin.shown.set_path(Some(path));
+        s.plugin.shown.load();
+        s.plugin.on_connected(PHONE);
+        s.arrives(chat()).await;
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        s.plugin.shown.verify_server(Some("a server"));
+        let kept = s.plugin.shown.take_where(PHONE, |id, _| id == SMS);
+        assert_eq!(kept, [41]);
+    }
+
+    /// Gone again before its list was through: that list says nothing.
+    #[tokio::test]
+    async fn a_list_that_is_cut_off_closes_nothing() {
+        let s = Setup::new(&[], true).await;
+        let mut sms = chat();
+        sms["id"] = SMS.into();
+        s.arrives(chat()).await;
+        s.arrives(sms.clone()).await;
+        s.plugin.on_disconnected(PHONE).await;
+        s.plugin.on_connected(PHONE);
+        s.arrives(chat()).await;
+        s.plugin.on_disconnected(PHONE).await;
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty());
+        // Nor does one of a link that was replaced.
+        s.plugin.on_connected(PHONE);
+        s.arrives(chat()).await;
+        s.plugin.on_connected(PHONE);
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        assert!(s.desktop.closed().is_empty());
+        // The next one counts from its own start.
+        s.arrives(sms).await;
+        until(|| s.desktop.closed() == [1]).await;
     }
 
     /// The user closed the popup: it is not closed a second time.
