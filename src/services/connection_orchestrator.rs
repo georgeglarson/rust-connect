@@ -1114,6 +1114,21 @@ mod tests {
         (state, identity, addr, folder)
     }
 
+    /// Once both have a link to the other, or neither has.
+    async fn both_are(one: &Arc<AppState>, two: &Arc<AppState>, linked: bool) {
+        let are = async {
+            for (state, other) in [(one, PEER_ID), (two, OUR_ID)] {
+                let cm = &state.connection_manager;
+                while cm.is_connected(&other.to_string()).await != linked {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            }
+        };
+        let wait = std::time::Duration::from_secs(10);
+        let are = tokio::time::timeout(wait, are).await;
+        are.unwrap_or_else(|_| panic!("never: linked is {linked}"));
+    }
+
     /// Whichever link each of them takes: one is left that both use, and
     /// what was asked for meanwhile arrives.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1305,24 +1320,11 @@ mod tests {
             lan: Some(lan),
             ..ComputerChange::default()
         };
-        let both = async |linked: bool| {
-            let are = async {
-                for (state, other) in [(&one, PEER_ID), (&two, OUR_ID)] {
-                    let cm = &state.connection_manager;
-                    while cm.is_connected(&other.to_string()).await != linked {
-                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                    }
-                }
-            };
-            let wait = std::time::Duration::from_secs(10);
-            let are = tokio::time::timeout(wait, are).await;
-            are.unwrap_or_else(|_| panic!("never: linked is {linked}"));
-        };
 
         spawn_discovered_connection(one.clone(), two_is.clone(), two_at);
-        both(true).await;
+        both_are(&one, &two, true).await;
         change(&one, network(false)).await.unwrap();
-        both(false).await;
+        both_are(&one, &two, false).await;
         // Nor is one made, from either side.
         let refused = async {
             while tokio::net::TcpStream::connect(one_at).await.is_ok() {
@@ -1348,11 +1350,40 @@ mod tests {
         // Past the limit for dialing one address.
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         spawn_discovered_connection(two.clone(), one_is, one_at);
-        both(true).await;
-        // Also if it is on again before anyone looks.
+        both_are(&one, &two, true).await;
+        one.shutdown.cancel();
+        two.shutdown.cancel();
+    }
+
+    /// Two computers of its own: where a link was cut before, it may be
+    /// dialed again at any moment, also while this one is being ended.
+    #[tokio::test]
+    async fn a_link_ends_also_if_the_network_is_on_again_before_anyone_looks() {
+        let (one, _, _, _t1) = computer(OUR_ID).await;
+        let (two, two_is, two_at, _t2) = computer(PEER_ID).await;
+        spawn_discovered_connection(one.clone(), two_is, two_at);
+        both_are(&one, &two, true).await;
+        let ends = [(&one, PEER_ID.to_string()), (&two, OUR_ID.to_string())];
+        let mut links = Vec::new();
+        for (state, other) in &ends {
+            let cm = &state.connection_manager;
+            links.push(cm.get_generation(other).await.unwrap());
+        }
+
         one.connection_manager.network.send_replace(false);
         one.connection_manager.network.send_replace(true);
-        both(false).await;
+        // Not "is not connected": it is made again soon, and that could be
+        // over before we look.
+        let ended = async {
+            for ((state, other), link) in ends.iter().zip(links) {
+                let cm = &state.connection_manager;
+                while cm.get_generation(other).await == Some(link) {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                }
+            }
+        };
+        let wait = std::time::Duration::from_secs(10);
+        tokio::time::timeout(wait, ended).await.expect("ended");
         one.shutdown.cancel();
         two.shutdown.cancel();
     }
