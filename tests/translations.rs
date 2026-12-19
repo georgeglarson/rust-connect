@@ -463,7 +463,8 @@ fn only_entries_marked_as_machine_translated_are_held_to_its_checks() {
 /// What a machine left half done, in entries marked "# Machine translation."
 /// (a person's translation is theirs to word): a translation that is only
 /// dots, has an ellipsis or a question mark the English does not have, mixes
-/// in another script or another language's letters, or, in a language not
+/// in another script, another language's letters or code the English does not
+/// have, or, in a language not
 /// written in Latin letters, carries Latin words the English does not have
 /// (names such as PC and ID aside).
 #[test]
@@ -474,6 +475,7 @@ fn no_translation_is_cut_short_or_in_mixed_scripts() {
             .map(script)
             .collect()
     };
+    static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\w*\}").unwrap());
     let ellipsis = |t: &str| t.contains("...") || t.contains('…');
     let question = |t: &str| t.contains(['?', '؟', '？']);
     let mut wrong = Vec::new();
@@ -501,6 +503,17 @@ fn no_translation_is_cut_short_or_in_mixed_scripts() {
                 wrong.push(format!(
                     "{file}: letters {language} does not use: {translated}"
                 ));
+            }
+            // Code and markup the English does not have, placeholders aside.
+            let symbols = |t: &str| -> BTreeSet<char> {
+                let bare = PLACEHOLDER.replace_all(t, " ");
+                bare.chars()
+                    .filter(|c| "{}[]<>$`\\|^~".contains(*c))
+                    .collect()
+            };
+            let extra: String = symbols(&translated).difference(&symbols(&text)).collect();
+            if !extra.is_empty() {
+                wrong.push(format!("{file}: {extra} the English lacks: {translated}"));
             }
             let mut allowed = letters(&text);
             allowed.extend(["Latin", "modifier"]);

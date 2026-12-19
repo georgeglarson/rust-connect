@@ -1933,7 +1933,7 @@ msgstr "هاتف"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "Phone and tablet connection"
-msgstr "اتصال الهاتف واللوح"
+msgstr "اتصال الهاتف والجهاز اللوحي"
 
 # Machine translation.
 #: packaging/desktop/rust-connect-send.desktop
@@ -2838,7 +2838,7 @@ msgstr "Tab ينتقل إليها أيضًا. Shift وTab يتركان هذا ا
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Tablet"
-msgstr "لوح"
+msgstr "جهاز لوحي"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3897,7 +3897,7 @@ msgstr "مُعلَّق"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;هاتف;لوح;رسائل;إشعارات;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;هاتف;جهاز لوحي;رسائل;إشعارات;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

@@ -3178,7 +3178,7 @@ msgstr "המחשב הזה:"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
-msgstr "שולחן העבודה הזה אינו מקבל כלום מתוכניות. בהגדרות שלו עצמו, שייכו פקודות כגון: `rust-connect ring NAME`"
+msgstr "שולחן העבודה הזה אינו מקבל כלום מתוכניות. בהגדרות שלו עצמו, שייכו פקודות כגון: rust-connect ring NAME"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3898,7 +3898,7 @@ msgstr "מושהה"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;טלפון;טבלט;התראות;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;טלפון;טאבלט;טבלט;התראות;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs

@@ -81,7 +81,7 @@ msgstr "Файли навъи {kind}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A folder cannot be sent. Open it and choose its files."
-msgstr "П'],$"
+msgstr "Папкаро фиристодан мумкин нест. Онро кушоед ва файлҳояшро интихоб кунед."
 
 # Machine translation.
 #: src/api/ui/index.html

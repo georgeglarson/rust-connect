@@ -877,7 +877,7 @@ msgstr "Hisobot uchun jurnal yuriting: uni boshlang, ishlamayotgan narsani bajar
 # Machine translation.
 #: src/api/ui/index.html
 msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
-msgstr "Umumiy tar });'q boʻlmaganda uchun. Avval ikkalasini ham Bluetooth Sozlamalarida juftlang. Shu yoʻl bilan fayllar ancha sekinroq."
+msgstr "Umumiy tarmoq boʻlmaganda uchun. Avval ikkalasini ham Bluetooth sozlamalarida juftlang. Shu yoʻl bilan fayllar ancha sekinroq."
 
 # Machine translation.
 #: src/api/ui/index.html

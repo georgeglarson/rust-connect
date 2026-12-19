@@ -779,7 +779,7 @@ msgstr "Baigti ir įrašyti į failą"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
-msgstr "Baigti ir įrašyti į failą\\n\\nŠio kompiuterio, jo naudotojo ir įrenginių pavadinimai neįtraukiami. Peržiūrėkite šį failą prieš duodami jį kam nors: jame gali būti failų pavadinimų ir grojamo turinio pavadinimų."
+msgstr "Baigti ir įrašyti į failą\n\nŠio kompiuterio, jo naudotojo ir įrenginių pavadinimai neįtraukiami. Peržiūrėkite šį failą prieš duodami jį kam nors: jame gali būti failų pavadinimų ir grojamo turinio pavadinimų."
 
 # Machine translation.
 #: src/api/ui/index.html
