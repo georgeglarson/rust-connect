@@ -103,8 +103,10 @@ Code running as the same user (or root) on the host.
 - systemd hardening in `packaging/rust-connect.service`:
   `NoNewPrivileges`, a system call filter, `PrivateTmp`,
   `ProtectSystem=strict`, `ProtectKernelTunables`, `ProtectControlGroups`,
-  `ProtectHostname`. The last five need a namespace of the user's own. Where
-  the system does not allow that (Ubuntu 24.04), only the first two hold.
+  `ProtectHostname`, a hidden `/dev/kmsg`, and the `Restrict*` settings. Those
+  from `PrivateTmp` to `/dev/kmsg` need a namespace of the user's own. Where
+  the system does not allow that (Ubuntu 24.04) they have no effect; the
+  others hold.
 
 **Residual risks.** A same-user process can read the API key and
 identity keys from disk — this is inherent to running unprivileged; the

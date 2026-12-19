@@ -126,7 +126,7 @@ fn test_the_unit_refuses_realtime_requests_without_killing() {
 fn test_the_unit_has_nothing_that_needs_capabilities() {
     let unit = read("packaging/rust-connect.service");
     for setting in settings(&unit) {
-        let name = setting.split('=').next().unwrap_or_default();
+        let (name, value) = setting.split_once('=').unwrap_or((setting, ""));
         let needs = [
             "ProtectKernelModules",
             "ProtectKernelLogs",
@@ -135,7 +135,10 @@ fn test_the_unit_has_nothing_that_needs_capabilities() {
             "AmbientCapabilities",
             "PrivateDevices",
         ];
-        assert!(!needs.contains(&name), "{setting} keeps it from starting");
+        assert!(
+            !needs.contains(&name.trim()) || value.trim() == "no",
+            "{setting} keeps it from starting"
+        );
     }
 }
 

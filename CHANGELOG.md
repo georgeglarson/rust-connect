@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The service starts on Debian 12 and on Ubuntu 22.04 and 24.04. Three of its protection settings cannot be set for a user's service there, so it ended before the program ran (`status=218/CAPABILITIES`) and the package did nothing. They are gone; none of what they forbid is open to the program anyway.
+- The service starts on Debian 12 and on Ubuntu 22.04 and 24.04. Three of its protection settings cannot be set for a user's service there, so it ended before the program ran (`status=218/CAPABILITIES`) and the package did nothing. They are gone; the system call filter and a hidden `/dev/kmsg` forbid the same things.
 - Adding or removing an address, on the web page or with `rust-connect computer`, no longer drops one that was added elsewhere just before, or by a save whose answer was lost. The same goes for the popup, the sound and the sound file of an alert on the web page.
 - On the web page, under "This computer", each checkbox is on the same line as its own words. Those for Bluetooth and the keyboard shortcuts could be at the end of the line above, next to another option.
 - A phone's notification that is dismissed on the web page, or through the API, also goes from the desktop. Its popup stayed in the desktop's list of notifications before, and the count there with it.

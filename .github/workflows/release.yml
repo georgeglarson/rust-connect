@@ -121,17 +121,21 @@ jobs:
   # but themselves. A step that does not work stops the release here.
   install:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.machine }}
     strategy:
       fail-fast: false
       matrix:
-        # Those the README names, and a real Ubuntu (see the script).
+        # Those the README names, and real Ubuntus (see the script).
+        machine: [ubuntu-24.04]
         image:
           - docker.io/library/debian:12
           - docker.io/library/ubuntu:22.04
           - docker.io/library/fedora:latest
           - docker.io/library/archlinux:latest
           - this-machine
+        include:
+          - machine: ubuntu-22.04
+            image: this-machine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
