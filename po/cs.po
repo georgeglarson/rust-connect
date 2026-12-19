@@ -303,6 +303,11 @@ msgstr "Dotazuji se telefonu…"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "Ptá se GitHubu jednou denně. Nic o vašich zařízeních se neposílá."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr "Přiložit"
 
@@ -2269,6 +2274,11 @@ msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
 # Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Je dostupný Rust Connect {version}"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr "SIM"
@@ -2328,6 +2338,16 @@ msgstr "Uloženo {path} ({size} bajtů)."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "Upozornit na novou verzi"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "Upozornit na novou verzi. Ptá se GitHubu jednou denně. Nic o vašich zařízeních se neposílá"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr "Hledat znovu"
 
@@ -2340,6 +2360,11 @@ msgstr "Hledat v konverzacích"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "Zobrazovat a odpovídat na oznámení telefonu a číst a psát jeho zprávy"
+
+# Machine translation.
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "Zobrazit novinky"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"

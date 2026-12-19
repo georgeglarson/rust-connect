@@ -300,6 +300,10 @@ msgstr "Asking the device…"
 msgid "Asking the phone…"
 msgstr "Asking the phone…"
 
+#: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "Asks GitHub once a day. Nothing about your devices is sent."
+
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Attach"
@@ -2290,6 +2294,10 @@ msgstr "Rust Connect links this computer with the KDE Connect app on your phone 
 msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Rust Connect {version} is available"
+
 # Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
@@ -2349,6 +2357,14 @@ msgstr "Saved {file}. Look through it before you give it away: the names of file
 msgid "Saved {path} ({size} bytes)."
 msgstr "Saved {path} ({size} bytes)."
 
+#: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "Say when there is a new version"
+
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Search again"
@@ -2363,6 +2379,10 @@ msgstr "Search conversations"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "See and answer the phone's notifications, and read and write its messages"
+
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "See what is new"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"

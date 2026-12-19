@@ -250,6 +250,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // Same gate for its keyboard shortcuts.
     crate::services::shortcuts::watch(&state);
 
+    // Same gate for asking whether there is a new version.
+    crate::services::update_check::watch(&state);
+
     // Same gate for the desktop's address book.
     let book = Arc::new(crate::plugins::contacts::SessionAddressBook::default());
     state.plugins.contacts.set_address_book(book);

@@ -303,6 +303,11 @@ msgstr "Bertanya pada telepon…"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "Bertanya ke GitHub sekali sehari. Tidak ada apa pun tentang peranti Anda yang dikirim."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr "Lampirkan"
 
@@ -2279,6 +2284,11 @@ msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
 # Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Rust Connect {version} tersedia"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr "SIM"
@@ -2338,6 +2348,16 @@ msgstr "Tersimpan {path} ({size} byte)."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "Beri tahu bila ada versi baru"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "Beri tahu bila ada versi baru. Bertanya ke GitHub sekali sehari. Tidak ada apa pun tentang peranti Anda yang dikirim"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr "Cari lagi"
 
@@ -2350,6 +2370,11 @@ msgstr "Cari percakapan"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "Lihat dan jawab notifikasi ponsel, serta baca dan tulis pesannya"
+
+# Machine translation.
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "Lihat yang baru"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"

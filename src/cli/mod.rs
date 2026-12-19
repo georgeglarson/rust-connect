@@ -153,6 +153,15 @@ pub enum Command {
             value_parser = on_off()
         )]
         browser: Option<bool>,
+        /// Say when there is a new version. Asks GitHub once a day. Nothing
+        /// about your devices is sent
+        #[arg(
+            long,
+            value_name = "on|off",
+            action = clap::ArgAction::Set,
+            value_parser = on_off()
+        )]
+        update_check: Option<bool>,
         /// What tells you of a kind of event: popup, sound, both or
         /// nothing, and a sound file if you like (call=both:/path/ring.ogg)
         #[arg(long, value_name = "KIND=HOW", value_parser = alert)]

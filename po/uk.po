@@ -300,6 +300,11 @@ msgstr "Запит до телефону…"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "Запитує GitHub раз на день. Про ваші пристрої нічого не надсилається."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr "Вкласти"
 
@@ -2265,6 +2270,11 @@ msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
 # Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Доступна версія Rust Connect {version}"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr "SIM"
@@ -2324,6 +2334,16 @@ msgstr "Збережено {path} ({size} байт)."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "Повідомляти про нову версію"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "Повідомляти про нову версію. Запитує GitHub раз на день. Про ваші пристрої нічого не надсилається"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr "Шукати ще раз"
 
@@ -2336,6 +2356,11 @@ msgstr "Пошук розмов"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "Переглядати сповіщення телефону та відповідати на них, а також читати й писати його повідомлення"
+
+# Machine translation.
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "Переглянути, що нового"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"

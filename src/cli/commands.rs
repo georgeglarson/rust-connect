@@ -29,6 +29,7 @@ use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 use crate::services::browsers::Folders;
 use crate::services::finding::{Computer, ComputerChange};
 use crate::services::shortcuts::ShortcutsState;
+use crate::services::update_check::Update;
 pub(super) use device::special_keys;
 
 /// Android closes its pairing window after ~30s; poll a little past it.
@@ -116,6 +117,7 @@ pub fn execute(
             lan,
             bluetooth,
             browser,
+            update_check,
             alert,
             add_address,
             remove_address,
@@ -131,6 +133,7 @@ pub fn execute(
                 lan: *lan,
                 bluetooth: *bluetooth,
                 browser: *browser,
+                update_check: *update_check,
                 alerts: (!alert.is_empty()).then(|| {
                     let alerts = alert.iter().cloned();
                     alerts.map(|(kind, alert)| (kind, alert.into())).collect()
@@ -363,9 +366,14 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     let health: serde_json::Value = serde_json::from_str(&health_body)
         .map_err(|e| CliError::Api(format!("invalid JSON from daemon: {e}")))?;
     let devices = fetch_all_devices(client)?;
+    // How the daemon is does not depend on this one.
+    let computer = client.get("/api/v1/computer").ok();
+    let computer = computer.and_then(|body| envelope_data(&body).ok());
+    let update = computer.and_then(|computer| computer.get("update").cloned());
+    let update: Option<Update> = update.and_then(|update| serde_json::from_value(update).ok());
 
     if json {
-        let combined = json!({ "health": health, "devices": devices });
+        let combined = json!({ "health": health, "devices": devices, "update": update });
         writeln!(
             out,
             "{}",
@@ -383,7 +391,16 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     let uptime = format_uptime(uptime);
     writeln!(out, "{}", tr!("Daemon:  ok (up {uptime})", uptime))?;
     writeln!(out, "{}", tr!("Devices: {total} known", total))?;
+    if let Some(update) = update {
+        writeln!(out, "{}", update_line(&update))?;
+    }
     Ok(())
+}
+
+fn update_line(update: &Update) -> String {
+    let version = &update.version;
+    let available = tr!("Rust Connect {version} is available", version);
+    format!("{available}: {}", update.url)
 }
 
 fn cmd_found(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<(), CliError> {
@@ -490,6 +507,10 @@ fn cmd_computer(
     };
     writeln!(out, "bluetooth  {bluetooth}")?;
     writeln!(out, "browser    {}", on_off(computer.browser))?;
+    writeln!(out, "updates    {}", on_off(computer.update_check))?;
+    if let Some(update) = &computer.update {
+        writeln!(out, "           {}", update_line(update))?;
+    }
     if let Some(port) = computer.port {
         writeln!(out, "port       {port}")?;
     }

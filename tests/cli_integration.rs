@@ -1860,13 +1860,156 @@ fn test_encryption_shows_the_key_and_both_fingerprints() {
     }
 }
 
+fn newer() -> serde_json::Value {
+    serde_json::json!({ "version": "9.1.0", "url": "https://example.org/v9.1.0" })
+}
+
+#[test]
+fn test_status_tells_of_a_newer_version() {
+    let status = |update: serde_json::Value, json: bool| {
+        let server = MockServer::start(move |line, _| {
+            if line.starts_with("GET /api/v1/computer ") {
+                return match update.is_string() {
+                    true => (500, "{}".to_string()),
+                    false => (200, envelope(serde_json::json!({ "update": update }))),
+                };
+            }
+            if line.starts_with("GET /api/v1/health ") {
+                return (200, r#"{"uptime_seconds":5}"#.to_string());
+            }
+            let devices = serde_json::json!({ "total": 0, "devices": [] });
+            (200, envelope(devices))
+        });
+        let mut out = Vec::new();
+        execute(&server.client(), &Command::Status, json, &mut out).expect("status");
+        String::from_utf8(out).expect("utf8")
+    };
+    let line = "Rust Connect 9.1.0 is available: https://example.org/v9.1.0\n";
+    assert!(status(newer(), false).ends_with(line));
+    let json: serde_json::Value = serde_json::from_str(&status(newer(), true)).expect("JSON");
+    assert_eq!(json["update"], newer());
+    // None, or an answer that did not come: the rest is there.
+    for nothing in [serde_json::Value::Null, "fails".into()] {
+        let out = status(nothing, false);
+        assert!(out.contains("Devices: 0 known"), "{out}");
+        assert!(!out.contains("available"), "{out}");
+    }
+}
+
+/// `rust-connect id` against a daemon behind https, whose certificate the
+/// system trusts or not.
+fn id_over_https(is_trusted: bool) -> std::process::Output {
+    let made = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).expect("made");
+    let key = rustls::pki_types::PrivateKeyDer::try_from(made.signing_key.serialize_der());
+    let chain = vec![made.cert.der().clone()];
+    #[allow(deprecated)]
+    let ring = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(ring)
+        .with_safe_default_protocol_versions()
+        .expect("versions")
+        .with_no_client_auth()
+        .with_single_cert(chain, key.expect("key"))
+        .expect("config");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("address").port();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept");
+        let tls = rustls::ServerConnection::new(Arc::new(config)).expect("server");
+        let mut stream = rustls::StreamOwned::new(tls, stream);
+        let mut request = Vec::new();
+        let mut part = [0; 1024];
+        while !request.ends_with(b"\r\n\r\n") {
+            // It hangs up on one it does not trust.
+            let Ok(read @ 1..) = stream.read(&mut part) else {
+                return;
+            };
+            request.extend_from_slice(&part[..read]);
+        }
+        let body = r#"{"data":{"id":"ours"}}"#;
+        let length = body.len();
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+        );
+        stream.conn.send_close_notify();
+        let _ = stream.flush();
+    });
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let trusted = temp.path().join("trusted.pem");
+    let pem = if is_trusted {
+        made.cert.pem()
+    } else {
+        String::new()
+    };
+    std::fs::write(&trusted, pem).expect("write");
+    std::process::Command::new(env!("CARGO_BIN_EXE_rust-connect"))
+        .args(["--api-url", &format!("https://127.0.0.1:{port}")])
+        .args(["--api-key", "k", "id"])
+        .env("SSL_CERT_FILE", &trusted)
+        .env("SSL_CERT_DIR", temp.path())
+        .env("HOME", temp.path())
+        .env("LC_ALL", "C")
+        .output()
+        .expect("ran")
+}
+
+#[test]
+fn test_https_is_spoken_with_whom_the_system_trusts_only() {
+    let trusted = id_over_https(true);
+    assert_eq!(
+        String::from_utf8_lossy(&trusted.stdout),
+        "ours\n",
+        "{trusted:?}"
+    );
+    let refused = id_over_https(false);
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+}
+
+/// The key is for the daemon, not for whom it or somebody in its place names.
+#[test]
+fn test_a_redirect_is_not_followed() {
+    let other = TcpListener::bind("127.0.0.1:0").expect("bind");
+    other.set_nonblocking(true).expect("nonblocking");
+    let elsewhere = other.local_addr().expect("address");
+    for scheme in ["http", "https"] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base_url = format!("http://{}", listener.local_addr().expect("address"));
+        let daemon = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request).expect("request");
+            let to = format!("{scheme}://{elsewhere}/");
+            write!(stream, "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").expect("answer");
+        });
+        let client = ApiClient::new(ClientConfig {
+            base_url,
+            api_key: "k".to_string(),
+        });
+        let result = execute(&client, &Command::Id, false, &mut Vec::new());
+        assert!(matches!(result, Err(CliError::Api(_))), "{result:?}");
+        daemon.join().expect("asked");
+        let asked = other.accept().map(|_| ());
+        assert_eq!(
+            asked.expect_err(scheme).kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+}
+
+#[test]
+fn test_computer_turns_the_update_check_off() {
+    let (result, sent, _) = run_computer(&["--update-check", "off"]);
+    result.expect("changed");
+    assert_eq!(sent, [r#"PUT /api/v1/computer {"update_check":false}"#]);
+}
+
 fn computer(addresses: &[&str]) -> serde_json::Value {
     serde_json::json!({
         "id": "ours", "name": "desk", "device_type": "laptop",
         "visible": false, "lan": true, "bluetooth": true,
         "bluetooth_problem": "Bluetooth is not running on this computer.", "port": 1717, "addresses": addresses, "tray": true,
         "shortcuts": { "state": "on", "keys": [{ "does": "Ring S21", "keys": "Meta+R" }] },
-        "browser": false, "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
+        "browser": false, "update_check": true, "update": newer(), "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
     })
 }
 
@@ -1949,6 +2092,8 @@ fn test_computer_shows_what_is_set() {
         "network    on",
         "Bluetooth is not running",
         "tray       on",
+        "updates    on",
+        "Rust Connect 9.1.0 is available: https://example.org/v9.1.0",
         "shortcuts  on",
         "Meta+R: Ring S21",
         "alert      ping=sound:/a.ogg",

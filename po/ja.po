@@ -304,6 +304,11 @@ msgstr "スマートフォンに要求中…"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "1日に1回 GitHub に問い合わせます。デバイスに関する情報は何も送信しません。"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr "添付"
 
@@ -2283,6 +2288,11 @@ msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
 # Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Rust Connect {version} が利用できます"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr "SIM"
@@ -2343,6 +2353,16 @@ msgstr "{path} ({size} バイト) を保存しました。"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "新しいバージョンがあれば知らせる"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "新しいバージョンがあれば知らせる。1日に1回 GitHub に問い合わせます。デバイスに関する情報は何も送信しません"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr "再検索"
 
@@ -2355,6 +2375,11 @@ msgstr "会話を検索"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "スマートフォンの通知を表示して応答し、メッセージを読み書きする"
+
+# Machine translation.
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "新しい点を見る"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"
