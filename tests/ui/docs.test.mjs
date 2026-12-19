@@ -8,30 +8,44 @@ import vm from 'node:vm';
 const script = readFileSync(new URL('../../src/api/ui/docs.js', import.meta.url), 'utf8');
 
 // What the page does with `kept` as its key, when the daemon takes `right`.
-async function open(kept, right = 'right', status = 401) {
+async function open(kept, right = 'right', status = 401, storage = undefined) {
   const store = new Map(kept ? [['rust_connect_api_key', kept]] : []);
   const seen = { shown: [], sent: [], text: '' };
   const part = () => ({
-    children: [], listeners: {},
+    children: [], listeners: {}, value: '',
     append(...more) { this.children.push(...more); },
     replaceChildren(...more) { this.children = more; },
     addEventListener(name, f) { this.listeners[name] = f; },
     focus() {},
   });
   const root = part();
+  const kept_ = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => {
+      if (storage === 'full') throw new Error('QuotaExceededError');
+      store.set(k, v);
+    },
+  };
   const Bundle = (options) => { seen.shown.push(options); };
   Bundle.presets = {};
   const window = {};
   const ctx = vm.createContext({
     window, URL, SwaggerUIBundle: Bundle, SwaggerUIStandalonePreset: {},
     location: { origin: 'http://localhost:9090', href: 'http://localhost:9090/docs/' },
-    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    get localStorage() {
+      if (storage === 'blocked') throw new Error('SecurityError');
+      return kept_;
+    },
     document: { getElementById: () => root, createElement: part },
     fetch: async (url, { headers }) => {
+      assert.equal(url, '/api-docs/openapi.json');
       seen.sent.push(headers['X-API-Key']);
       if (status === 'gone') throw new TypeError('Failed to fetch');
       const ok = headers['X-API-Key'] === right;
-      return { ok, status: ok ? 200 : status, json: async () => ({ openapi: '3.1.0' }) };
+      return { ok, status: ok ? 200 : status, json: async () => {
+        if (status === 'cut off') throw new TypeError('network error');
+        return { openapi: '3.1.0' };
+      } };
     },
   });
   vm.runInContext(script, ctx);
@@ -80,4 +94,34 @@ test('it says so when the daemon does not answer, or not as it should', async ()
   const { words, form } = await open('right', 'other', 429);
   assert.match(words(), /429/);
   assert.equal(form(), undefined);
+});
+
+test('the key from "Authorize" is not sent next to ours', async () => {
+  const { seen } = await open('right');
+  const { headers } = seen.shown[0].requestInterceptor({ url: '/x', headers: { 'x-api-key': 'theirs', accept: 'a' } });
+  assert.deepEqual({ ...headers }, { accept: 'a', 'X-API-Key': 'right' });
+});
+
+test('where the browser keeps nothing, it asks, and shows the description', async () => {
+  for (const storage of ['blocked', 'full']) {
+    const { seen, form } = await open(null, 'right', 401, storage);
+    form().children.find((c) => c.type === 'password').value = 'right';
+    await form().listeners.submit({ preventDefault() {} });
+    assert.equal(seen.shown.length, 1, storage);
+  }
+});
+
+test('an answer that is cut off is said too', async () => {
+  const { seen, words } = await open('right', 'right', 'cut off');
+  assert.equal(seen.shown.length, 0);
+  assert.match(words(), /does not answer/);
+});
+
+test('a key can be given once at a time', async () => {
+  const { form } = await open(null);
+  const button = form().children.find((c) => c.textContent === 'Open');
+  const going = form().listeners.submit({ preventDefault() {} });
+  assert.equal(button.disabled, true);
+  await going;
+  assert.ok(!form().children.find((c) => c.textContent === 'Open').disabled);
 });

@@ -16,7 +16,7 @@ default. It is read once, when the daemon starts.
 | `device_name` | the host name | The name other devices show. A name given on the web page or with `rust-connect computer --name` is used instead. |
 | `tcp_port`, `udp_port` | 1716 | Where devices connect, and where they are looked for |
 | `data_dir` | `~/.local/share/rust-connect` | Identity, pairings, settings, the API key |
-| `cert_dir` | `certs` in the data directory | This computer's certificate and those of paired devices. Up to 0.6.0 it did not follow `data_dir`; a data directory from then keeps using the certificates at `~/.local/share/rust-connect/certs`, so that nothing has to be paired again. |
+| `cert_dir` | `certs` in the data directory | This computer's certificate and those of paired devices. Up to 0.6.0 they were at `~/.local/share/rust-connect/certs` even with another `data_dir`. A data directory in use since then that has no `certs` stays with those, so that nothing has to be paired again. |
 | `log_level` | `info` | `trace`, `debug`, `info`, `warn` or `error` |
 | `log_max_files` | 24 | How many log files are kept; each is for one hour |
 | `idle_timeout_secs` | 0 | End a connection that was silent this long; 0 never does |

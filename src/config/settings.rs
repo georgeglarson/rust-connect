@@ -282,15 +282,16 @@ impl AppSettings {
 }
 
 /// Where the certificates are when the config file moves the data directory
-/// and does not say. `default` is where earlier releases kept them even then:
-/// a data directory in use since then stays with those, as a new certificate
-/// would mean pairing every device again.
+/// and does not say. `default` is where earlier releases kept them even then.
+/// A data directory they used has no `certs`, and stays with those: a new
+/// certificate would mean pairing every device again. One made since has
+/// `certs` before anything that shows use (`ensure_dirs_exist`).
 fn cert_dir_for(data_dir: &Path, default: &Path) -> PathBuf {
     let own = data_dir.join("certs");
-    let is_old = data_dir.join("device_id").exists()
-        && !own.join("own.crt").exists()
-        && default.join("own.crt").exists();
-    if is_old {
+    let in_use = ["device_id", "devices.json"]
+        .iter()
+        .any(|file| data_dir.join(file).exists());
+    if in_use && !own.exists() && default.exists() {
         default.to_path_buf()
     } else {
         own
@@ -942,30 +943,41 @@ disable = ["battery", "mousepad"]
         assert_eq!(settings.cert_dir, AppSettings::default().cert_dir);
     }
 
-    /// Earlier releases kept the certificates at the default then. Phones
+    /// Earlier releases kept the certificates at the default then. Devices
     /// paired with those would have to be paired again.
     #[test]
-    fn certificates_of_an_earlier_release_stay_in_use_where_they_are() {
-        let temp = tempfile::TempDir::new().unwrap();
-        let (data, old) = (temp.path().join("data"), temp.path().join("old"));
-        for dir in [&data, &old] {
-            std::fs::create_dir_all(dir).unwrap();
+    fn a_data_directory_of_an_earlier_release_stays_with_its_certificates() {
+        // What is left of one: `device_id` can be gone, and is made again
+        // from the certificate.
+        for file in ["device_id", "devices.json"] {
+            let temp = tempfile::TempDir::new().unwrap();
+            let (data, old) = (temp.path().join("data"), temp.path().join("old"));
+            std::fs::create_dir_all(&data).unwrap();
+            let chosen = || cert_dir_for(&data, &old);
+            assert_eq!(chosen(), data.join("certs"), "never used");
+
+            std::fs::write(data.join(file), "").unwrap();
+            assert_eq!(chosen(), data.join("certs"), "nothing at the old place");
+
+            // Whatever is in it: `own.crt` was `<device id>.crt` once.
+            std::fs::create_dir_all(&old).unwrap();
+            assert_eq!(chosen(), old, "in use with {file}");
+
+            std::fs::create_dir_all(data.join("certs")).unwrap();
+            assert_eq!(chosen(), data.join("certs"), "has its own");
         }
-        let chosen = || cert_dir_for(&data, &old);
+    }
 
-        std::fs::write(old.join("own.crt"), "").unwrap();
-        assert_eq!(chosen(), data.join("certs"), "a data directory never used");
-
-        std::fs::write(data.join("device_id"), "").unwrap();
-        assert_eq!(chosen(), old, "in use, its certificates at the old place");
-
-        std::fs::create_dir_all(data.join("certs")).unwrap();
-        std::fs::write(data.join("certs/own.crt"), "").unwrap();
-        assert_eq!(chosen(), data.join("certs"), "moved along by hand");
-
-        std::fs::remove_file(data.join("certs/own.crt")).unwrap();
-        std::fs::remove_file(old.join("own.crt")).unwrap();
-        assert_eq!(chosen(), data.join("certs"), "none at the old place");
+    /// A start that was cut off must not turn to the certificates of
+    /// another daemon the next time.
+    #[test]
+    fn a_new_data_directory_gets_its_certificate_directory_first() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let data = temp.path().join("data");
+        let settings = loaded(&temp, &format!("data_dir = {data:?}"));
+        settings.ensure_dirs_exist().unwrap();
+        assert!(!data.join("device_id").exists());
+        assert!(data.join("certs").is_dir());
     }
 
     #[test]

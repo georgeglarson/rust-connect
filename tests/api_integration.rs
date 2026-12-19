@@ -233,12 +233,14 @@ async fn the_docs_page_opens_without_a_key_and_the_description_does_not() {
         }
     };
 
+    let (status, _) = get("/docs", None).await;
+    assert!(status.is_redirection(), "/docs: {status}");
     let (status, page) = get("/docs/", None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("./swagger-initializer.js"), "{page}");
     let (status, script) = get("/docs/swagger-initializer.js", None).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(script.contains("X-API-Key"), "not our script: {script}");
+    assert_eq!(script, include_str!("../src/api/ui/docs.js"));
     for text in [page, script] {
         assert!(!text.contains("/api/v1/"), "tells what the API has: {text}");
     }

@@ -85,8 +85,8 @@ fn is_excluded_path(path: &str) -> bool {
     // sit in this list (utoipa's earlier shapes couldn't model the
     // event stream); audit 2026-09-06 item 5 lifted it into the spec
     // as a documented contract, so the parity check now covers it.
-    // The description does not describe itself, nor the script of the page
-    // that shows it.
+    // The last two are always mounted: the description does not describe
+    // itself, nor the script of the page that shows it.
     matches!(
         path,
         "/" | "/ui"

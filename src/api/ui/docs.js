@@ -5,6 +5,21 @@ window.onload = async function () {
   const KEPT = 'rust_connect_api_key';
   const root = document.getElementById('swagger-ui');
 
+  // A browser can be set to keep nothing. The key is asked for each time then.
+  function keptKey() {
+    try {
+      return localStorage.getItem(KEPT);
+    } catch {
+      return null;
+    }
+  }
+
+  function keep(key) {
+    try {
+      localStorage.setItem(KEPT, key);
+    } catch { /* it is asked for again next time */ }
+  }
+
   function say(text) {
     const line = document.createElement('p');
     line.textContent = text;
@@ -23,6 +38,8 @@ window.onload = async function () {
     form.append(input, button);
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      // One at a time: every answer puts something else in its place.
+      button.disabled = true;
       await open(input.value.trim());
     });
     root.append(form);
@@ -35,9 +52,13 @@ window.onload = async function () {
       dom_id: '#swagger-ui',
       deepLinking: true,
       presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
-      // "Try it out" has the key too, but only for this daemon.
+      // "Try it out" has the key too, but only for this daemon. One given
+      // with "Authorize" would be sent next to it.
       requestInterceptor: (request) => {
         if (new URL(request.url, location.href).origin === location.origin) {
+          for (const name of Object.keys(request.headers)) {
+            if (name.toLowerCase() === 'x-api-key') delete request.headers[name];
+          }
           request.headers['X-API-Key'] = key;
         }
         return request;
@@ -46,9 +67,10 @@ window.onload = async function () {
   }
 
   async function open(key) {
-    let answer;
+    let answer, spec;
     try {
       answer = await fetch('/api-docs/openapi.json', { headers: { 'X-API-Key': key } });
+      if (answer.ok) spec = await answer.json();
     } catch {
       say('Rust Connect does not answer. Is it running?');
       return;
@@ -61,14 +83,13 @@ window.onload = async function () {
       say(`Rust Connect answered with an error (${answer.status}).`);
       return;
     }
-    const spec = await answer.json();
-    localStorage.setItem(KEPT, key);
+    keep(key);
     root.replaceChildren();
     root.style = '';
     show(spec, key);
   }
 
-  const kept = localStorage.getItem(KEPT);
+  const kept = keptKey();
   if (kept) await open(kept);
   else ask('The API key, please. It is in the file api_key of the data directory.');
 };
