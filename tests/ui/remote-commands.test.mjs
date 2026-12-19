@@ -434,3 +434,26 @@ test('an Add that worked is forgotten: the same one again is a second command', 
   assert.equal(again, first);
   assert.notEqual(second, first);
 });
+
+test('an Add that was kept, then changed or removed in the list, is not written over', async () => {
+  for (const [what, entry] of [['changed', { name: 'Lights', command: 'on' }], ['removed', null]]) {
+    const w = commandWorld();
+    const add = w.button();
+    w.els['new-command-name'] = w.node({ value: 'Lights' });
+    w.els['new-command'] = w.node({ value: 'off' });
+    const keys = [];
+    let fails = true;
+    w.ctx.fetchAPI = async (method, path, body) => {
+      if (method !== 'PUT') return { data: {} };
+      keys.push(Object.keys(body.commands)[0]);
+      if (fails) throw timedOut();
+      return { data: {} };
+    };
+    await w.ctx.addCommand(add);
+    fails = false;
+    await w.ctx.saveCommand(keys[0], entry, [], w.button());
+    await w.ctx.addCommand(add);
+    assert.equal(keys.length, 3);
+    assert.notEqual(keys[2], keys[0], what);
+  }
+});

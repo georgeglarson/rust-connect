@@ -2054,6 +2054,9 @@
 
         // False if it was refused; what was typed stays then, to be corrected.
         async function saveCommand(key, entry, fields, button) {
+            // A command changed or removed in the list is no longer the one Add
+            // sent: that form's next Add makes one of its own.
+            if (failedAdd?.key === key) failedAdd = null;
             // A button used by keyboard has the focus when it saves.
             const inUse = !!button && document.activeElement === button;
             const device = currentDeviceId;
