@@ -3,7 +3,7 @@
 //! Single Responsibility: Load and provide configuration values.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::config::api_key;
 use crate::protocol::{DEFAULT_TCP_PORT, DEFAULT_UDP_PORT};
@@ -190,6 +190,10 @@ impl AppSettings {
         let content = std::fs::read_to_string(path)
             .map_err(|e| Error::ConfigError(format!("Failed to read config: {}", e)))?;
         let mut settings: AppSettings = toml::from_str(&content)?;
+        let given: toml::Table = toml::from_str(&content)?;
+        if given.contains_key("data_dir") && !given.contains_key("cert_dir") {
+            settings.cert_dir = cert_dir_for(&settings.data_dir, &settings.cert_dir);
+        }
 
         if settings.api_keys.is_empty() {
             if let Some(key) = api_key::read_valid(&settings.data_dir) {
@@ -274,6 +278,22 @@ impl AppSettings {
             )));
         }
         Ok(())
+    }
+}
+
+/// Where the certificates are when the config file moves the data directory
+/// and does not say. `default` is where earlier releases kept them even then:
+/// a data directory in use since then stays with those, as a new certificate
+/// would mean pairing every device again.
+fn cert_dir_for(data_dir: &Path, default: &Path) -> PathBuf {
+    let own = data_dir.join("certs");
+    let is_old = data_dir.join("device_id").exists()
+        && !own.join("own.crt").exists()
+        && default.join("own.crt").exists();
+    if is_old {
+        default.to_path_buf()
+    } else {
+        own
     }
 }
 
@@ -889,6 +909,63 @@ disable = ["battery", "mousepad"]
             AppSettings::load_from_file(&config_path).expect("Value expected to be present");
         assert_eq!(settings.api_keys.len(), 1);
         assert_eq!(settings.api_keys[0], persisted_key);
+    }
+
+    /// What a config file with only these lines gives.
+    fn loaded(temp: &tempfile::TempDir, lines: &str) -> AppSettings {
+        let path = temp.path().join("config.toml");
+        std::fs::write(&path, lines).unwrap();
+        AppSettings::load_from_file(&path).unwrap()
+    }
+
+    #[test]
+    fn the_certificates_follow_the_data_directory() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let data = temp.path().join("data");
+        let settings = loaded(&temp, &format!("data_dir = {data:?}"));
+        assert_eq!(settings.cert_dir, data.join("certs"));
+    }
+
+    #[test]
+    fn a_certificate_directory_in_the_file_is_the_one_used() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let (data, certs) = (temp.path().join("data"), temp.path().join("elsewhere"));
+        let settings = loaded(&temp, &format!("data_dir = {data:?}\ncert_dir = {certs:?}"));
+        assert_eq!(settings.cert_dir, certs);
+    }
+
+    #[test]
+    fn without_either_in_the_file_both_stay_at_their_default() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings = loaded(&temp, "device_name = \"desk\"");
+        assert_eq!(settings.data_dir, AppSettings::default().data_dir);
+        assert_eq!(settings.cert_dir, AppSettings::default().cert_dir);
+    }
+
+    /// Earlier releases kept the certificates at the default then. Phones
+    /// paired with those would have to be paired again.
+    #[test]
+    fn certificates_of_an_earlier_release_stay_in_use_where_they_are() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let (data, old) = (temp.path().join("data"), temp.path().join("old"));
+        for dir in [&data, &old] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let chosen = || cert_dir_for(&data, &old);
+
+        std::fs::write(old.join("own.crt"), "").unwrap();
+        assert_eq!(chosen(), data.join("certs"), "a data directory never used");
+
+        std::fs::write(data.join("device_id"), "").unwrap();
+        assert_eq!(chosen(), old, "in use, its certificates at the old place");
+
+        std::fs::create_dir_all(data.join("certs")).unwrap();
+        std::fs::write(data.join("certs/own.crt"), "").unwrap();
+        assert_eq!(chosen(), data.join("certs"), "moved along by hand");
+
+        std::fs::remove_file(data.join("certs/own.crt")).unwrap();
+        std::fs::remove_file(old.join("own.crt")).unwrap();
+        assert_eq!(chosen(), data.join("certs"), "none at the old place");
     }
 
     #[test]

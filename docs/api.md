@@ -20,9 +20,9 @@ The daemon describes its own API in OpenAPI:
 api http://localhost:9090/api-docs/openapi.json > openapi.json
 ```
 
-Open that file in any OpenAPI viewer or client generator. The daemon has a
-Swagger page at `/docs` as well, but it wants the key in the header too, so a
-browser shows it only with an extension that adds headers.
+Open that file in any OpenAPI viewer or client generator. To read it and try
+calls in a browser, open <http://localhost:9090/docs>. It uses the key of the web
+page, or asks for it.
 
 These are the ones to start with:
 

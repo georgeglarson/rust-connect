@@ -9,12 +9,10 @@ use axum::middleware;
 use axum::routing::{delete, get, post, put};
 use axum::Router;
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
-use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::api::handlers;
 use crate::api::middleware::request_logger;
-use crate::api::openapi::ApiDoc;
 use crate::app::AppState;
 
 /// True for a bind address that only this host can reach. An unparseable
@@ -338,10 +336,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(handlers::get_notification_icon),
         )
         .route("/api/v1/events", get(crate::api::sse::sse_events))
-        // Swagger UI + OpenAPI schema merge INSIDE the auth layer: the
-        // schema is recon surface and must not serve unauthenticated
-        // (security-audit-2026-08 API-1).
-        .merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", ApiDoc::openapi()))
+        // Inside the auth layer: what the API has is only for who has the
+        // key (security-audit-2026-08 API-1).
+        .route("/api-docs/openapi.json", get(handlers::get_description))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             crate::api::middleware::auth_middleware,
@@ -352,6 +349,13 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         // For a page that has no key yet: the code in its address stands in
         // for one.
         .route("/api/v1/page/sign-in", post(handlers::sign_in))
+        // A browser opens a page without the key. These are the files of
+        // Swagger UI; our script gets the description with the key.
+        .route(
+            "/docs/swagger-initializer.js",
+            get(handlers::serve_docs_script),
+        )
+        .merge(SwaggerUi::new("/docs"))
         .merge(api_router)
         .layer(cors)
         .layer(middleware::from_fn(

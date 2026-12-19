@@ -85,7 +85,16 @@ fn is_excluded_path(path: &str) -> bool {
     // sit in this list (utoipa's earlier shapes couldn't model the
     // event stream); audit 2026-09-06 item 5 lifted it into the spec
     // as a documented contract, so the parity check now covers it.
-    matches!(path, "/" | "/ui" | "/ui/" | "/ui/index.html")
+    // The description does not describe itself, nor the script of the page
+    // that shows it.
+    matches!(
+        path,
+        "/" | "/ui"
+            | "/ui/"
+            | "/ui/index.html"
+            | "/api-docs/openapi.json"
+            | "/docs/swagger-initializer.js"
+    )
 }
 
 /// Every route in `src/api/router.rs` must appear in the OpenAPI spec, and
