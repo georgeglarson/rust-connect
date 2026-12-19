@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `rust-connect devices` shows when a device was paired in local time, as the
   other commands show theirs, and not in UTC. A name has room for 30
   characters in every script; before, one in Cyrillic was cut after about 14.
+  The columns stay in line when a name or a heading is in Chinese, Japanese
+  or Korean, whose characters are two columns wide.
+  Its types and states are in your language too; `--json` keeps the daemon's
+  own words.
 - The device list can be used from the keyboard.
 - The web page names every field for screen readers, keeps keyboard focus through a save, and shows a failed action in red in the pane or card it came from.
 - When the daemon refuses a setting on the web page, a switch, choice or number goes back to what is saved and a refused text stays, marked, to be corrected; the keyboard stays where it was, and an old error message no longer stays on screen.

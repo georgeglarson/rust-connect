@@ -1,5 +1,7 @@
 //! Human-readable rendering for client-mode output.
 
+use unicode_width::UnicodeWidthStr as _;
+
 /// One row of the `devices` table.
 pub struct DeviceRow {
     pub id: String,
@@ -115,8 +117,8 @@ pub fn render_devices_table(rows: &[DeviceRow]) -> String {
             [
                 short_id(&r.id),
                 truncate(&one_line(&r.name), MAX_NAME_WIDTH),
-                r.device_type.clone(),
-                r.state.clone(),
+                in_words(&r.device_type).to_string(),
+                in_words(&r.state).to_string(),
                 r.paired_at
                     .as_deref()
                     .map(format_timestamp)
@@ -127,9 +129,7 @@ pub fn render_devices_table(rows: &[DeviceRow]) -> String {
 
     let mut widths = [0usize; 5];
     for (i, header) in headers.iter().enumerate() {
-        // In letters, as the padding counts them.
-        let long = |text: &str| text.chars().count();
-        widths[i] = long(header).max(cells.iter().map(|c| long(&c[i])).max().unwrap_or(0));
+        widths[i] = width(header).max(cells.iter().map(|c| width(&c[i])).max().unwrap_or(0));
     }
 
     let mut out = String::new();
@@ -141,18 +141,42 @@ pub fn render_devices_table(rows: &[DeviceRow]) -> String {
 }
 
 fn render_row(out: &mut String, cells: &[String; 5], widths: &[usize; 5]) {
-    out.push_str(&format!(
-        "{:<w0$}  {:<w1$}  {:<w2$}  {:<w3$}  {}\n",
-        cells[0],
-        cells[1],
-        cells[2],
-        cells[3],
-        cells[4],
-        w0 = widths[0],
-        w1 = widths[1],
-        w2 = widths[2],
-        w3 = widths[3],
-    ));
+    let [id, name, device_type, state, paired_at] = cells;
+    for (cell, width) in [id, name, device_type, state].into_iter().zip(widths) {
+        out.push_str(&padded(cell, width + 2));
+    }
+    out.push_str(paired_at);
+    out.push('\n');
+}
+
+/// A device's type or state as the web page says it. One this version does
+/// not know stays as the daemon sent it.
+fn in_words(value: &str) -> &str {
+    match value {
+        "desktop" => tr!("Desktop"),
+        "laptop" => tr!("Laptop"),
+        "phone" => tr!("Phone"),
+        "tablet" => tr!("Tablet"),
+        "tv" => tr!("TV"),
+        "unknown" => tr!("Unknown"),
+        "discovered" => tr!("Discovered"),
+        "pairing" => tr!("Pairing"),
+        "paired" => tr!("Paired"),
+        "connected" => tr!("Connected"),
+        "disconnected" => tr!("Disconnected"),
+        other => other,
+    }
+}
+
+/// The columns a text takes in a terminal: two for a Chinese, Japanese or
+/// Korean character, which `{:<n}` counts as one.
+pub fn width(text: &str) -> usize {
+    text.width()
+}
+
+/// The text with spaces after it, to that many columns.
+pub fn padded(text: &str, columns: usize) -> String {
+    format!("{text}{}", " ".repeat(columns.saturating_sub(width(text))))
 }
 
 fn truncate(value: &str, max: usize) -> String {
@@ -280,6 +304,70 @@ mod tests {
 
     /// Characters count, not their bytes: a name in another script has as
     /// much room as an English one.
+    /// A Chinese, Japanese or Korean character takes two columns, and an
+    /// accent written as its own character takes none.
+    #[test]
+    fn test_render_devices_table_lines_up_names_of_any_width() {
+        let row = |name: &str| DeviceRow {
+            id: "0123456789abcdef".to_string(),
+            name: name.to_string(),
+            device_type: "phone".to_string(),
+            state: "connected".to_string(),
+            paired_at: None,
+        };
+        let names = ["我的手机", "Pixel 8", "내 휴대폰", "Rene\u{301}", "📱 A15"];
+        let table = render_devices_table(&names.map(row));
+        let columns: Vec<usize> = table
+            .lines()
+            .skip(1)
+            .map(|line| line[..line.find("Phone").unwrap()].width())
+            .collect();
+        assert_eq!(columns, [columns[0]; 5], "{table}");
+        // The ID, the longest name, and two spaces after each.
+        assert_eq!(columns[0], 8 + 2 + 9 + 2, "{table}");
+    }
+
+    #[test]
+    fn test_every_type_and_state_has_its_word() {
+        use crate::device::types::{DeviceState, DeviceType};
+        let sent = |value: serde_json::Value| value.as_str().unwrap().to_string();
+        let types = [
+            DeviceType::Desktop,
+            DeviceType::Laptop,
+            DeviceType::Phone,
+            DeviceType::Tablet,
+            DeviceType::Tv,
+            DeviceType::Unknown,
+        ]
+        .map(|t| sent(serde_json::to_value(t).unwrap()));
+        let states = [
+            DeviceState::Discovered,
+            DeviceState::Pairing,
+            DeviceState::Paired,
+            DeviceState::Connected,
+            DeviceState::Disconnected,
+        ]
+        .map(|s| sent(serde_json::to_value(s).unwrap()));
+        let words = |values: &[String]| -> Vec<String> {
+            values.iter().map(|v| in_words(v).to_string()).collect()
+        };
+        assert_eq!(
+            words(&types),
+            ["Desktop", "Laptop", "Phone", "Tablet", "TV", "Unknown"]
+        );
+        assert_eq!(
+            words(&states),
+            [
+                "Discovered",
+                "Pairing",
+                "Paired",
+                "Connected",
+                "Disconnected"
+            ]
+        );
+        assert_eq!(in_words("fridge"), "fridge");
+    }
+
     #[test]
     fn test_truncate_counts_characters() {
         let name = "Телефон Александра"; // 18 characters, 35 bytes
