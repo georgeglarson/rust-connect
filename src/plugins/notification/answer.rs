@@ -700,6 +700,30 @@ mod tests {
         assert!(s.plugin.entry(PHONE, CHAT).is_some());
     }
 
+    /// Right after a restart it is not known yet whose the popups are.
+    /// What is known of one is kept until it is.
+    #[tokio::test]
+    async fn one_whose_popup_is_not_confirmed_yet_is_kept() {
+        let temp = tempfile::TempDir::new().expect("temp dir");
+        let path = temp.path().join("shown.json");
+        let before = super::super::shown_memory::ShownMemory::new();
+        before.set_path(Some(path.clone()));
+        before.verify_server(Some("a server"));
+        before.track(PHONE, SMS, 1);
+        before.record_shown(PHONE, SMS, 41, 1);
+        before.save().expect("save");
+
+        let s = Setup::new(&[], true).await;
+        s.plugin.shown.set_path(Some(path));
+        s.plugin.shown.load();
+        s.plugin.on_connected(PHONE);
+        s.arrives(chat()).await;
+        tokio::time::sleep(LIST_TAKES * 2).await;
+        s.plugin.shown.verify_server(Some("a server"));
+        let kept = s.plugin.shown.take_where(PHONE, |id, _| id == SMS);
+        assert_eq!(kept, [41]);
+    }
+
     /// Gone again before its list was through: that list says nothing.
     #[tokio::test]
     async fn a_list_that_is_cut_off_closes_nothing() {
