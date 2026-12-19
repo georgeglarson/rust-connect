@@ -258,3 +258,16 @@ test('the event log has one space after a time, from its text; other rows keep t
   assert.equal(declared('#event-log .log-entry .log-time')['margin-inline-end'], '0');
   assert.ok(parseFloat(declared('.log-time')['margin-inline-end']) > 0);
 });
+
+// Inline, a box could end one line and its words start the next, so that it
+// looked like the box of the words before it.
+test('each option of this computer has a line of its own, its words beside the box', () => {
+  const form = markup.slice(markup.indexOf('id="computer-form"'), markup.indexOf('</fieldset>', markup.indexOf('id="computer-form"')));
+  const boxes = form.match(/<input type="checkbox"/g);
+  const labels = [...form.matchAll(/(<label[^>]*>)<input type="checkbox"/g)].map((m) => m[1]);
+  assert.ok(boxes.length >= 6);
+  assert.equal(labels.length, boxes.length);
+  for (const label of labels) assert.ok(classesOf(label).includes('check'), label);
+  assert.match(css, /\.check\s*\{[^}]*display:\s*flex;/);
+  assert.doesNotMatch(css, /\.check\s*\{[^}]*flex-wrap/);
+});
