@@ -725,8 +725,10 @@ test('an address added and timed out that the daemon kept survives the next add,
   for (const readFails of [false, true]) {
     let held = desk;
     let puts = 0;
+    let reads = 0;
     const p = open((method, body) => {
       if (method === 'GET') {
+        if (puts === 1) reads++;
         if (puts === 1 && readFails) throw timedOut();
         return held;
       }
@@ -742,7 +744,7 @@ test('an address added and timed out that the daemon kept survives the next add,
     field.value = '10.0.0.2';
     const second = p.ctx.addAddress();
     await Promise.all([first, second]);
-    assert.equal(puts, 2);
+    assert.deepEqual([puts, reads], [2, 1], 'read once, between the two');
     assert.deepEqual(held.addresses, ['100.64.0.7', '10.0.0.1', '10.0.0.2']);
     const shown = p.el('computer-addresses').children.map((row) => row.address);
     assert.deepEqual(shown, held.addresses);

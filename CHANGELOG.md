@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `PUT /computer` takes `add_addresses` and `remove_addresses`: single addresses to add to the list, or to take out of it. `addresses` still sets the whole list.
+- `PUT /computer` takes `add_addresses` and `remove_addresses`: lists of the addresses to add to those it has, or to take out of them. `addresses` still sets the whole list.
 
 ### Changed
 

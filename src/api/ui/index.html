@@ -2480,7 +2480,7 @@
         // Reads what is set for this computer, or changes it, in the queue,
         // and shows each answer in the opening of the section it was asked
         // in. A change says only what the person changed, and locks only its
-        // field. One that fails is followed, in its own turn, by a read: the
+        // field. One that fails is followed, in the same turn, by a read: the
         // daemon may have made it all the same. Resolves to whether the
         // change or read worked.
         async function saveComputer(change, field) {
