@@ -424,6 +424,21 @@ test('a newer version is shown with a link, until it is there', async () => {
   assert.deepEqual(p.el('update').children, []);
 });
 
+test('an answer from before the check was turned off does not bring the line back', async () => {
+  const update = { version: '9.1.0', url: 'https://example.org/v9.1.0' };
+  const waiting = [];
+  const p = open(() => new Promise((done) => waiting.push(done)));
+  p.ctx.knownDevices = [];
+  const late = p.ctx.askRinging();
+  const off = p.ctx.saveComputer({ update_check: false });
+  while (waiting.length < 2) await tick();
+  waiting[1]({ ...desk, update_check: false });
+  await off;
+  waiting[0]({ ...desk, update });
+  await late;
+  assert.equal(p.el('update').children.length, 0);
+});
+
 test('turning the check off sends that alone, and the line goes', async () => {
   const update = { version: '9.1.0', url: 'https://example.org/v9.1.0' };
   const p = open((_, body) => ({ ...desk, update: body ? null : update, ...body }));

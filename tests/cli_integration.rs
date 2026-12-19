@@ -1896,15 +1896,73 @@ fn test_status_tells_of_a_newer_version() {
     }
 }
 
-#[test]
-fn test_an_https_address_is_an_error_where_nobody_answers() {
-    let client = ApiClient::new(ClientConfig {
-        base_url: "https://127.0.0.1:1".to_string(),
-        api_key: "k".to_string(),
+/// `rust-connect id` against a daemon behind https, whose certificate the
+/// system trusts or not.
+fn id_over_https(is_trusted: bool) -> std::process::Output {
+    let made = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).expect("made");
+    let key = rustls::pki_types::PrivateKeyDer::try_from(made.signing_key.serialize_der());
+    let chain = vec![made.cert.der().clone()];
+    #[allow(deprecated)]
+    let ring = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(ring)
+        .with_safe_default_protocol_versions()
+        .expect("versions")
+        .with_no_client_auth()
+        .with_single_cert(chain, key.expect("key"))
+        .expect("config");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("address").port();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept");
+        let tls = rustls::ServerConnection::new(Arc::new(config)).expect("server");
+        let mut stream = rustls::StreamOwned::new(tls, stream);
+        let mut request = Vec::new();
+        let mut part = [0; 1024];
+        while !request.ends_with(b"\r\n\r\n") {
+            // It hangs up on one it does not trust.
+            let Ok(read @ 1..) = stream.read(&mut part) else {
+                return;
+            };
+            request.extend_from_slice(&part[..read]);
+        }
+        let body = r#"{"data":{"id":"ours"}}"#;
+        let length = body.len();
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+        );
+        stream.conn.send_close_notify();
+        let _ = stream.flush();
     });
-    let result = execute(&client, &Command::Status, false, &mut Vec::new());
-    let err = result.expect_err("nobody there");
-    assert!(matches!(err, CliError::Unreachable(_)), "{err:?}");
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let trusted = temp.path().join("trusted.pem");
+    let pem = if is_trusted {
+        made.cert.pem()
+    } else {
+        String::new()
+    };
+    std::fs::write(&trusted, pem).expect("write");
+    std::process::Command::new(env!("CARGO_BIN_EXE_rust-connect"))
+        .args(["--api-url", &format!("https://127.0.0.1:{port}")])
+        .args(["--api-key", "k", "id"])
+        .env("SSL_CERT_FILE", &trusted)
+        .env("SSL_CERT_DIR", temp.path())
+        .env("HOME", temp.path())
+        .env("LC_ALL", "C")
+        .output()
+        .expect("ran")
+}
+
+#[test]
+fn test_https_is_spoken_with_whom_the_system_trusts_only() {
+    let trusted = id_over_https(true);
+    assert_eq!(
+        String::from_utf8_lossy(&trusted.stdout),
+        "ours\n",
+        "{trusted:?}"
+    );
+    let refused = id_over_https(false);
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
 }
 
 #[test]

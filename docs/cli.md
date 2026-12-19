@@ -29,7 +29,7 @@ rust-connect computer           # Its name, type, id, and who can find it
                                 # --add-address / --remove-address: also
                                 # announce it there (VPN, no broadcasts),
                                 # --tray, --shortcuts, --lan, --bluetooth, --browser,
-                                # --update-check: say when there is a new version,
+                                # --update-check on|off: say when there is a new one,
                                 # --alert: what tells you of a call, a text, ...
 rust-connect pair <device-id>   # Outgoing: shows the SAS, waits for the phone.
                                 # Incoming request pending: shows the SAS and

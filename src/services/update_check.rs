@@ -166,9 +166,10 @@ impl Checker {
     /// Ask if it is time, and tell of what is new.
     async fn look(&mut self, now: Timestamp) {
         if self.is_wanted() && self.kept.is_due(now) {
-            let answer = ask(self.latest.clone()).await;
+            // First, so that one that is stopped meanwhile does not ask again.
             self.kept.asked = Some(now);
-            match answer {
+            self.save().await;
+            match ask(self.latest.clone()).await {
                 Ok(latest) => {
                     debug!(%latest, event = "update_checked", "Asked GitHub for the latest version");
                     self.kept.latest = Some(latest.to_string());
@@ -525,6 +526,24 @@ mod tests {
         checker.look(at(24)).await;
         assert_eq!(rig.update().expect("still there").version, "1.3.0");
         assert_eq!(checker.kept.asked, Some(at(24)));
+    }
+
+    #[tokio::test]
+    async fn one_cut_off_while_it_asks_does_not_ask_again_that_day() {
+        let rig = Rig::new().await;
+        // Takes the request and never answers.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = silent.local_addr().expect("address").port();
+        let mut checker = rig.checker(&Site::with("v1.3.0")).await;
+        checker.latest = format!("http://127.0.0.1:{port}/");
+        let accepted = tokio::task::spawn_blocking(move || silent.accept());
+        tokio::select! {
+            () = checker.look(at(0)) => panic!("there was no answer"),
+            stream = accepted => drop(stream.expect("joined").expect("asked")),
+        }
+        let site = Site::with("v1.3.0");
+        rig.checker(&site).await.look(at(1)).await;
+        assert!(site.asked().is_empty());
     }
 
     #[tokio::test]

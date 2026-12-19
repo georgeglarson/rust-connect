@@ -123,14 +123,15 @@ too. A sandboxed one (Flatpak, Snap) reaches it only if it was given
 
 ## The check for a new version
 
-On by default. Once a day the daemon sends one `HEAD` request to
+On by default. A minute after it starts, unless it asked in the last 24 hours,
+and then at most once every 24 hours, the daemon sends one `HEAD` request to
 `github.com/georgeglarson/rust-connect/releases/latest`
 (`src/services/update_check.rs`). It is the only thing it asks the internet by
 itself.
 
-**Reach.** GitHub, and whoever is on the way to it, learn that this IP address
-runs rust-connect, as far as TLS lets them see. Whoever can answer in GitHub's
-name can claim that there is a new version.
+**Reach.** GitHub learns that this IP address runs rust-connect. Whoever is on
+the way to it sees a connection to `github.com`, not what is asked. Whoever can
+answer in GitHub's name can claim that there is a new version.
 
 **Mitigations.** TLS, with the system's list of trusted certificates. The
 request carries the program's name and nothing else. Of the answer only the

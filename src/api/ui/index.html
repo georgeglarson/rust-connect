@@ -2609,14 +2609,19 @@
 
         async function askRinging() {
             const turn = ringingSeq;
+            const updateTurn = updateSeq;
             const { data } = await fetchAPI('GET', '/computer');
             // An event since then knows better.
             if (turn === ringingSeq) showRinging(data.ringing_for);
-            showUpdate(data.update);
+            if (updateTurn === updateSeq) showUpdate(data.update);
         }
+
+        // Counts what was shown: an answer from before it is old.
+        let updateSeq = 0;
 
         // Says that there is a newer version, with a link to what is new.
         function showUpdate(update) {
+            updateSeq++;
             const line = document.getElementById('update');
             if (line.version === update?.version) return;
             line.version = update?.version;
@@ -4844,6 +4849,8 @@
                 loadDevices();
                 setupSSE();
                 setInterval(loadHealth, 15000);
+                // A new version is found while the page is open, too.
+                setInterval(() => askRinging().catch(() => {}), 600000);
             } else {
                 showSetup();
             }
