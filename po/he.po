@@ -98,7 +98,7 @@ msgstr "מימוש מחדש מודרני, מבוסס API, של KDE Connect ב־R
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A password is recognised only if the program it was copied from marks it as one. Others are sent like any text."
-msgstr "סיסמה מזוהה רק אם התוכנה שממנה הועתקה מסמנת אותה כסיסמה. dingen andere נשלחים כמו כל טקסט."
+msgstr "סיסמה מזוהה רק אם התוכנה שממנה הועתקה מסמנת אותה כסיסמה. אחרות נשלחות כמו כל טקסט."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -537,6 +537,11 @@ msgstr "השוואת הקוד הזה לקוד שמוצג בטלפון שלך"
 msgid "Compare this code with the one shown on your phone."
 msgstr "השוואת הקוד הזה לקוד שמוצג בטלפון שלך."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "מחשבים בלבד; טלפונים מקבלים טקסט."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "התחברות"
@@ -641,6 +646,11 @@ msgstr "סוכן:  תקין (פעיל מאז {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "מחשב שולחני"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "מכשיר"
 
@@ -691,6 +701,16 @@ msgstr "בפריקה"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "ניתוק"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "מנותק"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "התגלה"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -796,7 +816,7 @@ msgstr "קובץ"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "File to go with it; repeat it for more"
-msgstr "קובץ לצירוף; חזור על thus לקבצים נוספים"
+msgstr "קובץ לצירוף; חזור על האפשרות לקבצים נוספים"
 
 #: src/api/ui/index.html
 msgid "Files"
@@ -1181,6 +1201,11 @@ msgid "Known problems and what to do"
 msgstr "בעיות ידועות ומה לעשות"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "מחשב נייד"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "הקובץ או התמונה הגדולה ביותר לשליחה או לקבלה"
@@ -1321,8 +1346,8 @@ msgstr "נמוכה: כולם"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "מ״ב, תמונה מועתקת עד 100 מ״ב (מחשבים בלבד; טלפונים מקבלים טקסט)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "מ״ב, תמונה מועתקת עד 100 מ״ב"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1488,6 +1513,11 @@ msgstr "הודעה חדשה"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "הבא"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "השקופית הבאה"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1854,6 +1884,11 @@ msgstr "מצומד עם {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "בצימוד"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "בקשת צימוד ממתינה"
 
@@ -1890,6 +1925,11 @@ msgstr "השהיית מה שמתנגן כאן בזמן שהמכשיר מצלצל
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "משהה את מה שמתנגן כאן בזמן שהטלפון בשימוש"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "טלפון"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1960,6 +2000,11 @@ msgstr "יש ללחוץ על המקש הזה אחרי הטקסט; לחיצות �
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "הקודם"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "השקופית הקודמת"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2777,6 +2822,11 @@ msgid "TCP/UDP port"
 msgstr "יציאת TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "טלוויזיה"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "סוג"
@@ -2785,6 +2835,11 @@ msgstr "סוג"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "גם מקש Tab עובר לשם. Shift ו־Tab מוציאים אותך מהשדה הזה."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "טאבלט"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2918,7 +2973,7 @@ msgstr "המכשיר לא מסר שום מפתח להשוואה."
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "The device has no program for remote desktops, such as KRDC."
-msgstr "במכשיר אין תוכנית לשולחנות עבודה מרוחקים, tales KRDC."
+msgstr "במכשיר אין תוכנית לשולחנות עבודה מרוחקים, כגון KRDC."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -3123,7 +3178,7 @@ msgstr "המחשב הזה:"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
-msgstr "שולחן העבודה הזה אינו מקבל כלום מתוכניות. בהגדרות שלו עצמו, שיוך פקודות tales: `rust-connect ring NAME`"
+msgstr "שולחן העבודה הזה אינו מקבל כלום מתוכניות. בהגדרות שלו עצמו, שייכו פקודות כגון: rust-connect ring NAME"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3488,7 +3543,7 @@ msgstr "כאן מוצג מי מתקשר"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is it for?"
-msgstr "למי השיחה?"
+msgstr "למי ההודעה?"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3843,7 +3898,7 @@ msgstr "מושהה"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "טלפון;android;טבלט;sms;התראות;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;טלפון;טאבלט;טבלט;התראות;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4072,8 +4127,8 @@ msgstr "{count} מוחרגים (עיינו ב־`rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} אינו צג."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} כבר אינו צג."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

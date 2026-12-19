@@ -541,6 +541,11 @@ msgstr "Primerjajte to kodo s kodo, prikazano na vašem telefonu."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Samo računalniki; telefoni sprejmejo le besedilo."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Poveži"
 
@@ -645,6 +650,11 @@ msgstr "Demon:  ok (deluje {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Namizni računalnik"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Naprava"
 
@@ -695,6 +705,16 @@ msgstr "Praznjenje"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Prekini povezavo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Nepovezana"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Najdena"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1188,6 +1208,11 @@ msgid "Known problems and what to do"
 msgstr "Znane težave in kaj storiti"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Prenosnik"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Največja kopirana datoteka ali slika za pošiljanje ali sprejemanje"
@@ -1328,8 +1353,8 @@ msgstr "Nizka: vsa"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopirana slika največ 100 MB (samo računalniki; telefoni sprejmejo le besedilo)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopirana slika največ 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1495,6 +1520,11 @@ msgstr "Novo sporočilo"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Naslednji"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Naslednji diapozitiv"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1861,6 +1891,11 @@ msgstr "Uparjeno z {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Uparjanje"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Zahteva za uparjenje v teku"
 
@@ -1897,6 +1932,11 @@ msgstr "Zaustavi predvajanje tukaj, dokler naprava zvoni"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Zaustavi predvajanje tukaj, dokler je telefon v uporabi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1968,6 +2008,11 @@ msgstr "Pritisnite to tipko za besedilom; za več jo pritisnite večkrat"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Prejšnji"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Prejšnji diapozitiv"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2787,6 +2832,11 @@ msgid "TCP/UDP port"
 msgstr "Vrata TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televizor"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TIP"
@@ -2795,6 +2845,11 @@ msgstr "TIP"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tudi Tab se premakne tja. Shift in Tab zapustita to polje."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tablica"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3134,7 +3189,7 @@ msgstr "Ta računalnik:"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
-msgstr "Ta namizje programom ne ponuja ničesar. V lastnih nastavitvah vezite ukaze, kot je: `rust-connect ring NAME`"
+msgstr "Ta namizje programom ne ponuja ničesar. V lastnih nastavitvah vezite ukaze, kot je: rust-connect ring NAME"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3855,7 +3910,7 @@ msgstr "zaustavljeno"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;tablica;sporočila;obvestila;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4084,8 +4139,8 @@ msgstr "izključenih: {count} (glej `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} ni monitor."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} ni več monitor."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

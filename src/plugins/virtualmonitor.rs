@@ -197,7 +197,7 @@ impl VirtualMonitorPlugin {
         };
         drop(peers);
         session.0.cancel();
-        info!(device_id = %device_id, event = "virtual_monitor_stopped", "The device is no monitor any more");
+        info!(device_id = %device_id, event = "virtual_monitor_stopped", "The device is no longer a monitor");
         self.tell(device_id);
     }
 

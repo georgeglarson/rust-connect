@@ -545,6 +545,11 @@ msgstr "Salīdziniet šo kodu ar telefonā parādīto."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Tikai datori; tālruņi pārņem tekstu."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Savienot"
 
@@ -649,6 +654,11 @@ msgstr "Dēmons:  ok (darbojas {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Galddators"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Ierīce"
 
@@ -699,6 +709,16 @@ msgstr "Notiek izlāde"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Atvienot"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Atvienots"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Atrasts"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1193,6 +1213,11 @@ msgid "Known problems and what to do"
 msgstr "Zināmas problēmas un ko darīt"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Klēpjdators"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Lielākā kopētā datne vai attēls, ko nosūtīt vai saņemt"
@@ -1333,8 +1358,8 @@ msgstr "Zema: visas tās"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopētais attēls ne vairāk par 100 MB (tikai datori; tālruņi pārņem tekstu)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopētais attēls ne vairāk par 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1503,6 +1528,11 @@ msgstr "Jauns ziņojums"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Nākamais"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Nākamais slaids"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1870,6 +1900,11 @@ msgstr "Sapārots ar {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Notiek sapārošana"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Sapārošanas pieprasījums gaida atbildi."
 
@@ -1907,6 +1942,11 @@ msgstr "Pauzēt, kas atskaņojas šajā datorā, kamēr ierīce zvana"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Pauzēt, kas atskaņojas šajā datorā, kamēr tālrunis tiek lietots"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Tālrunis"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1979,6 +2019,11 @@ msgstr "Nospiediet šo taustiņu pēc teksta; atkārtojiet, lai iegūtu vairāk"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Iepriekšējais"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Iepriekšējais slaids"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2801,6 +2846,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP ports"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televizors"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "VEIDS"
@@ -2809,6 +2859,11 @@ msgstr "VEIDS"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tur pāriet arī Tab. Shift un Tab pamet šo lauku."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Planšetdators"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3870,7 +3925,7 @@ msgstr "pauzēts"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefons;android;planšetē;īsziņas;paziņojumi;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefons;tālrunis;planšete;planšetdators;īsziņas;paziņojumi;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4099,8 +4154,8 @@ msgstr "{count} izslēgti (skatiet `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} nav monitors."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} vairs nav monitors."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

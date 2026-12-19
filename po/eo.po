@@ -539,6 +539,11 @@ msgstr "Komparu ĉi tiun kodon kun la kodo montrata sur via telefono."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Nur komputiloj; telefonoj prenas tekston."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Konekti"
 
@@ -643,6 +648,11 @@ msgstr "Daemo:  ok (funkciis dum {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Labortabla komputilo"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Aparato"
 
@@ -693,6 +703,16 @@ msgstr "Malŝarĝante"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Malkonekti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Malkonektita"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Trovita"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1187,6 +1207,11 @@ msgid "Known problems and what to do"
 msgstr "Konataj problemoj kaj kion fari"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Tekkomputilo"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Plej granda kopita dosiero aŭ bildo por sendi aŭ ricevi"
@@ -1328,8 +1353,8 @@ msgstr "Malalta: ĉiuj"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopita bildo je plej 100 MB (nur komputiloj; telefonoj prenas tekston)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopita bildo je plej 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1497,6 +1522,11 @@ msgstr "Nova mesaĝo"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Sekva"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Sekva lumbildo"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1864,6 +1894,11 @@ msgstr "Parigita kun {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Pariĝanta"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Parigo alpetiĝis"
 
@@ -1900,6 +1935,11 @@ msgstr "Pauzi kion ludas ĉi tie dum la aparato sonoras"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Paŭzas kion ludas ĉi tie dum la telefono estas en uzo"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefono"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1971,6 +2011,11 @@ msgstr "Premi ĉi tiun klavon post la teksto; ripeti por pli"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Antaŭa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Antaŭa lumbildo"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2791,6 +2836,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP-pordo"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televidilo"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TIPO"
@@ -2799,6 +2849,11 @@ msgstr "TIPO"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab iras ankaŭ tien. Shift kaj Tab lasas ĉi tiun kampon."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tabuleto"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3859,7 +3914,7 @@ msgstr "paŭzita"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefono;android;tabuleto;sms;sciigoj;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefono;tabuleto;sciigoj;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4088,8 +4143,8 @@ msgstr "{count} apartigitaj (vidu `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} ne estas monitoro."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} ne plu estas monitoro."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

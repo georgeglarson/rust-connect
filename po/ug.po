@@ -544,6 +544,11 @@ msgstr "بۇ كودنى تېلېفونىڭىزدا كۆرۈلگەن كود بى�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "پەقەت كومپيۇتېرلار؛ تېلېفونلار پەقەت تېكىست قوبۇل قىلىدۇ."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "باغلىنىش"
 
@@ -648,6 +653,11 @@ msgstr "نازارەتچى:  ok ({uptime} ئۈرۈپتى)"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "ئۈستەل كومپيۇتېرى"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "ئۈسكۈنە"
 
@@ -699,6 +709,16 @@ msgstr "توك چىكىۋاتىدۇ"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "باغلىنىشنى ئۈزەڭ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "ئۈزۈلدى"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "بايقالدى"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -797,7 +817,7 @@ msgstr "ماۋزۇ ياكى تېكىستى بۇغۇغا ماس كەلسە تاش
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Extra monitor"
-msgstr "قوشۇمچە مانitor"
+msgstr "قوشۇمچە كۆزەتكۈچ"
 
 #: src/api/ui/index.html
 msgid "File"
@@ -996,7 +1016,7 @@ msgstr "باش تەڭشىكىنىڭ سۇناس تەبىگە خانىسىدىكى
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Idle timeout in seconds (0=disabled)"
-msgstr "Bek... (0=ank...)"
+msgstr "بىكار تۇرۇش ۋاقتى، سېكۇنت ھېسابىدا (0=تاقالغان)"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1194,6 +1214,11 @@ msgid "Known problems and what to do"
 msgstr "ئىلگىرى كۆرگەن مەسىلىلەر ۋە نې قىلىش"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "يان كومپيۇتېر"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "يوللاش ياكى ئېلىش ئۈچۈن كۆچۈرۈلگەن ئەڭ چوڭ ھۆججەت ياكى رەسىم"
@@ -1335,8 +1360,8 @@ msgstr "تۆۋەن: ھەممىسى"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB، كۆچۈرۈلگەن رەسىم ئەڭ كۆپ 100 MB (پەقەت كومپيۇتېر؛ تېلېفون خەت قabul قىلىدۇ)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB، كۆچۈرۈلگەن رەسىم ئەڭ كۆپ 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1505,6 +1530,11 @@ msgstr "يېڭى ئۇچۇر"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "كېيىنكى"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "كېيىنكى تام تەسۋىر"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1826,7 +1856,7 @@ msgstr "تەڭشەكلەر"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Or paste the key from <code>~/.local/share/rust-connect/api_key</code>"
-msgstr "Yoki <code>~/.local/share/rust-connect/api_key</code> دىن ئاچقۇچنى چاپلاڭ"
+msgstr "ياكى ئاچقۇچنى <code>~/.local/share/rust-connect/api_key</code> دىن چاپلاڭ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1874,6 +1904,11 @@ msgstr "{device_id} بىلەن جۈپلاشتى."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "جۈپلىنىۋاتىدۇ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "جۈپلەش ئىلتىماسى ساقلاۋاتىدۇ"
 
@@ -1911,6 +1946,11 @@ msgstr "ئۈسكۈنە سايرالغاندا بۇ يەردىكى قويۇلۇۋ
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "تېلېفون ئىشلىتىلگەندە بۇ يەردىكى قويۇلۇۋاتقاننى توڭلاتىدۇ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "تېلېفون"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1984,6 +2024,11 @@ msgstr "مەتنىڭ ئاخىرىدىن كېيىن بۇ ئاچقۇچنى بېس�
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "ئالدىنقى"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "ئالدىنقى تام تەسۋىر"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2811,6 +2856,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP پورتى"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "تېلېۋىزور"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "تىپ"
@@ -2819,6 +2869,11 @@ msgstr "تىپ"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab مۇ شۇ يەرگە بارىدۇ. Shift ۋە Tab بۇ مەيداندىن چىقىدۇ."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "تەبلىت"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3396,7 +3451,7 @@ msgstr "تىنش ئاچقۇچ: {key}"
 # Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Virtual Display"
-msgstr "Mewhum ékran"
+msgstr "مەۋھۇم ئېكران"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3526,7 +3581,7 @@ msgstr "چاقىرىش قىلىۋاتقان كىم بۇ يەردە كۆرسىت�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is it for?"
-msgstr "بۇ چاقىرىش كىم ئۈچۈن؟"
+msgstr "بۇ ئۇچۇر كىمگە؟"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3556,7 +3611,7 @@ msgstr "ھۆججەتسىز بولسا، ئۈسكۈنىنىڭ ئۆز ئاۋازى
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "مەتۇننى شۇ پروگرامما بىلەن يازىڭ"
+msgstr "ئۇچۇرنى قايسى ئۈسكۈنە بىلەن يازىسىز"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3881,7 +3936,7 @@ msgstr "توختىتىلدى"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;تېلېفون;تەبلىت;ئۇچۇرلار;ئۇقتۇرۇش;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4110,8 +4165,8 @@ msgstr "{count} ئايرىپ قويۇلدى (`rust-connect notify-apps` قارا
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} كۆزەتكۈچ ئەمەس."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} ئەمدى كۆزەتكۈچ ئەمەس."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

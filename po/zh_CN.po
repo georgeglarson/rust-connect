@@ -118,7 +118,7 @@ msgstr "API 密钥 (客户端模式)；默认：数据目录中的 api_key 文�
 # Machine translation.
 #: src/cli/mod.rs
 msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
-msgstr "API 密钥 (客户端模式)；默认：数据目录中的 api_key 文件。\n\n在命令行中传入的密钥会被本机的所有用户通过进程列表 (`ps`, `/proc/<pid>/cmdline`) 看到。请优先使用 `RUST_CONNECT_API_KEY` 或数据目录中的密钥文件。"
+msgstr "API 密钥 (客户端模式)；默认：数据目录中的 api_key 文件。\n\n在命令行中传入的密钥会被这台电脑的所有用户通过进程列表 (`ps`, `/proc/<pid>/cmdline`) 看到。请优先使用 `RUST_CONNECT_API_KEY` 或数据目录中的密钥文件。"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -162,7 +162,7 @@ msgstr "接受配对？"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Across a VPN, add its address under \"This computer\"."
-msgstr "使用 VPN 时，请将其地址添加到“此电脑”下方。"
+msgstr "使用 VPN 时，请将其地址添加到“这台电脑”下方。"
 
 #: src/api/ui/index.html
 msgid "Add"
@@ -208,27 +208,27 @@ msgstr "同时将其通告到此 IP 地址或主机名，以支持 VPN 上的设
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Announce this computer again, for devices that did not show up"
-msgstr "再次通告此计算机，以发现之前未出现的设备"
+msgstr "再次通告这台电脑，以发现之前未出现的设备"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Announced. Devices that hear it appear within seconds."
-msgstr "已通告。听到通告的设备会在几秒内出现。"
+msgstr "已通告。收到通告的设备会在几秒内出现。"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
-msgstr "已通告。听到通告的设备会在几秒内出现在 `rust-connect devices` 中。"
+msgstr "已通告。收到通告的设备会在几秒内出现在 `rust-connect devices` 中。"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Another computer shows who is calling"
-msgstr "另一台计算机显示来电者"
+msgstr "另一台电脑显示来电者"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Answer one that takes a reply"
-msgstr "回复一条可以回复的消息"
+msgstr "回复一条可回复的通知"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -268,7 +268,7 @@ msgstr "已让它停止响铃。"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
-msgstr "已请求 {device_id} 作为监视器。如果失败，会有弹窗提示。"
+msgstr "已请求 {device_id} 作为外接显示器。如果失败，会有弹窗提示。"
 
 # Machine translation.
 #: src/cli/commands/device.rs
@@ -298,7 +298,7 @@ msgstr "正在询问手机…"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Attach"
-msgstr "附加"
+msgstr "添加附件"
 
 #: src/api/ui/index.html
 msgid "Back"
@@ -331,12 +331,12 @@ msgstr "电量：{percent}%，正在充电"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Between computers, in both directions"
-msgstr "计算机之间，双向传输"
+msgstr "电脑之间，双向均可"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
-msgstr "在计算机之间：一台显示另一台的屏幕。需要在一台上安装 KRDP，另一台上安装 KRDC"
+msgstr "在电脑之间：一台显示另一台的屏幕。需要在一台上安装 KRDP，另一台上安装 KRDC"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -390,12 +390,12 @@ msgstr "通话和短信"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
-msgstr "通话从此处显示。如果未显示，请查看手机上的 KDE Connect 是否允许读取通话。"
+msgstr "从现在起，通话会显示在这里。如果未显示，请检查手机上的 KDE Connect 是否有权读取通话。"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Calls on this computer's modem"
-msgstr "此计算机调制解调器上的通话"
+msgstr "这台电脑调制解调器上的通话"
 
 #: src/plugins/sftp/by_name.rs
 msgid "Camera pictures"
@@ -505,7 +505,7 @@ msgstr "应设备请求而运行的命令"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Commands on this computer"
-msgstr "此计算机上的命令"
+msgstr "这台电脑上的命令"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -532,6 +532,11 @@ msgstr "将此代码与手机上显示的代码比对"
 msgid "Compare this code with the one shown on your phone."
 msgstr "将此代码与手机上显示的代码比对。"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "仅限电脑；手机只接收文本。"
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "连接"
@@ -555,9 +560,10 @@ msgstr "已连接"
 msgid "Connecting..."
 msgstr "正在连接..."
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Contacts"
-msgstr "联络"
+msgstr "联系人"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -636,6 +642,11 @@ msgstr "守护进程：  正常 (已运行 {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "台式电脑"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "设备"
 
@@ -646,7 +657,7 @@ msgstr "设备名称"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Device locked from here"
-msgstr "设备已从本机锁定"
+msgstr "设备已从这台电脑锁定"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -687,14 +698,25 @@ msgstr "放电中"
 msgid "Disconnect"
 msgstr "断开连接"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "未连接"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "已发现"
+
+# Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
-msgstr "消除"
+msgstr "清除"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Dismiss all"
-msgstr "全部消除"
+msgstr "全部清除"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Dismiss all notifications"
@@ -713,12 +735,12 @@ msgstr "下载"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Drag here to move its pointer. Click, hold and scroll as usual."
-msgstr "拖到这里移动设备的指针。照常点击、按住和滚动。"
+msgstr "在这里拖动即可移动设备的指针。点击、按住和滚动与平时相同。"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Draw here on the screen of a tablet"
-msgstr "在平板屏幕上绘制"
+msgstr "用平板电脑的屏幕在这里绘图"
 
 #: src/api/ui/index.html
 msgid "Drawing tablet"
@@ -757,7 +779,7 @@ msgstr "结束并写入文件"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
-msgstr "结束并写入文件\n\n本计算机、其用户和设备的名称会被略去。在把它交出去之前先检查一遍：其中可能包含文件名和播放内容的名称。"
+msgstr "结束并写入文件\n\n这台电脑、其用户和设备的名称会被略去。在把它交出去之前先检查一遍：其中可能包含文件名和播放内容的名称。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -782,7 +804,7 @@ msgstr "标题或文本与此匹配的除外；\"\" 表示没有例外"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Extra monitor"
-msgstr "额外监视器"
+msgstr "外接显示器"
 
 #: src/api/ui/index.html
 msgid "File"
@@ -1024,7 +1046,7 @@ msgstr "它没有远程桌面程序。"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "It has not said."
-msgstr "它没有说话。"
+msgstr "它尚未报告。"
 
 # Machine translation.
 #: src/plugins/lock.rs
@@ -1049,12 +1071,12 @@ msgstr "它已经在播放了"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "It offers none."
-msgstr "它没有提供任何输出。"
+msgstr "它没有提供任何命令。"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "It offers none. Phones never do."
-msgstr "它没有提供任何输出。手机从来都没有。"
+msgstr "它没有提供任何命令。手机从不提供命令。"
 
 # Machine translation.
 #: src/plugins/findthisdevice.rs
@@ -1099,7 +1121,7 @@ msgstr "它的键盘尚未就绪。在手机上打开一个文本框，然后选
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Its level here, and that of this computer there"
-msgstr "它的音量在这里，这台电脑的音量在那里"
+msgstr "这里显示它的电量，那里显示这台电脑的电量"
 
 # Machine translation.
 #: src/cli/commands/device.rs
@@ -1119,7 +1141,7 @@ msgstr "列表中它的名称或键"
 # Machine translation.
 #: src/plugins/notification/answer.rs
 msgid "Its notification can be answered once it is back."
-msgstr "等它回来后就可以回复它的通知。"
+msgstr "设备重新连接后，即可回复它的通知。"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1176,6 +1198,11 @@ msgid "Known problems and what to do"
 msgstr "已知问题及处理方法"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "笔记本电脑"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "要发送或接收的已复制文件或图片的最大大小"
@@ -1188,7 +1215,7 @@ msgstr "上次同步：{time}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Least urgent one to send"
-msgstr "要发送的最不紧急通知"
+msgstr "发送通知的最低紧急程度"
 
 #: src/api/ui/index.html
 msgid "Left click"
@@ -1217,7 +1244,7 @@ msgstr "让设备解锁这台电脑，而不只是锁定它"
 # Machine translation.
 #: src/services/finding.rs
 msgid "Let them find it"
-msgstr "让它们找到本机"
+msgstr "让它们找到这台电脑"
 
 # Machine translation.
 #: src/plugins/share.rs
@@ -1267,7 +1294,7 @@ msgstr "列出向设备发送通知的应用程序，或修改其中一个"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "List the commands a device can run on this computer, add or remove one"
-msgstr "列出设备可在这台电脑上运行的命令，添加或删除其中一个"
+msgstr "列出设备可在这台电脑上运行的命令，添加或移除其中一个"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1316,8 +1343,8 @@ msgstr "低：所有通知"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB，复制图片最多 100 MB（仅电脑，手机只接收文本）"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB，复制的图片最多 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1409,12 +1436,12 @@ msgstr "静音"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Mute this computer's microphone"
-msgstr "静音这台电脑的麦克风"
+msgstr "将这台电脑的麦克风设为静音"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Mute this computer's microphone once the call is answered"
-msgstr "接听电话后静音这台电脑的麦克风"
+msgstr "接听电话后，将这台电脑的麦克风设为静音"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1468,7 +1495,7 @@ msgstr "从未同步"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "New devices can find it"
-msgstr "新设备可以找到本机"
+msgstr "新设备可以找到这台电脑"
 
 # Machine translation.
 #: src/services/finding.rs
@@ -1483,6 +1510,11 @@ msgstr "新消息"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "下一曲"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "下一张"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1562,7 +1594,7 @@ msgstr "没有正在播放的媒体"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "No messages stored for this conversation yet."
-msgstr "此对话尚无消息记录。"
+msgstr "此会话尚无消息记录。"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
 msgid "No paired devices"
@@ -1596,7 +1628,7 @@ msgstr "此处开启\"请勿打扰\"时不会发送通知。"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "None that go away after a time of their own"
-msgstr "没有过一段时间就自行消失的通知。"
+msgstr "不发送会自动消失的通知"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -1626,7 +1658,7 @@ msgstr "不在网络上：该功能已关闭 (`rust-connect computer --lan on`)�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Not on the network: that is turned off under \"This computer\"."
-msgstr "不在网络上：\"此电脑\"下的该功能已关闭。"
+msgstr "不在网络上：“这台电脑”下的该功能已关闭。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1651,7 +1683,7 @@ msgstr "未发送：{error}"
 # Machine translation.
 #: src/cli/commands/messages.rs
 msgid "Nothing here of conversation {conversation}."
-msgstr "这里没有对话 {conversation} 的任何内容。"
+msgstr "这里没有会话 {conversation} 的任何内容。"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -1670,7 +1702,7 @@ msgstr "通知"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Notifications from this computer"
-msgstr "来自此电脑的通知"
+msgstr "来自这台电脑的通知"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1705,12 +1737,12 @@ msgstr "{on} 上正在进行的通话"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Only paired devices and the addresses above were told: this computer is hidden."
-msgstr "只有已配对的设备和上面列出的地址知道：此电脑已隐藏。"
+msgstr "只向已配对的设备和上述地址通告这台电脑；其他设备无法发现它。"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Only paired devices and the addresses set for it were told: this computer is hidden (`rust-connect computer --visible on`)."
-msgstr "只有已配对的设备和为其设置的地址知道：此电脑已隐藏 (`rust-connect computer --visible on`)。"
+msgstr "只向已配对的设备和为其设置的地址通告这台电脑；其他设备无法发现它 (`rust-connect computer --visible on`)。"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1730,7 +1762,7 @@ msgstr "仅名称、号码或地址中匹配此内容的"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Only while this computer is locked, or has been left alone for 5 minutes"
-msgstr "仅在此电脑已锁定或已闲置 5 分钟时"
+msgstr "仅在这台电脑已锁定或已闲置 5 分钟时"
 
 #: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
 msgid "Open"
@@ -1772,7 +1804,7 @@ msgstr "打开链接"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
-msgstr "设备发来的链接是否单独打开：从不、仅作为链接共享的链接，或也包括文本末尾的链接"
+msgstr "自动打开设备发来的链接：从不、仅打开作为链接共享的链接，或也打开文本末尾的链接"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1792,7 +1824,7 @@ msgstr "打开 {kind}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Opens them in this computer's file manager."
-msgstr "在此电脑的文件管理器中打开它们。"
+msgstr "在这台电脑的文件管理器中打开它们。"
 
 # Machine translation.
 #: src/l10n/help.rs
@@ -1849,6 +1881,11 @@ msgstr "已与 {device_id} 配对。"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "正在配对"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "配对请求待处理"
 
@@ -1885,6 +1922,11 @@ msgstr "设备响铃时暂停此处播放的内容"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "电话使用中时暂停此处播放的内容"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "手机"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1950,16 +1992,21 @@ msgstr "按它的某个按键"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Press this key, after the text; repeat it for more"
-msgstr "在文本之后按此键；要按更多键可重复使用"
+msgstr "在文本之后按此键；需要多个按键时，请重复指定此选项"
 
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "上一曲"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "上一张"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Print a conversation"
-msgstr "打印一段对话"
+msgstr "输出一段会话"
 
 # Machine translation.
 #: src/l10n/help.rs
@@ -1969,22 +2016,22 @@ msgstr "显示帮助"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print the current clipboard content"
-msgstr "打印当前剪贴板内容"
+msgstr "输出当前剪贴板内容"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print their full IDs, one for each line"
-msgstr "打印它们的完整 ID，每个一行"
+msgstr "输出它们的完整 ID，每个一行"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print their names; after the ID with --ids"
-msgstr "打印它们的名称；使用 --ids 时在 ID 之后打印名称"
+msgstr "输出它们的名称；使用 --ids 时在 ID 之后输出名称"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print this computer's own ID"
-msgstr "打印这台计算机自身的 ID"
+msgstr "输出这台电脑自身的 ID"
 
 # Machine translation.
 #: src/l10n/help.rs
@@ -1994,7 +2041,7 @@ msgstr "显示版本"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print what makes a shell complete these commands"
-msgstr "打印让 shell 补全这些命令的内容"
+msgstr "输出让 shell 补全这些命令的内容"
 
 #: src/cli/commands.rs
 msgid "Protocol version:"
@@ -2008,7 +2055,7 @@ msgstr "协议版本：{version}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
-msgstr "将指针推到屏幕边缘，即可使用本机的鼠标和键盘操作此设备。开启此项后即可使用。"
+msgstr "将指针推过屏幕边缘，即可使用这台电脑的鼠标和键盘操作此设备。开启此项后即可使用。"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
@@ -2018,12 +2065,12 @@ msgstr "通话结束时全部还原"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Put the last text a device sent on the clipboard here"
-msgstr "把设备最后发来的文字放到本机剪贴板"
+msgstr "把设备最后发来的文字放到这台电脑的剪贴板"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Put what the device copies on the clipboard here"
-msgstr "把设备复制的内容放到本机剪贴板"
+msgstr "把设备复制的内容放到这台电脑的剪贴板"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2042,7 +2089,7 @@ msgstr "退出"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Read and write the phone's SMS here"
-msgstr "在本机阅读和撰写手机短信"
+msgstr "在这台电脑上阅读和撰写手机短信"
 
 # Machine translation.
 #: src/plugins/share/showing.rs
@@ -2086,14 +2133,15 @@ msgstr "拒绝设备的配对请求，或撤回发给它的配对请求"
 msgid "Remote Keyboard"
 msgstr "远程键盘"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Remove"
-msgstr "删除"
+msgstr "移除"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Remove a command"
-msgstr "删除命令"
+msgstr "移除命令"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2113,7 +2161,7 @@ msgstr "移除 {name}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Repeat"
-msgstr "重复"
+msgstr "重复播放"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
 msgid "Reply"
@@ -2155,27 +2203,27 @@ msgstr "让我的手机响铃"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ring the device"
-msgstr "使设备发出铃声"
+msgstr "让设备响铃"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ring this computer"
-msgstr "让这台计算机响铃"
+msgstr "让这台电脑响铃"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Ring until somebody is at this computer, not once"
-msgstr "持续响铃直到有人来到这台计算机前，而不只是响一次"
+msgstr "持续响铃，直到有人来到这台电脑前，而不只是响一次"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ring until somebody is here, not once"
-msgstr "持续响铃直到有人来到这里，而不只是响一次"
+msgstr "持续响铃，直到有人来到这里，而不只是响一次"
 
 # Machine translation.
 #: src/services/shortcuts.rs
 msgid "Ring {name}"
-msgstr "使 {name} 响铃"
+msgstr "让 {name} 响铃"
 
 # Machine translation.
 #: src/services/tray/menu.rs
@@ -2189,7 +2237,7 @@ msgstr "运行命令"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Run here what another computer offers"
-msgstr "在本机运行另一台计算机提供的命令"
+msgstr "在这台电脑上运行另一台电脑提供的命令"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2209,7 +2257,7 @@ msgstr "Rust Connect 未在运行。"
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
-msgstr "Rust Connect 将这台计算机与您手机或平板电脑上的 KDE Connect 应用连接起来，也可连接运行 KDE Connect 或 GSConnect 的其他计算机。所有内容都留在您自己的网络中，并且经过加密。"
+msgstr "Rust Connect 将这台电脑与您手机或平板电脑上的 KDE Connect 应用连接起来，也可连接运行 KDE Connect 或 GSConnect 的其他电脑。所有内容都留在您自己的网络中，并且经过加密。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2282,7 +2330,7 @@ msgstr "重新搜索"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Search conversations"
-msgstr "搜索对话"
+msgstr "搜索会话"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
@@ -2368,7 +2416,7 @@ msgstr "不发送定时自动消失的通知"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
-msgstr "仅当这台计算机已锁定或已闲置 5 分钟时发送通知"
+msgstr "仅当这台电脑已锁定或已闲置 5 分钟时发送通知"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2432,12 +2480,12 @@ msgstr "发送到 {device}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send what I copied to this device"
-msgstr "把复制过的内容发送到此设备"
+msgstr "把已复制的内容发送到此设备"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send what I copy to this device"
-msgstr "把复制的内容发送到此设备"
+msgstr "自动把我复制的内容发送到此设备"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2560,7 +2608,7 @@ msgstr "显示手机的信号，每个 SIM 分别显示"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a popup for a call on the device"
-msgstr "在设备上显示来电通知"
+msgstr "设备有来电时显示通知"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2600,7 +2648,7 @@ msgstr "在那里显示"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show or change this computer's name, who can find it, and where else it announces itself"
-msgstr "显示或更改此电脑的名称、谁可以找到它以及它还会在哪些地方通告自己"
+msgstr "显示或更改这台电脑的名称、谁可以找到它以及它还会在哪些地方通告自己"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2699,12 +2747,12 @@ msgstr "声音文件"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Sound this computer makes when the device looks for it; \"\" for the default"
-msgstr "设备查找此电脑时这台电脑发出的声音；\"\" 表示使用默认声音"
+msgstr "设备查找这台电脑时它发出的声音；\"\" 表示使用默认声音"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Sound when this device looks for this computer"
-msgstr "此设备查找此电脑时发出的声音"
+msgstr "此设备查找这台电脑时发出的声音"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2759,17 +2807,22 @@ msgstr "停止响铃"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Stop this computer ringing for a device that looks for it"
-msgstr "停止此电脑为正在查找它的设备响铃"
+msgstr "设备正在查找这台电脑时，停止这台电脑响铃"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Stop using it as a monitor"
-msgstr "停止将其用作监视器"
+msgstr "停止将其用作外接显示器"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "TCP/UDP port"
 msgstr "TCP/UDP 端口"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "电视"
 
 # Machine translation.
 #: src/cli/output.rs
@@ -2782,6 +2835,11 @@ msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab 键也会切换到那里。Shift+Tab 则离开此字段。"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "平板"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Take files from the device"
 msgstr "从设备获取文件"
@@ -2789,12 +2847,12 @@ msgstr "从设备获取文件"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Take files from this device"
-msgstr "从这台电脑获取文件"
+msgstr "从这台设备获取文件"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Take what this device copied"
-msgstr "获取这台电脑复制的内容"
+msgstr "获取这台设备复制的内容"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2883,7 +2941,7 @@ msgstr "守护进程在 30 秒内没有应答。"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The device can have it ring"
-msgstr "可以让设备发出铃声"
+msgstr "设备可以让这台电脑响铃"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2928,7 +2986,7 @@ msgstr "设备在这里移动指针和键入文字"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The device points at and turns slides"
-msgstr "设备指向并切换幻灯片"
+msgstr "设备可指向幻灯片并翻页"
 
 # Machine translation.
 #: src/plugins/sftp/mod.rs
@@ -3048,7 +3106,7 @@ msgstr "文本；\"-\" 表示从标准输入读取"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The whole mouse is given back with Escape."
-msgstr "按 Escape 键即可取回整个鼠标。"
+msgstr "按 Escape 键即可收回完整鼠标控制。"
 
 # Machine translation.
 #: src/services/finding.rs
@@ -3113,12 +3171,12 @@ msgstr "这台电脑的声音："
 # Machine translation.
 #: src/cli/commands.rs
 msgid "This computer:"
-msgstr "此电脑："
+msgstr "这台电脑："
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This desktop takes none from programs. In its own settings, bind commands such as: rust-connect ring NAME"
-msgstr "此桌面环境不从程序获取任何功能。在它自己的设置中绑定如下命令：rust-connect ring NAME"
+msgstr "此桌面环境不接受程序设置的快捷键。请在它自己的设置中绑定命令，例如：rust-connect ring NAME"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3133,17 +3191,17 @@ msgstr "此设备无法在此显示消息。"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This device may unlock this computer, not only lock it"
-msgstr "此设备可以解锁此电脑，而不只是锁定它"
+msgstr "此设备可以解锁这台电脑，而不只是锁定它"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This device sees and controls what plays on this computer"
-msgstr "此设备可以查看并控制此电脑上播放的内容"
+msgstr "此设备可以查看并控制这台电脑上播放的内容"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
-msgstr "这需要在设置中开启“来自此电脑的通知”，它也会把这里显示的通知发送过去。"
+msgstr "这需要在设置中开启“来自这台电脑的通知”，它也会把这里显示的通知发送过去。"
 
 # Machine translation.
 #: src/plugins/digitizer.rs
@@ -3173,7 +3231,7 @@ msgstr "标题"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "To the device"
-msgstr "到设备"
+msgstr "发送至设备"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3290,12 +3348,12 @@ msgstr "用法："
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Use another computer as an extra monitor of this one"
-msgstr "把另一台电脑用作此电脑的外接显示器"
+msgstr "把另一台电脑用作这台电脑的外接显示器"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Use another computer as an extra monitor of this one\n\nThis computer needs KRDP (the program krdpserver) for it, the other one a program for remote desktops, such as KRDC."
-msgstr "把另一台电脑用作此电脑的外接显示器\n\n此电脑需要安装 KRDP（程序 krdpserver），另一台则需要远程桌面程序，例如 KRDC。"
+msgstr "把另一台电脑用作这台电脑的外接显示器\n\n这台电脑需要安装 KRDP（程序 krdpserver），另一台则需要远程桌面程序，例如 KRDC。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3315,7 +3373,7 @@ msgstr "不再使用它"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Use it with this computer's mouse and keyboard"
-msgstr "用此电脑的鼠标和键盘操作它"
+msgstr "用这台电脑的鼠标和键盘操作它"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
@@ -3325,7 +3383,7 @@ msgstr "把手机用作触摸板、键盘和幻灯片遥控器"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Use the whole mouse"
-msgstr "使用整个鼠标"
+msgstr "使用完整鼠标功能"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
@@ -3413,7 +3471,7 @@ msgstr "它显示的内容，用来代替“Ping!”"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
-msgstr "在此设备上播放的是此桌面环境的播放器：媒体键、面板、锁屏"
+msgstr "将此设备上播放的内容显示为此桌面环境的播放器：媒体键、面板、锁屏"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3478,12 +3536,12 @@ msgstr "响铃时："
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is calling is shown here"
-msgstr "来电的人显示在这里"
+msgstr "这里会显示来电者"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is it for?"
-msgstr "它是给谁用的？"
+msgstr "要发给谁？"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3513,7 +3571,7 @@ msgstr "没有文件时使用系统自带的声音。“请勿打扰”会让所
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "用来写入消息"
+msgstr "用哪台设备发送这条消息"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3533,7 +3591,7 @@ msgstr "一个红点"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "also when a shared text ends with one"
-msgstr "当共享的文本以这样的符号结尾时也一样"
+msgstr "共享的文本以链接结尾时也一样"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3608,7 +3666,7 @@ msgstr "默认"
 # Machine translation.
 #: src/cli/commands/notifications.rs
 msgid "dismiss"
-msgstr "消除"
+msgstr "清除"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/commands/share.rs
@@ -3688,12 +3746,12 @@ msgstr "它没有报告任何输出"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "it was cancelled on this computer"
-msgstr "已在本机取消"
+msgstr "已在这台电脑上取消"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "it was cancelled on this computer."
-msgstr "已在本机取消。"
+msgstr "已在这台电脑上取消。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3753,7 +3811,7 @@ msgstr "没有匹配“{wanted}”的设备"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "no exception"
-msgstr "无异常"
+msgstr "无例外"
 
 # Machine translation.
 #: src/cli/commands/open.rs
@@ -3838,7 +3896,7 @@ msgstr "已暂停"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "手机;Android;平板电脑;短信;通知;KDE Connect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;手机;平板电脑;短信;通知;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -3923,12 +3981,12 @@ msgstr "设备拒绝了请求，或撤回了请求。"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "the device's clock and this computer's are more than half an hour apart"
-msgstr "设备的时钟与本机的时钟相差超过半小时"
+msgstr "设备的时钟与这台电脑的时钟相差超过半小时"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "the device's clock and this computer's are more than half an hour apart."
-msgstr "设备的时钟与本机的时钟相差超过半小时。"
+msgstr "设备的时钟与这台电脑的时钟相差超过半小时。"
 
 # Machine translation.
 #: src/cli/commands/messages.rs
@@ -3943,7 +4001,7 @@ msgstr "文件仍被占用；请关闭占用它们的程序后重试"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "the list"
-msgstr "列表"
+msgstr "播放列表"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3953,7 +4011,7 @@ msgstr "鼠标指针"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
-msgstr "来自 {device_id} 的配对请求已不再等待——其约 25 秒的等待窗口已关闭；请让手机重新发送，然后重新运行"
+msgstr "来自 {device_id} 的配对请求已失效——约 25 秒的有效期已结束；请让手机重新发送请求，然后再运行一次"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3978,22 +4036,22 @@ msgstr "没有可输入的内容"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "this computer has no clipboard to put it on"
-msgstr "本机没有可用于存放它的剪贴板"
+msgstr "这台电脑没有可用于存放它的剪贴板"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "this computer is not announced to {address}"
-msgstr "本机未向 {address} 公布自身"
+msgstr "这台电脑未向 {address} 通告自身"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "this computer's address book"
-msgstr "本机通讯录"
+msgstr "这台电脑的通讯录"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "this desktop takes none from programs"
-msgstr "此桌面不从任何程序获取剪贴板内容"
+msgstr "此桌面环境不接受程序设置的快捷键"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -4067,8 +4125,8 @@ msgstr "{count} 个已单独设置（参见 `rust-connect notify-apps`）"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} 不是监视器。"
+msgid "{device_id} is no longer a monitor."
+msgstr "已停止将 {device_id} 用作外接显示器。"
 
 # Machine translation.
 #: src/plugins/share/showing.rs
@@ -4118,17 +4176,17 @@ msgstr "{name} 已充满电"
 # Machine translation.
 #: src/plugins/findthisdevice.rs
 msgid "{name} is looking for this computer"
-msgstr "{name} 正在查找本机"
+msgstr "{name} 正在查找这台电脑"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "{name} is looking for this computer."
-msgstr "{name} 正在查找本机。"
+msgstr "{name} 正在查找这台电脑。"
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "{name} is not a monitor"
-msgstr "{name} 不是监视器"
+msgstr "{name} 不是外接显示器"
 
 # Machine translation.
 #: src/cli/commands/open.rs src/plugins/notification/answer.rs

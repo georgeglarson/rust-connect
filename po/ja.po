@@ -545,6 +545,11 @@ msgstr "このコードをスマートフォンに表示されたものと照合
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "コンピューターのみ。スマートフォンはテキストのみ受け取ります。"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "接続"
 
@@ -649,6 +654,11 @@ msgstr "デーモン:  ok (稼働 {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "デスクトップ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "デバイス"
 
@@ -699,6 +709,16 @@ msgstr "放電中"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "切断"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "未接続"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "検出済み"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1192,6 +1212,11 @@ msgid "Known problems and what to do"
 msgstr "既知の問題と対処方法"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "ノートパソコン"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "送信または受信する、コピーしたファイルや画像の最大サイズ"
@@ -1332,8 +1357,8 @@ msgstr "低: すべて"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB、コピーした画像は最大 100 MB (コンピューターのみ、フォンはテキストのみ)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB、コピーした画像は最大 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1500,6 +1525,11 @@ msgstr "新しいメッセージ"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "次へ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "次のスライド"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1867,6 +1897,11 @@ msgstr "{device_id} とペアリングしました。"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "ペアリング中"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "ペアリングリクエスト保留中"
 
@@ -1903,6 +1938,11 @@ msgstr "端末が鳴っている間、ここで再生中のものを一時停止
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "電話を使用中は、ここで再生中のものを一時停止"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "スマートフォン"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1974,6 +2014,11 @@ msgstr "テキストの後にこのキーを押す。続けて入力するには
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "前へ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "前のスライド"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2795,6 +2840,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP ポート"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "テレビ"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "種類"
@@ -2803,6 +2853,11 @@ msgstr "種類"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab でも移動します。Shift+Tab でこの項目から出ます。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "タブレット"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3538,7 +3593,7 @@ msgstr "ファイルを指定しない場合は、デスクトップ自身の音
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "メッセージを書くときに使うもの"
+msgstr "メッセージを書くデバイス"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3863,7 +3918,7 @@ msgstr "一時停止中"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "電話;Android;タブレット;SMS;通知;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;電話;スマートフォン;タブレット;通知;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4092,8 +4147,8 @@ msgstr "{count} 件を個別設定 (`rust-connect notify-apps` を参照)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} はモニタではない。"
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} はもうモニタではない。"
 
 # Machine translation.
 #: src/plugins/share/showing.rs

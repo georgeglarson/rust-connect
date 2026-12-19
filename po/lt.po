@@ -533,6 +533,11 @@ msgstr "Palyginkite šį kodą su telefonu rodomu kodu"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Palyginkite šį kodą su telefonu rodomu kodu."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Tik kompiuteriai; telefonai ima tekstą."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Prisijungti"
@@ -637,6 +642,11 @@ msgstr "Tarnyba:  veikia ({uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Stalinis kompiuteris"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Įrenginys"
 
@@ -687,6 +697,16 @@ msgstr "Išsikraunamas"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Atjungti"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Atsijungęs"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Aptiktas"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -759,7 +779,7 @@ msgstr "Baigti ir įrašyti į failą"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
-msgstr "Baigti ir įrašyti į failą\\n\\nŠio kompiuterio, jo naudotojo ir įrenginių pavadinimai neįtraukiami. Peržiūrėkite šį failą prieš duodami jį kam nors: jame gali būti failų pavadinimų ir grojamo turinio pavadinimų."
+msgstr "Baigti ir įrašyti į failą\n\nŠio kompiuterio, jo naudotojo ir įrenginių pavadinimai neįtraukiami. Peržiūrėkite šį failą prieš duodami jį kam nors: jame gali būti failų pavadinimų ir grojamo turinio pavadinimų."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1178,6 +1198,11 @@ msgid "Known problems and what to do"
 msgstr "Žinomos problemos ir ką daryti"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Nešiojamasis kompiuteris"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Didžiausias siunčiamas arba imamas nukopijuotas failas arba paveikslas"
@@ -1318,8 +1343,8 @@ msgstr "Žemas: visi"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, nukopijuotas paveikslas ne didesnis kaip 100 MB (tik kompiuteriai; telefonai ima tekstą)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, nukopijuotas paveikslas ne didesnis kaip 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1485,6 +1510,11 @@ msgstr "Nauja žinutė"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Kitas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Kita skaidrė"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1837,7 +1867,7 @@ msgstr "Suporuoti su įrenginiu (rodomas patvirtinimo kodas ir laukiama)"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "Suporuota"
+msgstr "Suporuotas"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1848,6 +1878,11 @@ msgstr "Suporuoti įrenginiai randa jį abiemais būdais."
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "Suporuota su {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Poruojamas"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1887,6 +1922,11 @@ msgstr "Pristabdyti čia grojamą, kai įrenginys skamba"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Pristabdo čia grojamą, kol telefonas naudojamas"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefonas"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1957,6 +1997,11 @@ msgstr "Paspauskite šį klavišą po teksto; kartokite, kad pridėtumėte daugi
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Ankstesnis"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Ankstesnė skaidrė"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2775,6 +2820,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP prievadas"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televizorius"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TIPAS"
@@ -2783,6 +2833,11 @@ msgstr "TIPAS"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Ten taip pat galima pereiti su Tab. Shift ir Tab perkelia dėmesį iš šio lauko."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Planšetė"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3841,7 +3896,7 @@ msgstr "pristabdytas"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefonas;android;planšetė;sms;pranešimai;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefonas;planšetė;pranešimai;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4070,8 +4125,8 @@ msgstr "Atskirtų: {count} (žiūrėkite `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} nėra monitorius."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} nebėra monitorius."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

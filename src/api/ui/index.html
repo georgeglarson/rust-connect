@@ -39,7 +39,7 @@
         .layout { display: flex; flex: 1; overflow: hidden; }
         .sidebar { width: 300px; background: var(--surface); border-inline-end: 1px solid var(--border); overflow-y: auto; padding: 1rem; }
         .main { flex: 1; overflow-y: auto; padding: 2rem; }
-        .content { max-width: 60rem; }
+        .content { max-width: 60rem; margin-inline: auto; }
         h2 { font-size: 1rem; color: var(--muted); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
 
         .device-item { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 1rem; margin-bottom: 0.5rem; cursor: pointer; transition: border-color 0.2s; }
@@ -52,7 +52,7 @@
         .tab:hover { color: var(--text); background: var(--surface); }
         .tab.active { color: var(--accent); background: var(--accent-tint); }
         .tab-pane { display: none; }
-        .touchpad { height: 260px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1rem; margin-bottom: 0.5rem; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: var(--muted); touch-action: none; user-select: none; }
+        .touchpad { height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1rem; margin-bottom: 0.5rem; background: var(--field); border: 1px solid var(--border); border-radius: 4px; color: var(--muted); touch-action: none; user-select: none; }
         .tab-pane.active { display: block; }
 
         .card { background: var(--surface); border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
@@ -65,11 +65,11 @@
         .group-title { font-size: 0.9rem; color: var(--muted); margin: 1.5rem 0 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
         .feature { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; }
         .feature-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+        .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
         .feature-options { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
         .card-status { font-size: 0.8rem; color: var(--muted); margin-top: 0.5rem; }
         [role="status"].error { color: var(--danger-text); }
         .feature-title { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; max-width: 100%; }
-        .feature-about { color: var(--muted); font-size: 0.8rem; text-align: end; }
         .settings-column { max-width: 45rem; }
         .list { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 0.5rem 1rem; max-height: 300px; overflow-y: auto; font-size: 0.875rem; }
         .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
@@ -115,6 +115,8 @@
         .ringing [role="status"].error { color: var(--on-accent); }
         .device-name { margin: 0; color: var(--text); text-transform: none; }
         .sas { margin: 1rem 0; padding: 1rem; background: var(--warn-tint); border-inline-start: 4px solid var(--warn); border-radius: 4px; }
+        /* A section heading does not sit on the box under it. */
+        .tab-pane > h4, .feature-options > h4 { margin-bottom: 0.4rem; }
         .sas h4 { margin: 0 0 0.5rem; color: var(--warn); }
         .sas code { background: var(--field); padding: 0.2rem 0.5rem; border-radius: 3px; color: var(--ok); }
         .battery-level { font-size: 2.5rem; color: var(--accent); }
@@ -168,8 +170,8 @@
         .output-name { margin-inline-start: 0.5rem; }
 
         input[type=checkbox], input[type=radio] { width: auto; }
-        input, select, textarea { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); font-size: 0.875rem; margin-bottom: 0.5rem; }
-        button { padding: 0.5rem 1rem; background: var(--accent); border: 1px solid transparent; border-radius: 4px; color: var(--on-accent); font-weight: bold; cursor: pointer; font-size: 0.875rem; transition: opacity 0.2s; }
+        input, select, textarea { width: 100%; font-family: inherit; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); font-size: 0.875rem; margin-bottom: 0.5rem; }
+        button { font-family: inherit; padding: 0.5rem 1rem; background: var(--accent); border: 1px solid transparent; border-radius: 4px; color: var(--on-accent); font-weight: bold; cursor: pointer; font-size: 0.875rem; transition: opacity 0.2s; }
         button:hover { opacity: 0.8; }
         button.secondary, .secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
         button.danger, .danger { background: var(--danger); color: var(--on-danger); }
@@ -185,6 +187,8 @@
         .log-entry { border-bottom: 1px solid var(--border); padding: 0.5rem 0; }
         .log-entry:last-child { border-bottom: none; }
         .log-time { color: var(--muted); margin-inline-end: 0.5rem; }
+        /* One space apart, as the entry's text has them: no margin besides. */
+        #event-log .log-entry .log-time, #event-log .log-entry .badge { margin-inline-end: 0; }
 
         a { color: var(--accent); }
         .badge { display: inline-block; padding: 0.2rem 0.4rem; border-radius: 4px; font-size: 0.7rem; background: var(--field); border: 1px solid var(--border); color: var(--text); margin-inline-end: 0.25rem; }
@@ -200,7 +204,21 @@
         @media (max-width: 800px) {
             .layout { flex-direction: column; overflow-y: auto; }
             .sidebar { width: 100%; border-inline-end: none; border-bottom: 1px solid var(--border); overflow-y: visible; }
-            .main { overflow-y: visible; }
+            .main { flex: none; overflow-y: visible; }
+            /* A device row is one line, its name and state, so the selected
+               device's tabs start higher. */
+            .device-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
+            .device-item h3 { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+            .device-item .device-id, .device-item .badge.type { display: none; }
+            .device-item.same-name .device-id { display: block; }
+            .device-item .meta + .meta { margin-top: 0; }
+            .device-item .pair-key { flex-basis: 100%; margin: 0; }
+            /* A feature's description goes under its title, the full width. */
+            .feature-head { row-gap: 0.4rem; }
+            .feature-about { flex-basis: 100%; text-align: start; }
+            /* This computer and Help, moved after the device's pane. */
+            .layout > #sidebar-more { padding: 1rem; background: var(--surface); border-top: 1px solid var(--border); }
+            .layout > #sidebar-more > :first-child { margin-top: 0; }
         }
     </style>
 </head>
@@ -233,55 +251,58 @@
                 </div>
                 <p id="search-status" class="hint" role="status"></p>
                 <div id="device-list">Loading...</div>
-                <details id="computer" class="mt-lg" ontoggle="saveComputer()">
-                    <summary>This computer</summary>
-                    <fieldset id="computer-form" class="mt-md" disabled>
-                        <label for="computer-name">Name other devices show</label>
-                        <div class="row">
-                            <input type="text" id="computer-name" maxlength="32" onchange="saveComputer({ name: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="grow">
-                        </div>
-                        <label><input type="checkbox" id="computer-visible" onchange="saveComputer({ visible: this.checked }, this)"> New devices can find it</label>
-                        <p class="hint">Paired devices find it either way.</p>
-                        <label><input type="checkbox" id="computer-lan" onchange="saveComputer({ lan: this.checked }, this)"> Connect over the network</label>
-                        <label><input type="checkbox" id="computer-bluetooth" onchange="saveComputer({ bluetooth: this.checked }, this)"> Connect over Bluetooth</label>
-                        <p class="hint">For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way.</p>
-                        <div id="computer-bluetooth-problem" class="warn-text" role="status"></div>
-                        <label><input type="checkbox" id="computer-tray" onchange="saveComputer({ tray: this.checked }, this)"> Icon in the desktop's tray</label>
-                        <label><input type="checkbox" id="computer-shortcuts" onchange="saveComputer({ shortcuts: this.checked }, this)"> Keyboard shortcuts</label>
-                        <div id="computer-shortcut-keys" class="hint"></div>
-                        <label><input type="checkbox" id="computer-browser" onchange="saveComputer({ browser: this.checked }, this)"> Send pages and links from the browser</label>
-                        <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
-                        <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
-                        <div id="computer-addresses"></div>
-                        <div class="row">
-                            <input type="text" id="new-address" placeholder="IP address or host name" class="grow">
-                            <button id="add-address" onclick="addAddress()">Add</button>
-                        </div>
-                        <details class="mt-md">
-                            <summary>What tells you of events</summary>
-                            <div id="computer-alerts"></div>
-                            <p class="hint">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
-                        </details>
-                    </fieldset>
-                    <p id="computer-status" role="status"></p>
-                </details>
-                <details class="mt-lg help" ontoggle="showAbout()">
-                    <summary>Help and about</summary>
-                    <h4 class="mt-md">A phone does not appear</h4>
-                    <ol>
-                        <li>Install KDE Connect on it and keep it open the first time.</li>
-                        <li>Have it on the same network as this computer. Guest networks usually keep devices apart.</li>
-                        <li>Let ports 1714 to 1764, TCP and UDP, through this computer's firewall.</li>
-                        <li>Across a VPN, add its address under "This computer".</li>
-                    </ol>
-                    <h4 class="mt-md">Something does not work</h4>
-                    <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md">Known problems and what to do</a></p>
-                    <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/issues">Report one, or ask for something</a></p>
-                    <p>For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it.</p>
-                    <p><button id="report-log" class="secondary" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
-                    <p id="about" class="muted mt-md"></p>
-                    <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
-                </details>
+                <!-- After the device's pane on a narrow screen: placeSidebarMore. -->
+                <div id="sidebar-more">
+                    <details id="computer" class="mt-lg" ontoggle="saveComputer()">
+                        <summary>This computer</summary>
+                        <fieldset id="computer-form" class="mt-md" disabled>
+                            <label for="computer-name">Name other devices show</label>
+                            <div class="row">
+                                <input type="text" id="computer-name" maxlength="32" onchange="saveComputer({ name: this.value.trim() }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="grow">
+                            </div>
+                            <label><input type="checkbox" id="computer-visible" onchange="saveComputer({ visible: this.checked }, this)"> New devices can find it</label>
+                            <p class="hint">Paired devices find it either way.</p>
+                            <label><input type="checkbox" id="computer-lan" onchange="saveComputer({ lan: this.checked }, this)"> Connect over the network</label>
+                            <label><input type="checkbox" id="computer-bluetooth" onchange="saveComputer({ bluetooth: this.checked }, this)"> Connect over Bluetooth</label>
+                            <p class="hint">For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way.</p>
+                            <div id="computer-bluetooth-problem" class="warn-text" role="status"></div>
+                            <label><input type="checkbox" id="computer-tray" onchange="saveComputer({ tray: this.checked }, this)"> Icon in the desktop's tray</label>
+                            <label><input type="checkbox" id="computer-shortcuts" onchange="saveComputer({ shortcuts: this.checked }, this)"> Keyboard shortcuts</label>
+                            <div id="computer-shortcut-keys" class="hint"></div>
+                            <label><input type="checkbox" id="computer-browser" onchange="saveComputer({ browser: this.checked }, this)"> Send pages and links from the browser</label>
+                            <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
+                            <label for="new-address">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
+                            <div id="computer-addresses"></div>
+                            <div class="row">
+                                <input type="text" id="new-address" placeholder="IP address or host name" class="grow">
+                                <button id="add-address" onclick="addAddress()">Add</button>
+                            </div>
+                            <details class="mt-md">
+                                <summary>What tells you of events</summary>
+                                <div id="computer-alerts"></div>
+                                <p class="hint">Without a file it is the desktop's own sound. "Do not disturb" keeps all of them quiet.</p>
+                            </details>
+                        </fieldset>
+                        <p id="computer-status" role="status"></p>
+                    </details>
+                    <details class="mt-lg help" ontoggle="showAbout()">
+                        <summary>Help and about</summary>
+                        <h4 class="mt-md">A phone does not appear</h4>
+                        <ol>
+                            <li>Install KDE Connect on it and keep it open the first time.</li>
+                            <li>Have it on the same network as this computer. Guest networks usually keep devices apart.</li>
+                            <li>Let ports 1714 to 1764, TCP and UDP, through this computer's firewall.</li>
+                            <li>Across a VPN, add its address under "This computer".</li>
+                        </ol>
+                        <h4 class="mt-md">Something does not work</h4>
+                        <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/blob/main/docs/troubleshooting.md">Known problems and what to do</a></p>
+                        <p><a target="_blank" rel="noreferrer" href="https://github.com/georgeglarson/rust-connect/issues">Report one, or ask for something</a></p>
+                        <p>For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it.</p>
+                        <p><button id="report-log" class="secondary" onclick="reportLog()">Start a log</button> <span id="report-status" role="status"></span></p>
+                        <p id="about" class="muted mt-md"></p>
+                        <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
+                    </details>
+                </div>
             </div>
             
             <div class="main">
@@ -503,7 +524,8 @@
                                     <p><label><input type="checkbox" data-setting="clipboard_send_passwords" onchange="saveSettings({ clipboard_send_passwords: this.checked }, this)"> Also send passwords copied from a password manager</label></p>
                                     <p><label><input type="checkbox" data-setting="clipboard_receive" onchange="saveSettings({ clipboard_receive: this.checked }, this)"> Put what this device copies on my clipboard</label></p>
                                     <p><label>Copied files and pictures, up to
-                                        <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" class="w-6rem"> MB, a copied picture 100 MB at most (computers only; phones take text)</label></p>
+                                        <input type="number" min="1" max="100000" data-setting="clipboard_max_mb" onchange="if (isNumber(this)) saveSettings({ clipboard_max_mb: Number(this.value) }, this)" onkeydown="if (event.key === 'Enter') enterSaves(this, event)" aria-describedby="clipboard-size-hint" class="w-6rem"> MB, a copied picture 100 MB at most</label></p>
+                                    <p id="clipboard-size-hint" class="hint">Computers only; phones take text.</p>
                                     <p class="hint">A password is recognised only if the program it was copied from marks it as one. Others are sent like any text.</p>
                                 </fieldset></fieldset>
                                 <p class="card-status" role="status"></p>
@@ -870,15 +892,15 @@
                                 <button class="secondary" onclick="pointer({ action: 'click', button: 'right' })">Right click</button>
                                 <button class="secondary" onclick="document.getElementById('touchpad').requestPointerLock()">Use the whole mouse</button>
                             </div>
-                            <p id="pointer-hint" class="hint"></p>
+                            <p id="pointer-hint" class="hint mt-sm"></p>
                             <h4 class="mt-lg">Keyboard</h4>
                             <input type="text" id="typed-there" aria-label="Type on the device" placeholder="What you type here is typed there" autocomplete="off" spellcheck="false">
                             <p id="keyboard-hint" role="status" class="hint"></p>
                             <h4 class="mt-lg">Slides</h4>
                             <div class="btn-row">
                                 <button class="secondary" onclick="pressThere('F5')">Start</button>
-                                <button class="secondary" onclick="pressThere('PageUp')">Previous</button>
-                                <button class="secondary" onclick="pressThere('PageDown')">Next</button>
+                                <button class="secondary" onclick="pressThere('PageUp')">Previous slide</button>
+                                <button class="secondary" onclick="pressThere('PageDown')">Next slide</button>
                                 <button class="secondary" onclick="pressThere('Escape')">End</button>
                             </div>
                             <p id="control-status" role="status"></p>
@@ -1071,6 +1093,22 @@
             mmtelephony: [tr("Calls on this computer's modem"), tr('Another computer shows who is calling')],
         };
 
+        // What a device is and where it stands, as the daemon names them
+        // (DeviceType and DeviceState in src/device/types.rs).
+        const DEVICE_TYPES = {
+            phone: tr('Phone'), tablet: tr('Tablet'), desktop: tr('Desktop'), laptop: tr('Laptop'), tv: tr('TV'),
+            unknown: tr('Unknown'),
+        };
+        const DEVICE_STATES = {
+            discovered: tr('Discovered'), pairing: tr('Pairing'),
+            paired: tr('Paired'), connected: tr('Connected'), disconnected: tr('Disconnected'),
+        };
+        // Said in the page's language. A value the page does not know is
+        // shown as it came: a page kept open against a newer daemon.
+        function shownAs(known, value) {
+            return Object.hasOwn(known, value) ? known[value] : String(value ?? '');
+        }
+
         // Where each plugin's card sits, most used first.
         const FEATURE_GROUPS = [
             { id: 'sharing', label: tr('Sharing'), features: ['share', 'clipboard', 'sftp'] },
@@ -1245,7 +1283,11 @@
                     return;
                 }
 
-                for (const d of devices) {
+                // On a narrow screen a row shows its ID only when another
+                // has the same name, as it is seen: spaces at the ends are
+                // not, and several in a row are one.
+                const names = devices.map((d) => (d.name || d.id).trim().replace(/\s+/g, ' '));
+                for (const [i, d] of devices.entries()) {
                     // security-audit-2026-08-20 P1: every field here is
                     // peer-controlled (device id is set by the phone during
                     // pairing). The old code interpolated `d.id` into a
@@ -1254,7 +1296,7 @@
                     // attribute (CSS-class injection). DOM construction
                     // below keeps every byte outside the HTML parser.
                     const item = document.createElement('div');
-                    item.className = 'device-item' + (d.id === currentDeviceId ? ' active' : '');
+                    item.className = 'device-item' + (d.id === currentDeviceId ? ' active' : '') + (names.indexOf(names[i]) !== names.lastIndexOf(names[i]) ? ' same-name' : '');
                     item.deviceId = d.id;
                     // A button for the keyboard too, as a button does: Enter
                     // selects it when pressed, Space when let go, and a held
@@ -1278,7 +1320,7 @@
                     item.appendChild(h3);
 
                     const idMeta = document.createElement('div');
-                    idMeta.className = 'meta';
+                    idMeta.className = 'meta device-id';
                     idMeta.textContent = tr('ID: {id}...', { id: (d.id || '').substring(0, 8) });
                     item.appendChild(idMeta);
 
@@ -1287,17 +1329,17 @@
 
                     const typeBadge = document.createElement('span');
                     typeBadge.className = 'badge type';
-                    typeBadge.textContent = d.device_type || '';
+                    typeBadge.textContent = shownAs(DEVICE_TYPES, d.device_type);
                     stateMeta.appendChild(typeBadge);
 
                     const stateBadge = document.createElement('span');
-                    // d.state is peer-controlled: only known states may
-                    // add a class (an arbitrary string could otherwise
-                    // attach unintended styling, e.g. 'active'). Text
-                    // still shows the raw value. (CodeRabbit, PR #22)
-                    const stateKey = (d.state || '').toLowerCase();
-                    stateBadge.className = 'badge' + (['paired', 'connected', 'disconnected'].includes(stateKey) ? ' ' + stateKey : '');
-                    stateBadge.textContent = d.state || '';
+                    // d.state is the daemon's DeviceState. Known values are
+                    // said in the page's language, anything else as it came;
+                    // only the three styled ones add a class, so no other
+                    // string can attach styling (e.g. 'active').
+                    const styled = ['paired', 'connected', 'disconnected'].includes(d.state);
+                    stateBadge.className = 'badge' + (styled ? ' ' + d.state : '');
+                    stateBadge.textContent = shownAs(DEVICE_STATES, d.state);
                     stateMeta.appendChild(stateBadge);
 
                     if (d.pair_state === 'requested_by_peer') {
@@ -1486,11 +1528,20 @@
             return !!(field.saving || (typing && field.value !== (field.shown ?? '')));
         }
 
+        // In use, and not already what the daemon has. A refused text not
+        // changed since is compared trimmed, as it was sent: the daemon may
+        // have kept it all the same. Any other is being typed in.
+        function typedOtherThan(field, value) {
+            if (!beingUsed(field)) return false;
+            return field.saving || !field.refused || field.value !== field.refusedValue
+                || field.value.trim() !== String(value ?? '');
+        }
+
         // Each field of the form is named after the setting it shows.
         function showSettings(settings) {
             for (const field of document.querySelectorAll('[data-setting]')) {
-                if (beingUsed(field)) continue;
                 const value = settings[field.dataset.setting];
+                if (typedOtherThan(field, value)) continue;
                 // Shown as the daemon has it, it is refused no more.
                 accepted(field);
                 if (field.type === 'checkbox') {
@@ -1962,10 +2013,15 @@
                 // removeButton, not remove: every element has a remove().
                 Object.assign(row, { key, fields: [nameField, commandField], save: null, removeButton: null });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
-                const save = (button) => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields, button);
-                row.save = button(tr('Save'), (b) => save(b));
+                // Changed or removed here, it is no longer the one Add sent:
+                // the next Add makes one of its own.
+                const change = (entry, fields, button) => {
+                    for (const [id, sent] of pendingAdds) if (sent === key) pendingAdds.delete(id);
+                    return saveCommand(key, entry, fields, button);
+                };
+                row.save = button(tr('Save'), (b) => change({ name: nameField.value.trim(), command: commandField.value }, row.fields, b));
                 row.save.ariaLabel = tr('Save {name}', { name });
-                row.removeButton = button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger');
+                row.removeButton = button(tr('Remove'), (b) => change(null, [], b), 'danger');
                 row.removeButton.ariaLabel = tr('Remove {name}', { name });
                 row.append(nameField, commandField, row.save, row.removeButton);
                 return row;
@@ -2030,14 +2086,23 @@
             }
         }
 
+        // The key of each Add not known to have worked, by its device, name and
+        // command. The daemon may have stored it all the same, so the same one
+        // again is sent under the same key and takes its place.
+        const pendingAdds = new Map();
+
         async function addCommand(button) {
             const name = document.getElementById('new-command-name');
             const command = document.getElementById('new-command');
             const entry = { name: name.value.trim(), command: command.value };
             // crypto.randomUUID is there only over https and on localhost.
-            const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            const id = JSON.stringify([currentDeviceId, entry.name, entry.command]);
+            const key = pendingAdds.get(id) ?? newKey();
+            pendingAdds.set(id, key);
             const typed = [name.value, command.value];
             if (!await saveCommand(key, entry, [], button)) return;
+            pendingAdds.delete(id);
             // The next one may be half typed already.
             if (name.value === typed[0] && command.value === typed[1]) name.value = command.value = '';
         }
@@ -2152,11 +2217,12 @@
             if (!d || d.id !== currentDeviceId) return;
             document.getElementById('selected-device-name').textContent = d.name || d.id;
 
-            let badges = '';
-            if (d.pair_state === 'paired') badges += `<span class="badge paired">${tr('Paired')}</span>`;
-            if (d.state === 'connected') badges += `<span class="badge connected">${tr('Connected')}</span>`;
-            if (d.pair_state === 'requested_by_peer') badges += `<span class="badge pairreq">${tr('Pair request')}</span>`;
-            document.getElementById('selected-device-badges').innerHTML = badges;
+            const badge = (className, textContent) => Object.assign(document.createElement('span'), { className, textContent });
+            const badges = [badge('badge type', shownAs(DEVICE_TYPES, d.device_type))];
+            if (d.pair_state === 'paired') badges.push(badge('badge paired', tr('Paired')));
+            if (d.state === 'connected') badges.push(badge('badge connected', tr('Connected')));
+            if (d.pair_state === 'requested_by_peer') badges.push(badge('badge pairreq', tr('Pair request')));
+            document.getElementById('selected-device-badges').replaceChildren(...badges);
 
             applyTabs(d);
             renderPairing(d);
@@ -2321,7 +2387,7 @@
         // left as it is, and the rows of the alerts are changed in place.
         function showComputer(computer) {
             const name = document.getElementById('computer-name');
-            if (!beingUsed(name)) {
+            if (!typedOtherThan(name, computer.name)) {
                 name.value = name.shown = computer.name;
                 accepted(name);
             }
@@ -2404,7 +2470,7 @@
                 if (!box.saving) box.checked = box.shown = alert[name];
             }
             let file = row.parts.file;
-            if (file && beingUsed(file)) return;
+            if (file && typedOtherThan(file, alert.sound_file)) return;
             if (!alert.sound) {
                 file?.remove();
                 delete row.parts.file;
@@ -2481,6 +2547,10 @@
                 const refused = (error) => {
                     if (!here()) {
                         logEvent('API_ERROR', `This computer's settings were not saved: ${error.message}`);
+                        // Put back, so that opening shows what the daemon has.
+                        if (field?.type === 'text') {
+                            if (field.value === typed) field.value = field.shown;
+                        } else if (field) putBack(field);
                         return;
                     }
                     sayOn(status, tr(error.message), true);
@@ -2509,8 +2579,9 @@
                 if (res) {
                     if (here()) sayOn(status, tr('Saved'));
                     if (field?.type === 'text') {
-                        // It was locked while it was saved: nothing typed is lost.
-                        field.value = field.shown = field.dataset.part === 'file' ? sent.alerts[field.kind].sound_file : sent.name;
+                        // It was locked while it was saved, in an opening since
+                        // too: nothing typed is lost.
+                        field.value = field.shown = field.dataset.part === 'file' ? res.data.alerts[field.kind].sound_file : res.data.name;
                         accepted(field);
                     }
                     show(res.data);
@@ -4710,35 +4781,54 @@
             };
         }
 
+        // msg may be anything: it is set as text, never as markup.
         function logEvent(type, msg) {
             const el = document.getElementById('event-log');
             if (!el) return;
             const time = new Date().toLocaleTimeString();
             const kind = { ACTION: ' log-action', SSE: ' log-sse', API_ERROR: ' log-error' }[type] ?? '';
-            
-            const html = `
-                <div class="log-entry">
-                    <span class="log-time">[${time}]</span> 
-                    <span class="badge${kind}">${type}</span>
-                    ${escapeHtml(msg)}
-                </div>
-            `;
-            el.insertAdjacentHTML('afterbegin', html);
+            // Built as nodes: the box keeps white space, so the entry holds
+            // only the time, the badge and the text, one space apart.
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            const at = document.createElement('span');
+            at.className = 'log-time';
+            at.textContent = `[${time}]`;
+            const badge = document.createElement('span');
+            badge.className = `badge${kind}`;
+            badge.textContent = type;
+            entry.append(at, ' ', badge, ' ', String(msg ?? ''));
+            el.prepend(entry);
         }
 
-        function escapeHtml(s) {
-            if (!s) return '';
-            return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        }
         function formatTime(ts) {
             if (!ts) return '';
             const d = typeof ts === 'string' ? new Date(ts) : new Date(ts * 1000);
             return d.toLocaleTimeString();
         }
 
+        // On a narrow screen the device's pane comes right after the device
+        // list, and "This computer" and "Help and about" after the pane. They
+        // are moved in the document, not only on screen, so the keyboard
+        // goes through them in the order they are seen.
+        function placeSidebarMore(narrow) {
+            const more = document.getElementById('sidebar-more');
+            const home = narrow ? document.querySelector('.layout') : document.querySelector('.layout > .sidebar');
+            // Already where it belongs: nothing is moved, nothing refocused.
+            if (more.parentElement === home) return;
+            const had = more.contains(document.activeElement) ? document.activeElement : null;
+            if (narrow) document.querySelector('.layout > .main').after(more);
+            else home.append(more);
+            // A moved node loses the focus; it is given back.
+            if (had && document.activeElement !== had) had.focus({ preventScroll: true });
+        }
+
         // --- Init ---
 
         document.addEventListener('input', (event) => typedBack(event.target));
+        const narrow = matchMedia('(max-width: 800px)');
+        placeSidebarMore(narrow.matches);
+        narrow.addEventListener('change', (e) => placeSidebarMore(e.matches));
         addEventListener('focus', () => { if (apiKey) askComputer().catch(() => {}); });
         
         signIn().then(() => {

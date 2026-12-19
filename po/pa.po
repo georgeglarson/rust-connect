@@ -544,6 +544,11 @@ msgstr "ਇਹ ਕੋਡ ਆਪਣੇ ਫ਼ੋਨ ਉੱਤੇ ਦਿਖਾਏ 
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "ਸਿਰਫ਼ ਕੰਪਿਊਟਰ; ਫ਼ੋਨ ਲਿਖਤ ਲੈਂਦੇ ਹਨ।"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "ਕਨੈਕਟ ਕਰੋ"
 
@@ -648,6 +653,11 @@ msgstr "ਡੈਮਨ:  ਠੀਕ ਹੈ (ਚਲ ਰਿਹਾ {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "ਡੈਸਕਟਾਪ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "ਡਿਵਾਈਸ"
 
@@ -698,6 +708,16 @@ msgstr "ਡਿਸਚਾਰਜਿੰਗ"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "ਡਿਸ-ਕਨੈਕਟ ਕਰੋ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "ਡਿਸ-ਕਨੈਕਟ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "ਲੱਭਿਆ"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1192,6 +1212,11 @@ msgid "Known problems and what to do"
 msgstr "ਜਾਣੇ-ਪਹਿਚਾਂ ਸਮੱਸਿਆਵਾਂ ਅਤੇ ਕੀ ਕਰਨਾ ਹੈ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "ਲੈਪਟਾਪ"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "ਭੇਜਣ ਜਾਂ ਲਈਣ ਲਈ ਸਭ ਤੋਂ ਵੱਡੀ ਕਾਪੀ ਕੀਤੀ ਫਾਇਲ ਜਾਂ ਤਸਵੀਰ"
@@ -1333,8 +1358,8 @@ msgstr "ਘੱਟ: ਸਾਰੇ"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, ਕਾਪੀ ਕੀਤੀ ਤਸਵੀਰ 100 MB ਤੱਕ (ਸਿਰਫ਼ ਕੰਪਿਊਟਰ; ਫ਼ੋਨ ਲਿਖਤ ਲੈਂਦੇ ਹਨ)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, ਕਾਪੀ ਕੀਤੀ ਤਸਵੀਰ 100 MB ਤੱਕ"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1504,6 +1529,11 @@ msgstr "ਨਵਾਂ ਸੁਨੇਹਾ"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "ਅਗਲਾ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "ਅਗਲੀ ਸਲਾਈਡ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1871,6 +1901,11 @@ msgstr "{device_id} ਨਾਲ ਪੇਅਰ ਕੀਤਾ।"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "ਪੇਅਰ ਹੋ ਰਿਹਾ ਹੈ"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "ਪੇਅਰ ਕਰਨ ਦੀ ਬੇਨਤੀ ਬਾਕੀ ਹੈ"
 
@@ -1908,6 +1943,11 @@ msgstr "ਡਿਵਾਈਸ ਘੰਟੀ ਵੱਜਣ ਦੌਰਾਨ ਇੱਥ�
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "ਫ਼ੋਨ ਵਰਤੇ ਜਾ ਰਿਹਾ ਹੋਵੇ ਤਾਂ ਇੱਥੇ ਜੋ ਚੱਲ ਰਿਹਾ ਹੈ ਉਸਨੂੰ ਰੋਕਦਾ ਹੈ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "ਫ਼ੋਨ"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1981,6 +2021,11 @@ msgstr "ਇਹ ਕੁੰਜੀ ਦਬਾਓ, ਲਿਖਤ ਤੋਂ ਬਾਅਦ
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "ਪਿਛਲਾ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "ਪਿਛਲੀ ਸਲਾਈਡ"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2194,12 +2239,12 @@ msgstr "ਇਸ ਕੰਪਿਊਟਰ ਨੂੰ ਘੰਟੀ ਕਰੋ"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Ring until somebody is at this computer, not once"
-msgstr "...............................,............................"
+msgstr "ਇੱਕ ਵਾਰ ਨਹੀਂ, ਸਗੋਂ ਤਦ ਤੱਕ ਘੰਟੀ ਕਰੋ ਜਦ ਤੱਕ ਕੋਈ ਇਸ ਕੰਪਿਊਟਰ ਕੋਲ ਨਾ ਆਵੇ"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ring until somebody is here, not once"
-msgstr "...............................,............................"
+msgstr "ਇੱਕ ਵਾਰ ਨਹੀਂ, ਸਗੋਂ ਤਦ ਤੱਕ ਘੰਟੀ ਕਰੋ ਜਦ ਤੱਕ ਕੋਈ ਇੱਥੇ ਨਾ ਆਵੇ"
 
 # Machine translation.
 #: src/services/shortcuts.rs
@@ -2253,7 +2298,7 @@ msgstr "SIM"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "SIM to use, as the phone numbers them"
-msgstr "..............................."
+msgstr "ਵਰਤਣ ਲਈ SIM, ਜਿਵੇਂ ਫ਼ੋਨ ਉਹਨਾਂ ਨੂੰ ਨੰਬਰ ਦਿੰਦਾ ਹੈ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2805,6 +2850,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP ਪੋਰਟ"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "ਟੀਵੀ"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "ਕਿਸਮ"
@@ -2813,6 +2863,11 @@ msgstr "ਕਿਸਮ"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "ਟੈਬ ਵੀ ਉੱਥੇ ਜਾਂਦਾ ਹੈ। Shift ਅਤੇ Tab ਇਸ ਖੇਤਰ ਤੋਂ ਬਾਹਰ ਜਾਂਦੇ ਹਨ।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "ਟੈਬਲੇਟ"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3874,7 +3929,7 @@ msgstr "ਰੋਕਿਆ ਹੋਇਆ"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;ਫ਼ੋਨ;ਟੈਬਲੇਟ;ਸੁਨੇਹੇ;ਨੋਟੀਫਿਕੇਸ਼ਨ;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4103,8 +4158,8 @@ msgstr "{count} ਵੱਖਰੀਆਂ ਕੀਤੀਆਂ (ਵੇਖੋ `rust-con
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} ਮਾਨੀਟਰ ਨਹੀਂ ਹੈ।"
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} ਹੁਣ ਮਾਨੀਟਰ ਨਹੀਂ ਹੈ।"
 
 # Machine translation.
 #: src/plugins/share/showing.rs

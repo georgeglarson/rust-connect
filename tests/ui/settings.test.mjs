@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, appsWorld, rowOf, red, commandWorld } from './world.mjs';
+import { world, appsWorld, rowOf, red, commandWorld, markup, timedOut } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -920,6 +920,7 @@ test('a refused folder keeps its text and its red line when another setting is s
   const box = save({ battery_low: true }, set.battery_low);
   await Promise.all([folder, box]);
   assert.equal(set.receive_folder.value, '/x', 'the refused text stays to be corrected');
+  assert.ok(set.receive_folder.refused, 'and stays marked: the daemon did not keep it');
   assert.equal(line.textContent, 'cannot write to "/x"');
   assert.ok(red(line));
   assert.equal(set.battery_at.value, '70', "the other field shows the daemon's value");
@@ -1341,4 +1342,33 @@ test('Enter in an emptied number puts it back and keeps the keyboard there', asy
   assert.equal(saves, 0);
   assert.equal(field.value, '80');
   assert.equal(ctx.document.activeElement, field);
+});
+
+// ---- Chinese review: the clipboard size line
+
+test('the clipboard size line ends at the size, and who takes files is a help line of its own', () => {
+  assert.match(markup, /class="w-6rem"> MB, a copied picture 100 MB at most<\/label><\/p>\s*<p id="clipboard-size-hint" class="hint">Computers only; phones take text\.<\/p>/);
+  assert.match(markup, /data-setting="clipboard_max_mb"[^>]*aria-describedby="clipboard-size-hint"/);
+  assert.doesNotMatch(markup, /computers only; phones take text\)/);
+});
+
+// ---- A text the daemon kept although its save failed
+
+test('a folder whose save timed out but which the daemon kept loses its mark; the failure stays said', async () => {
+  // Typed with spaces, and emptied: the daemon says null for no folder.
+  for (const [typed, sent, held] of [[' /data/new ', '/data/new', '/data/new'], ['', '', null]]) {
+    let failed = false;
+    const { set, els, save } = open(async (method) => {
+      if (method === 'PUT') { failed = true; throw timedOut(); }
+      return settings({ receive_folder: failed ? held : '/data/old' });
+    });
+    await save();
+    set.receive_folder.value = typed;
+    assert.equal(await save({ receive_folder: sent }, set.receive_folder), false);
+    assert.equal(set.receive_folder.value, sent);
+    assert.equal(set.receive_folder.shown, sent);
+    assert.ok(!set.receive_folder.refused);
+    assert.equal(set.receive_folder['attr_aria-invalid'], undefined);
+    assert.equal(els['status-receive_folder'].textContent, timedOut().message);
+  }
 });

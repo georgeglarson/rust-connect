@@ -48,7 +48,7 @@ pub(super) fn monitor(
         return say(
             json,
             &body,
-            &tr!("{device_id} is no monitor.", device_id),
+            &tr!("{device_id} is no longer a monitor.", device_id),
             out,
         );
     }

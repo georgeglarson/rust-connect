@@ -36,7 +36,7 @@ msgstr "(konfiguratsiya faylidan)"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "(no name)"
-msgstr "(nom yo'q)"
+msgstr "(nom yoʻq)"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -51,7 +51,7 @@ msgstr "(rasm yoki fayl)"
 # Machine translation.
 #: src/cli/commands/share.rs
 msgid "--open is for files: a device opens links as it is set to"
-msgstr "--open fayllar uchun: havolalarni qurilma o'z sozlamasiga qarab ochadi"
+msgstr "--open fayllar uchun: havolalarni qurilma oʻz sozlamasiga qarab ochadi"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -71,7 +71,7 @@ msgstr "Bir qurilma"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A device wants to pair"
-msgstr "Bir qurilma juftlaşmoqchi"
+msgstr "Bir qurilma juftlashmoqchi"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -81,7 +81,7 @@ msgstr "{kind} turidagi fayl"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A folder cannot be sent. Open it and choose its files."
-msgstr "Papkani yuborib bo'lmaydi. Uni ochib, fayllarini tanlang."
+msgstr "Papkani yuborib boʻlmaydi. Uni ochib, fayllarini tanlang."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -101,12 +101,12 @@ msgstr "Parol faqat uni nusxalagan dastur uni parol deb belgilagan holda tanilad
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A phone does not appear"
-msgstr "Telefon ko'rinmaydi"
+msgstr "Telefon koʻrinmaydi"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "A short hello, to see that the connection works"
-msgstr "Qisqa salom, ulanish ishlayotganini ko'rish uchun"
+msgstr "Qisqa salom, ulanish ishlayotganini koʻrish uchun"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -116,12 +116,12 @@ msgstr "API kaliti"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "API key (client mode); default: the data-dir api_key file"
-msgstr "API kaliti (mijoz rejimi); standart: ma'lumotlar papkasidagi api_key fayli"
+msgstr "API kaliti (mijoz rejimi); standart: maʼlumotlar papkasidagi api_key fayli"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "API key (client mode); default: the data-dir api_key file.\n\nA key passed on the command line is visible to every user on the box via the process listing (`ps`, `/proc/<pid>/cmdline`). Prefer `RUST_CONNECT_API_KEY` or the data-dir key file."
-msgstr "API kaliti (mijoz rejimi); standart: ma'lumotlar papkasidagi api_key fayli.\n\nBuyruq satrida berilgan kalit jarayonlar ro'yxati (`ps`, `/proc/<pid>/cmdline`) orqali ushbu kompyuterdagi barcha foydalanuvchilar ko'ra oladi. `RUST_CONNECT_API_KEY` yoki ma'lumotlar papkasidagi kalit faylidan foydalaning."
+msgstr "API kaliti (mijoz rejimi); standart: maʼlumotlar papkasidagi api_key fayli.\n\nBuyruq satrida berilgan kalit jarayonlar roʻyxati (`ps`, `/proc/<pid>/cmdline`) orqali ushbu kompyuterdagi barcha foydalanuvchilar koʻra oladi. `RUST_CONNECT_API_KEY` yoki maʼlumotlar papkasidagi kalit faylidan foydalaning."
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -140,54 +140,54 @@ msgstr "Taxminan {minutes} daqiqa qoldi"
 
 #: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
 msgid "Accept"
-msgstr "Qabul qiliş"
+msgstr "Qabul qilish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Accept an incoming pairing request without prompting"
-msgstr "Kelib tushayotgan juftlaş so'rovini so'rovsiz qabul qilish"
+msgstr "Kelib tushayotgan juftlash soʻrovini soʻrovsiz qabul qilish"
 
 # Machine translation.
 #: src/services/tray/menu.rs
 msgid "Accept only if it shows the same key: {key}"
-msgstr "Faqat bir xil kalitni ko'rsatsa qabul qilish: {key}"
+msgstr "Faqat bir xil kalitni koʻrsatsa qabul qilish: {key}"
 
 # Machine translation.
 #: src/services/pairing.rs
 msgid "Accept only if the device shows the same key: {key}"
-msgstr "Faqat qurilma bir xil kalitni ko'rsatsa qabul qilish: {key}"
+msgstr "Faqat qurilma bir xil kalitni koʻrsatsa qabul qilish: {key}"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Accept pairing?"
-msgstr "Juftlaşni qabul qilishmi?"
+msgstr "Juftlashni qabul qilishmi?"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Across a VPN, add its address under \"This computer\"."
-msgstr "VPN orqali ulansa, uning manzilini \"Bu kompyuter\" ostiga qo'shing."
+msgstr "VPN orqali ulansa, uning manzilini \"Bu kompyuter\" ostiga qoʻshing."
 
 #: src/api/ui/index.html
 msgid "Add"
-msgstr "Qöşiş"
+msgstr "Qoʻshish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Add a command"
-msgstr "Buyruq qo'shish"
+msgstr "Buyruq qoʻshish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Add command"
-msgstr "Buyruq qöşiş"
+msgstr "Buyruq qoʻshish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Add files to the desktop's list of recent files. The daemon uses this"
-msgstr "Fayllarni ish stolining so'nggi foydalanilgan fayllar ro'yxatiga qo'shish. Buni daemon ishlatadi"
+msgstr "Fayllarni ish stolining soʻnggi foydalanilgan fayllar roʻyxatiga qoʻshish. Buni daemon ishlatadi"
 
 #: src/plugins/sftp/by_name.rs
 msgid "All files"
-msgstr "Barça fayllar"
+msgstr "Barcha fayllar"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -202,42 +202,42 @@ msgstr "Parol boshqaruvchisidan nusxalangan parollarni ham yuborish"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Android needs \"Remote mouse\" allowed in KDE Connect there. Its middle click is Home, its right click Back or Menu, its double click the recent apps."
-msgstr "Android-da KDE Connect ichida \"Remote mouse\"ga ruxsat berish kerak. Uning o'rta bosilishi Home, o'ng bosilishi Back yoki Menu, ikki marta bosilishi esa so'nggi ilovalarni ochadi."
+msgstr "Android-da KDE Connect ichida \"Remote mouse\"ga ruxsat berish kerak. Uning oʻrta bosilishi Home, oʻng bosilishi Back yoki Menu, ikki marta bosilishi esa soʻnggi ilovalarni ochadi."
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
-msgstr "VPN yoki eshlatuvlarni bloklagan tarmoqdagi qurilma uchun, uni shu IP manziliga yoki host nomiga ham e'lon qilish"
+msgstr "VPN yoki eshlatuvlarni bloklagan tarmoqdagi qurilma uchun, uni shu IP manziliga yoki host nomiga ham eʼlon qilish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Announce this computer again, for devices that did not show up"
-msgstr "Ko'rinmagan qurilmalar uchun, bu kompyuterni yana e'lon qilish"
+msgstr "Koʻrinmagan qurilmalar uchun, bu kompyuterni yana eʼlon qilish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Announced. Devices that hear it appear within seconds."
-msgstr "E'lon qilindi. Uni eshitgan qurilmalar bir necha soniyada paydo bo'ladi."
+msgstr "Eʼlon qilindi. Uni eshitgan qurilmalar bir necha soniyada paydo boʻladi."
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Announced. Devices that hear it are in `rust-connect devices` within seconds."
-msgstr "E'lon qilindi. Uni eshitgan qurilmalar bir necha soniyada `rust-connect devices` ro'yxatida bo'ladi."
+msgstr "Eʼlon qilindi. Uni eshitgan qurilmalar bir necha soniyada `rust-connect devices` roʻyxatida boʻladi."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Another computer shows who is calling"
-msgstr "Boshqa kompyuter kim qo'ng'iroq qilayotganini ko'rsatadi"
+msgstr "Boshqa kompyuter kim qoʻngʻiroq qilayotganini koʻrsatadi"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Answer one that takes a reply"
-msgstr "Javob berish mumkin bo'lganiga javob berish"
+msgstr "Javob berish mumkin boʻlganiga javob berish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Application to change, named as in the list"
-msgstr "O'zgartiriladigan ilova, ro'yxatda berilgan nomi bilan"
+msgstr "Oʻzgartiriladigan ilova, roʻyxatda berilgan nomi bilan"
 
 # Machine translation.
 #: src/l10n/help.rs
@@ -247,57 +247,57 @@ msgstr "Argumentlar"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
-msgstr "Yana so'rash"
+msgstr "Yana soʻrash"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Ask the device to open the file once it has it"
-msgstr "Qurilmadan faylni olgandan keyin uni ochishni so'rash"
+msgstr "Qurilmadan faylni olgandan keyin uni ochishni soʻrash"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ask the phone again"
-msgstr "Telefonni yana so'rash"
+msgstr "Telefonni yana soʻrash"
 
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "Asked for {name}."
-msgstr "{name} so'rildi."
+msgstr "{name} soʻrildi."
 
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "Asked it to stop ringing."
-msgstr "uni jiringlashdan to'xtatishni so'rildi."
+msgstr "uni jiringlashdan toʻxtatishni soʻrildi."
 
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "Asked {device_id} to be a monitor. A popup says it if that fails."
-msgstr "{device_id} monitor bo'lishi so'rildi. Muvaffaqiyatsiz bo'lsa, bildirişnoma buni aytadi."
+msgstr "{device_id} monitor boʻlishi soʻrildi. Muvaffaqiyatsiz boʻlsa, bildirishnoma buni aytadi."
 
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "Asked {device_id} to lock."
-msgstr "{device_id} qulflanishi so'rildi."
+msgstr "{device_id} qulflanishi soʻrildi."
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Asked {device_id} to ring."
-msgstr "{device_id} jiringlashi so'rildi."
+msgstr "{device_id} jiringlashi soʻrildi."
 
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "Asked {device_id} to unlock."
-msgstr "{device_id} qulfdan chiqarilishi so'rildi."
+msgstr "{device_id} qulfdan chiqarilishi soʻrildi."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Asking the device…"
-msgstr "Qurilmadan so'ralmoqda…"
+msgstr "Qurilmadan soʻralmoqda…"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Asking the phone…"
-msgstr "Telefondan so'ralmoqda…"
+msgstr "Telefondan soʻralmoqda…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -337,12 +337,12 @@ msgstr "Batareya: {percent}%, quvvatlanmoqda"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Between computers, in both directions"
-msgstr "Kompyuterlar orasida, har ikki yo'nalishda ham"
+msgstr "Kompyuterlar orasida, har ikki yoʻnalishda ham"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Between computers: one shows a monitor of the other. Needs KRDP on the one and KRDC on the other"
-msgstr "Kompyuterlar orasida: biri ikkinchisining monitorini ko'rsatadi. Birida KRDP, ikkinchisida KRDC kerak"
+msgstr "Kompyuterlar orasida: biri ikkinchisining monitorini koʻrsatadi. Birida KRDP, ikkinchisida KRDC kerak"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -352,31 +352,31 @@ msgstr "Matn"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Browse files"
-msgstr "Fayllarni ko'rib chiqish"
+msgstr "Fayllarni koʻrib chiqish"
 
 # Machine translation.
 #: src/services/tray/menu.rs
 msgid "Browse its files"
-msgstr "Uning fayllarini ko'rib chiqish"
+msgstr "Uning fayllarini koʻrib chiqish"
 
 # Machine translation.
 #: src/services/shortcuts.rs
 msgid "Browse the files of {name}"
-msgstr "{name} fayllarini ko'rib chiqish"
+msgstr "{name} fayllarini koʻrib chiqish"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "Browse the phone's files in the file manager"
-msgstr "Telefon fayllarini fayl boshqaruvchisida ko'rib chiqish"
+msgstr "Telefon fayllarini fayl boshqaruvchisida koʻrib chiqish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Browse them in the file manager"
-msgstr "Ularni fayl boshqaruvchisida ko'rib chiqish"
+msgstr "Ularni fayl boshqaruvchisida koʻrib chiqish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Browse this device"
-msgstr "Uşbu qurilmani körib çiqiş"
+msgstr "Ushbu qurilmani koʻrib chiqish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -386,22 +386,22 @@ msgstr "Klaviatura bilan quyidagi tugmalardan foydalaning."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Calls"
-msgstr "Qoʻngiroqlar"
+msgstr "Qoʻngʻiroqlar"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Calls and messages"
-msgstr "Qönğiroqlar va xabarlar"
+msgstr "Qoʻngʻiroqlar va xabarlar"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Calls appear here from now on. If one does not, see whether KDE Connect on the phone may read calls."
-msgstr "Qoʻngiroqlar endidan boshlab shu yerda paydo boʻladi. Agar birortasi koʻrinmasa, telefondagi KDE Connect qoʻngiroqlarni oʻqiy olishini tekshiring."
+msgstr "Qoʻngʻiroqlar endidan boshlab shu yerda paydo boʻladi. Agar birortasi koʻrinmasa, telefondagi KDE Connect qoʻngʻiroqlarni oʻqiy olishini tekshiring."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Calls on this computer's modem"
-msgstr "Bu kompyuterning modemi orqali qoʻngiroqlar"
+msgstr "Bu kompyuterning modemi orqali qoʻngʻiroqlar"
 
 #: src/plugins/sftp/by_name.rs
 msgid "Camera pictures"
@@ -409,7 +409,7 @@ msgstr "Kamera rasmlari"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html src/plugins/share/showing.rs
 msgid "Cancel"
-msgstr "Bekor qiliş"
+msgstr "Bekor qilish"
 
 # Machine translation.
 #: src/cli/commands/share.rs
@@ -484,7 +484,7 @@ msgstr "Vaqtincha xotira"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Clipboard content will appear here..."
-msgstr "Vaqtincha xotira tarkibi shu yerga ko'rinadi..."
+msgstr "Vaqtincha xotira tarkibi shu yerga koʻrinadi..."
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -498,7 +498,7 @@ msgstr "Vaqtincha xotira {devices} ta qurilmaga yuborildi."
 
 #: src/api/ui/index.html
 msgid "Close"
-msgstr "Yopiş"
+msgstr "Yopish"
 
 # Machine translation.
 #: src/api/ui/index.html src/l10n/help.rs
@@ -539,6 +539,11 @@ msgstr "Bu kodni telefoningizda koʻrsatilgan kod bilan taqqoslang"
 #: src/cli/commands.rs
 msgid "Compare this code with the one shown on your phone."
 msgstr "Bu kodni telefoningizda koʻrsatilgan kod bilan taqqoslang."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Faqat kompyuterlar; telefonlar matnni oladi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -646,6 +651,11 @@ msgstr "Demon:  ok ({uptime} dan beri faoliyatda)"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Stol kompyuteri"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Qurilma"
 
@@ -697,9 +707,19 @@ msgstr "Quvvatdan tushmoqda"
 msgid "Disconnect"
 msgstr "Uzish"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Uzilgan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Topildi"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
-msgstr "Yopiş"
+msgstr "Yopish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -708,7 +728,7 @@ msgstr "Hammasini yoping"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Dismiss all notifications"
-msgstr "Barça bildirişnomalarni yopiş"
+msgstr "Barcha bildirishnomalarni yopish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -753,7 +773,7 @@ msgstr "Sichqoncha va klaviatura qurilmaga oʻtadigan ekran chekkasi"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Encryption"
-msgstr "Shifrlaş"
+msgstr "Shifrlash"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -768,7 +788,7 @@ msgstr "uni tugatib, faylga yozish"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "End it and write it to a file\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
-msgstr "Uni tugatib, faylga yozish\n\nBu kompyuterning, uning foul...\n\nThe names of this computer, its user and the devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
+msgstr "Uni tugatib, faylga yozish\n\nBu kompyuter, uning foydalanuvchisi va qurilmalarning nomlari kiritilmaydi. Boshqalarga berishdan oldin uni koʻrib chiqing: unda fayllar va ijro etilgan narsalarning nomlari boʻlishi mumkin."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -788,12 +808,12 @@ msgstr "Endi hammasi batafsil jurnalga yozilmoqda. Ishlamayotgan narsani bajarin
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Except those whose title or text matches this; \"\" for no exception"
-msgstr "Sarlavhasi yoki matni shunga mos pare cominglardan tashqari; hech qanday istisno uchun \"\""
+msgstr "Sarlavhasi yoki matni shunga mos keladiganlardan tashqari; istisnosiz boʻlishi uchun \"\""
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Extra monitor"
-msgstr "Qoşimcha monitor"
+msgstr "Qoʻshimcha monitor"
 
 #: src/api/ui/index.html
 msgid "File"
@@ -802,7 +822,7 @@ msgstr "Fayl"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "File to go with it; repeat it for more"
-msgstr "Uning bilan birga yuboriladigan fayl; köproq uchun takrorlang"
+msgstr "Uning bilan birga yuboriladigan fayl; koʻproq uchun takrorlang"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -852,12 +872,12 @@ msgstr "Qurilma yuboradigan narsalar uchun papka, qurilma nomi uchun %1; Yuklab 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "For a report, keep a log: start it, do what does not work, then save it. The names of this computer, its user and your devices are left out. Look through it before you give it away: the names of files and of what is played can be in it."
-msgstr "Hisobot uchun jurnal Saqlang: uni Boshlang, ishlam..."
+msgstr "Hisobot uchun jurnal yuriting: uni boshlang, ishlamayotgan narsani bajaring, soʻng uni saqlang. Bu kompyuter, uning foydalanuvchisi va qurilmalaringiz nomlari kiritilmaydi. Boshqalarga berishdan oldin uni koʻrib chiqing: unda fayllar va ijro etilgan narsalarning nomlari boʻlishi mumkin."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "For when there is no network in common. Pair the two in the Bluetooth settings of both first. Files are much slower that way."
-msgstr "Umumiy tar });'q bo'lmaganda uchun. Avval ikkalasini ham Bluetooth Sozlamalarida juftlang. Shu yo'l bilan fayllar ancha sekinroq."
+msgstr "Umumiy tarmoq boʻlmaganda uchun. Avval ikkalasini ham Bluetooth sozlamalarida juftlang. Shu yoʻl bilan fayllar ancha sekinroq."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -872,7 +892,7 @@ msgstr "Topildi. Bu kompyuter endi jiringlamaydi."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE."
-msgstr "Erkin dastur, GPL 2 yoki undan keyingi versiya. KDE Connect protokolini qöllab-quvvatlaydi va KDE tomonidan yaratilmagan."
+msgstr "Erkin dastur, GPL 2 yoki undan keyingi versiya. KDE Connect protokolini qoʻllab-quvvatlaydi va KDE tomonidan yaratilmagan."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -887,17 +907,17 @@ msgstr "Shu ilovalardan, sarlavhasi yoki matni mos keladiganlaridan tashqari (mu
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Full in about {hours} h {minutes} min"
-msgstr "Taxminan {hours} soat {minutes} daqiqa ichida töladi"
+msgstr "Taxminan {hours} soat {minutes} daqiqa ichida toʻladi"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Full in about {minutes} min"
-msgstr "Taxminan {minutes} daqiqa ichida töladi"
+msgstr "Taxminan {minutes} daqiqa ichida toʻladi"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Get or set the shared clipboard (default: get)"
-msgstr "Ulashilgan-vaqtinchalik xotirani olish yoki Belgilash (sukut bo'yicha: olish)"
+msgstr "Ulashilgan-vaqtinchalik xotirani olish yoki Belgilash (sukut boʻyicha: olish)"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -917,7 +937,7 @@ msgstr "Shuncha soniya oldinga yoki minus bilan orqaga"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Go to so many seconds from the start"
-msgstr "Boshlanishidan shuncha soniya keyingi vaqtga ötish"
+msgstr "Boshlanishidan shuncha soniya keyingi vaqtga oʻtish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -927,7 +947,7 @@ msgstr "HTTP {status}"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have browsers start `browser-host`, or not. The daemon uses this"
-msgstr "Brauzerlar `browser-host` ni işga tushirsin yoki tushirmasin. Demon shundan foydalanadi"
+msgstr "Brauzerlar `browser-host` ni ishga tushirsin yoki tushirmasin. Demon shundan foydalanadi"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -947,12 +967,12 @@ msgstr "Uni bu kompyuter bilan bitta tarmoqda tuting. Mehmon tarmoqlari odatda q
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have the GSConnect extension of Firefox, Chrome and the like send pages, links and pictures with this program"
-msgstr "Firefox, Chrome va Shunga o'xshash......."
+msgstr "Firefox, Chrome va shunga oʻxshashlarning GSConnect kengaytmasi sahifalar, havolalar va rasmlarni shu dastur orqali yuborsin"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
-msgstr ".... Tugmalarni so'rasin ..... bog'lang"
+msgstr "Ish stoli sizdan qurilmani jiringlatadigan, unga buferni yuboradigan va hokazo tugmalarni soʻrasin (Plasma, GNOME, Hyprland). Boshqa joylarda `rust-connect ring NAME` kabi buyruqlarni ish stoli sozlamalarida biriktiring"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -992,47 +1012,47 @@ msgstr "Desktop trayidagi belgi"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Idle timeout in seconds (0=disabled)"
-msgstr "Bekor turish vaqti sekundlarda (0=öchirilgan)"
+msgstr "Bekor turish vaqti sekundlarda (0=oʻchirilgan)"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Incoming call"
-msgstr "KIRUVCHI qo'ng'iroq"
+msgstr "KIRUVCHI qoʻngʻiroq"
 
 # Machine translation.
 #: src/services/device_popups.rs
 msgid "Incoming call on {on}"
-msgstr "{on} da kiruvchi qo'ng'iroq"
+msgstr "{on} da kiruvchi qoʻngʻiroq"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Incoming pairing request from {device_id}."
-msgstr "{device_id} dan juftlaş sörovi keldi."
+msgstr "{device_id} dan juftlash soʻrovi keldi."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Install KDE Connect on it and keep it open the first time."
-msgstr "Unga KDE Connect-ni o'rnatib, ....."
+msgstr "Unga KDE Connect-ni oʻrnating va birinchi marta uni ochiq tuting."
 
 # Machine translation.
 #: src/plugins/lock.rs
 msgid "It could not be locked."
-msgstr "Uni quflab bo'lmadi."
+msgstr "Uni quflab boʻlmadi."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "It could not open the program for remote desktops."
-msgstr "U masofaviy ish stollari dasturini ochib bo'lmadi."
+msgstr "U masofaviy ish stollari dasturini ochib boʻlmadi."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "It has no desktop."
-msgstr "Uning ish stoli yo'q."
+msgstr "Uning ish stoli yoʻq."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "It has no program for remote desktops."
-msgstr "Uning masofaviy ish stolilari dasturi yöq."
+msgstr "Unda masofaviy ish stoli uchun dastur yoʻq."
 
 # Machine translation.
 #: src/cli/commands/device.rs
@@ -1052,12 +1072,12 @@ msgstr "U shu kompyuter bilan bitta tarmoqda emas."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "It is on your clipboard."
-msgstr "U sizning vaqtinçalik xotirangizda."
+msgstr "U sizning vaqtinchalik xotirangizda."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "It is playing already"
-msgstr "U allaqaçon ijro etilmoqda"
+msgstr "U allaqachon ijro etilmoqda"
 
 # Machine translation.
 #: src/cli/commands/device.rs
@@ -1092,17 +1112,17 @@ msgstr "Uni bekor qilindi."
 # Machine translation.
 #: src/services/pairing.rs
 msgid "Its clock and this computer's are more than half an hour apart."
-msgstr "Uning soati va bu kompyuterning soati yarim soatdan köp farq qiladi."
+msgstr "Uning soati va bu kompyuterning soati yarim soatdan koʻp farq qiladi."
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Its id from the list, or a part only it has"
-msgstr "Röyxatdan uning ID-si yoki faqat unga xos bölgan bir qismi"
+msgstr "Roʻyxatdan uning ID-si yoki faqat unga xos boʻlgan bir qismi"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Its key, from the list"
-msgstr "Röyxatdan uning kaliti"
+msgstr "Roʻyxatdan uning kaliti"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1117,7 +1137,7 @@ msgstr "Uning darajasi bu yerda, bu kompyuterniki esa u yerda"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "Its list of commands opens on its own screen."
-msgstr "Uning buyruqlar röyxati öz ekranida ochiladi."
+msgstr "Uning buyruqlar roʻyxati oʻz ekranida ochiladi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1132,7 +1152,7 @@ msgstr "Uning nomi yoki kaliti, roʻyxatdan"
 # Machine translation.
 #: src/plugins/notification/answer.rs
 msgid "Its notification can be answered once it is back."
-msgstr "U qaytgandan keyin uning bildirişnomasiga javob berish mumkin"
+msgstr "U qaytgandan keyin uning bildirishnomasiga javob berish mumkin"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1182,12 +1202,17 @@ msgstr "Klaviatura qisqartmalari"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Keys that ring a device, send it the clipboard, run its commands and more."
-msgstr "Qurilmani jiringlatadigan, unga vaqtinçalik xotira yuboradigan, uning buyruqlarini ishga tushiradigan va boshqa kalitlar."
+msgstr "Qurilmani jiringlatadigan, unga vaqtinchalik xotira yuboradigan, uning buyruqlarini ishga tushiradigan va boshqa kalitlar."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Known problems and what to do"
 msgstr "Maʼlum muammolar va ularni hal qilish"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Noutbuk"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1206,7 +1231,7 @@ msgstr "Yuborish uchun eng kam muhim boʻlgani"
 
 #: src/api/ui/index.html
 msgid "Left click"
-msgstr "Çap çertiş"
+msgstr "Chap chertish"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1251,7 +1276,7 @@ msgstr "Uning havolalari shu yerda oʻz-oʻzidan ochiladi:"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "List a device's notifications, or answer one"
-msgstr "Qurilma bildirişnomalarini koʻrsatish yoki biriga javob berish"
+msgstr "Qurilma bildirishnomalarini koʻrsatish yoki biriga javob berish"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1276,7 +1301,7 @@ msgstr "Maʼlum qurilmalarni koʻrsatish"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "List the applications whose notifications a device is sent, or change one"
-msgstr "Qurilmaga bildirişnomalari yuboriladigan ilovalarni koʻrsatish yoki birini oʻzgartirish"
+msgstr "Qurilmaga bildirishnomalari yuboriladigan ilovalarni koʻrsatish yoki birini oʻzgartirish"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1330,8 +1355,8 @@ msgstr "Past: barchasi"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, nusxalanadigan rasm eng koʻpi bilan 100 MB (faqat kompyuterlar; telefonlar matnni oladi)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, nusxalanadigan rasm eng koʻpi bilan 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1375,7 +1400,7 @@ msgstr "{name} xabarlari"
 
 #: src/api/ui/index.html
 msgid "Middle click"
-msgstr "Örta tugmani bosiş"
+msgstr "Oʻrta tugmani bosish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1394,7 +1419,7 @@ msgstr "Mobil signal"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "More options…"
-msgstr "Köproq variantlar…"
+msgstr "Koʻproq variantlar…"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1419,22 +1444,22 @@ msgstr "Sichqoncha, klaviatura va ekran"
 # Machine translation.
 #: src/services/device_popups.rs
 msgid "Mute"
-msgstr "Ovozni öchiriş"
+msgstr "Ovozni oʻchirish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Mute this computer's microphone"
-msgstr "Ushbu kompyuterning mikrofonini öçiriş"
+msgstr "Ushbu kompyuterning mikrofonini oʻchirish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Mute this computer's microphone once the call is answered"
-msgstr "Qo'ng'iroqka javob bergach mikrofonni o'chirish"
+msgstr "Qoʻngʻiroqka javob bergach mikrofonni oʻchirish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Muted"
-msgstr "Ovoz öchirilgan"
+msgstr "Ovoz oʻchirilgan"
 
 # Machine translation.
 #: src/cli/output.rs
@@ -1499,6 +1524,11 @@ msgstr "Yangi xabar"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Keyingi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Keyingi slayd"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1568,12 +1598,12 @@ msgstr "Hech qanday fayl yuborilmadi yoki qabul qilinmadi."
 # Machine translation.
 #: src/cli/commands.rs
 msgid "No longer pairing with {device_id}."
-msgstr "{device_id} bilan juftlaş toʻxtatildi."
+msgstr "{device_id} bilan juftlash toʻxtatildi."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "No media playing"
-msgstr "Mediya oqmayapti"
+msgstr "Mediya ijro etilmayapti"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1582,7 +1612,7 @@ msgstr "Bu muloqot uchun hali xabarlar saqlanmagan."
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
 msgid "No paired devices"
-msgstr "Juftlangan qurilmalar yöq"
+msgstr "Juftlangan qurilmalar yoʻq"
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -1701,7 +1731,7 @@ msgstr "Eski xabarlar"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
-msgstr "Androidda juftlaş soʻrovi jimgina xabarnoma sifatida keladi — xabarnoma soyasini tekshiring."
+msgstr "Androidda juftlash soʻrovi jimgina xabarnoma sifatida keladi — xabarnoma soyasini tekshiring."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1750,7 +1780,7 @@ msgstr "Faqat bu kompyuter qulflangan yoki 5 daqiqa qoʻya qoldirilgan payt"
 
 #: src/api/ui/index.html src/plugins/notification/popup.rs src/plugins/share/opening.rs
 msgid "Open"
-msgstr "Oçiş"
+msgstr "Ochish"
 
 # Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/main.qml src/services/shortcuts.rs src/services/tray/menu.rs
@@ -1760,17 +1790,17 @@ msgstr "Rust Connect-ni ochish"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen"
-msgstr "Rust Connect-ni ochish yoki ekranda soʻralgan qurilmaga fayl va havolalarni yuboriş"
+msgstr "Rust Connect-ni ochish yoki ekranda soʻralgan qurilmaga fayl va havolalarni yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Open Rust Connect, or send files and links to a device that is asked for on the screen\n\nWhat the applications menu and the file managers start. `sms:` links open a new message, `kdeconnect:` ones a device's files."
-msgstr "Rust Connect-ni ochish yoki ekranda soʻralgan qurilmaga fayl va havolalarni yuboriş\n\nIlovalar menyusi va fayl menejerlari shuni ishga tushiradi. `sms:` havolalari yangi xabarni ochadi, `kdeconnect:` havolalari esa qurilma fayllarini."
+msgstr "Rust Connect-ni ochish yoki ekranda soʻralgan qurilmaga fayl va havolalarni yuborish\n\nIlovalar menyusi va fayl menejerlari shuni ishga tushiradi. `sms:` havolalari yangi xabarni ochadi, `kdeconnect:` havolalari esa qurilma fayllarini."
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Open a device's files in the file manager, mounting them if need be"
-msgstr "Qurilma fayllarini fayl menejerida ochish, zarurat bo'lsa, Compare? — Qurilma fayllarini fayl menejerida ochish, zarurat bo'lsa, Compare? Final: Qurilma fayllarini fayl menejerida ochish, zarurat bo'lsa, Compare?"
+msgstr "Qurilma fayllarini fayl menejerida ochish, kerak boʻlsa avval ularni ulash"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1779,11 +1809,11 @@ msgstr "Toʻliq ochish"
 
 #: src/plugins/share.rs
 msgid "Open in text editor"
-msgstr "Matn muharririda oçiş"
+msgstr "Matn muharririda ochish"
 
 #: src/plugins/share.rs
 msgid "Open link"
-msgstr "Havolani oçiş"
+msgstr "Havolani ochish"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1832,21 +1862,21 @@ msgstr "JUFTLASHGAN VAQTI"
 
 #: src/api/ui/index.html
 msgid "Pair"
-msgstr "Juftlaş"
+msgstr "Juftlash"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/Full.qml
 msgid "Pair a Device…"
-msgstr "Qurilmani juftlaş…"
+msgstr "Qurilmani juftlash…"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pair request"
-msgstr "Juftlaş soʻrovi"
+msgstr "Juftlash soʻrovi"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Pair with a device (shows the verification code and waits)"
-msgstr "Qurilma bilan juftlaş (tekshirish kodi koʻrsatadi va kutadi)"
+msgstr "Qurilma bilan juftlash (tekshirish kodi koʻrsatadi va kutadi)"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1865,13 +1895,18 @@ msgstr "{device_id} bilan juftlangan."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Juftlanmoqda"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
-msgstr "Juftlash so'rovi kutilmoqda"
+msgstr "Juftlash soʻrovi kutilmoqda"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Pairing request sent to {device_id}."
-msgstr "{device_id} ga juftlash so'rovi yuborildi."
+msgstr "{device_id} ga juftlash soʻrovi yuborildi."
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1886,22 +1921,27 @@ msgstr "Pauza"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pause music and video here"
-msgstr "Musiqa va videoni shu yerda pauza qiliş"
+msgstr "Musiqa va videoni shu yerda pauza qilish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Pause what plays here once the call is answered"
-msgstr "Qo'ng'iroqka javob bergach shu yerda o'ynayotgan Leaves? — Qo'ng'iroqka javob bergach shu yerda o'ynayotgan narsani pauza qilish"
+msgstr "Qoʻngʻiroqqa javob berilgach, shu yerda oʻynayotgan narsani pauza qilish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Pause what plays here while the device rings"
-msgstr "Qurilma jringlaganda shu yerda öynayotgan narsani pauza qiliş"
+msgstr "Qurilma jringlaganda shu yerda oʻynayotgan narsani pauza qilish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
-msgstr "Telefon ishlatilayotgan paytda shu yerda öynayotgan narsani pauza qiliş"
+msgstr "Telefon ishlatilayotgan paytda shu yerda oʻynayotgan narsani pauza qilish"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1916,7 +1956,7 @@ msgstr "Telefon yoki boshqa qurilma (Rust Connect)"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pick one of their numbers from the list."
-msgstr "Ularning raqamlaridan birini röyxatdan tanlang."
+msgstr "Ularning raqamlaridan birini roʻyxatdan tanlang."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1939,7 +1979,7 @@ msgstr "Ijro"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Playing the saved sound"
-msgstr "Saqlangan tovush çalinmoqda"
+msgstr "Saqlangan tovush chalinmoqda"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Please choose a file"
@@ -1948,12 +1988,12 @@ msgstr "Iltimos, faylni tanlang"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Plugin name, as listed by `rust-connect plugins <device-id>`"
-msgstr "Plagin nomi, `rust-connect plugins <device-id>` boʻyicha körsatilganidek"
+msgstr "Plagin nomi, `rust-connect plugins <device-id>` boʻyicha koʻrsatilganidek"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Popup"
-msgstr "Bildirişnoma"
+msgstr "Bildirishnoma"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1968,7 +2008,7 @@ msgstr "Tugmalaridan birini bosing"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Press this key, after the text; repeat it for more"
-msgstr "Matndan keyin bu tugmani bosing; köproq uchun takrorlang"
+msgstr "Matndan keyin bu tugmani bosing; koʻproq uchun takrorlang"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1976,44 +2016,49 @@ msgid "Previous"
 msgstr "Oldingi"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Oldingi slayd"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Print a conversation"
-msgstr "Suhbatni çiqarish"
+msgstr "Suhbatni chiqarish"
 
 # Machine translation.
 #: src/l10n/help.rs
 msgid "Print help"
-msgstr "Yordamni çiqarish"
+msgstr "Yordamni chiqarish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print the current clipboard content"
-msgstr "Joriy bufer ?mazmunini-Team — Joriy bufer ?mazmunini-Team final below"
+msgstr "Buferning joriy mazmunini chiqarish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print their full IDs, one for each line"
-msgstr "Ularning töliq ID-larini, har bir qatorga bittadan çiqarish"
+msgstr "Ularning toʻliq ID-larini, har bir qatorga bittadan chiqarish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print their names; after the ID with --ids"
-msgstr "Ularning nomlarini çiqarish; --ids bilan ID undan keyin chiqadi"
+msgstr "Ularning nomlarini chiqarish; --ids bilan ID undan keyin chiqadi"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print this computer's own ID"
-msgstr "Ushbu kompyuterning öz ID-sini çiqarish"
+msgstr "Ushbu kompyuterning oʻz ID-sini chiqarish"
 
 # Machine translation.
 #: src/l10n/help.rs
 msgid "Print version"
-msgstr "Versiyani çiqarish"
+msgstr "Versiyani chiqarish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Print what makes a shell complete these commands"
-msgstr "Bu buyruqlarni töldirish uchun kerakli skriptni çiqarish"
+msgstr "Bu buyruqlarni toʻldirish uchun kerakli skriptni chiqarish"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -2028,41 +2073,41 @@ msgstr "Protokol versiyasi: {version}"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Push the pointer through an edge of the screen to use this device with the mouse and keyboard of this computer. This works once this is on."
-msgstr "Ushbu qurilmadan bu kompyuterning sichqoncha va klaviatura bilan foydalaniş uchun körsatkichni ekran chetidan tashqariga suring. Bu yoqilganda ishlaydi."
+msgstr "Ushbu qurilmadan bu kompyuterning sichqoncha va klaviatura bilan foydalanish uchun koʻrsatkichni ekran chetidan tashqariga suring. Bu yoqilganda ishlaydi."
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/mod.rs
 msgid "Put it all back when the call ends"
-msgstr "Qo'ng'iroq tugaganda hammavironnement? — Qo'ng'iroq tugaganda hamma narsani joyiga qaytarish"
+msgstr "Qoʻngʻiroq tugaganda hammasini joyiga qaytarish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Put the last text a device sent on the clipboard here"
-msgstr "Shu yerga quilma? — Shu yerga quilma yuborgan oxirgi matnni buferga qo'yish"
+msgstr "Qurilma yuborgan oxirgi matnni shu yerdagi buferga qoʻyish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Put what the device copies on the clipboard here"
-msgstr "Shu yerga quilma ko'chirgan matnni buferga qo'yish"
+msgstr "Qurilma nusxalagan narsani shu yerdagi buferga qoʻyish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Put what this device copies on my clipboard"
-msgstr "Shu quilma ko'chirgan luc? — aforementioned? — aforementioned? Final below"
+msgstr "Bu qurilma nusxalagan narsani mening buferimga qoʻyish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Quiet during calls"
-msgstr "Qönğiroqlar davomida jimgina"
+msgstr "Qoʻngʻiroqlar davomida jimgina"
 
 #: src/services/tray/menu.rs
 msgid "Quit"
-msgstr "Çiqiş"
+msgstr "Chiqish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Read and write the phone's SMS here"
-msgstr "Telefonning SMS xabarlarini shu yerdan öqish va yozish"
+msgstr "Telefonning SMS xabarlarini shu yerdan oʻqish va yozish"
 
 # Machine translation.
 #: src/plugins/share/showing.rs
@@ -2091,16 +2136,16 @@ msgstr "{device} dan {file} qabul qilinmoqda"
 
 #: src/api/ui/index.html
 msgid "Refresh"
-msgstr "Yangilaş"
+msgstr "Yangilash"
 
 #: src/api/ui/index.html src/services/pairing.rs src/services/tray/menu.rs
 msgid "Reject"
-msgstr "Rad etiş"
+msgstr "Rad etish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Reject the device's pairing request, or take back the one sent to it"
-msgstr "Qurilmaning juftlash so'rovini rad et Curve? — Qurilmaning juftlash so'rovini rad Curve? Final below"
+msgstr "Qurilmaning juftlash soʻrovini rad etish yoki unga yuborilganini qaytarib olish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Remote Keyboard"
@@ -2109,55 +2154,55 @@ msgstr "Masofaviy klaviatura"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Remove"
-msgstr "Olib tashlaş"
+msgstr "Olib tashlash"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Remove a command"
-msgstr "Buyruqni olib tashlaş"
+msgstr "Buyruqni olib tashlash"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Remove here"
-msgstr "Shu yerdan olib tashlaş"
+msgstr "Shu yerdan olib tashlash"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Remove {address}"
-msgstr "{address} ni olib tashlaş"
+msgstr "{address} ni olib tashlash"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Remove {name}"
-msgstr "{name} ni olib tashlaş"
+msgstr "{name} ni olib tashlash"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Repeat"
-msgstr "Takrorlaş"
+msgstr "Takrorlash"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/plugins/notification/popup.rs
 msgid "Reply"
-msgstr "Javob beriş"
+msgstr "Javob berish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Reply to {name}"
-msgstr "{name} ga javob beriş"
+msgstr "{name} ga javob berish"
 
 # Machine translation.
 #: src/plugins/notification/popup.rs
 msgid "Reply to {name}…"
-msgstr "{name} ga javob beriş…"
+msgstr "{name} ga javob berish…"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Report one, or ask for something"
-msgstr "Bittasini xabar beriş yoki biror narsa soʻrang"
+msgstr "Bittasini xabar berish yoki biror narsa soʻrang"
 
 #: src/api/ui/index.html
 msgid "Right click"
-msgstr "Öng çertiş"
+msgstr "Oʻng chertish"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2171,7 +2216,7 @@ msgstr "Jringlatish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Ring my phone"
-msgstr "Telefonimni jiringlatiş"
+msgstr "Telefonimni jiringlatish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2191,7 +2236,7 @@ msgstr "Bir marta emas, kimdir bu kompyuterga kelguncha jringlatish"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Ring until somebody is here, not once"
-msgstr "Bir marta emas, kimdir shu yerda bo'lguncha jringlatish"
+msgstr "Bir marta emas, kimdir shu yerda boʻlguncha jringlatish"
 
 # Machine translation.
 #: src/services/shortcuts.rs
@@ -2201,16 +2246,16 @@ msgstr "{name} ni jringlatish"
 # Machine translation.
 #: src/services/tray/menu.rs
 msgid "Run a command"
-msgstr "Buyruqni işga tuşiriş"
+msgstr "Buyruqni ishga tushirish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Run command"
-msgstr "Buyruqni işga tuşiriş"
+msgstr "Buyruqni ishga tushirish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Run here what another computer offers"
-msgstr "Boshqa kompyuter taklif qilgan narsani shu yerdan işga tuşiriş"
+msgstr "Boshqa kompyuter taklif qilgan narsani shu yerdan ishga tushirish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2230,7 +2275,7 @@ msgstr "Rust Connect ishlamayapti."
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
-msgstr "Rust Connect bu kompyuterni telefoningiz yoki planshetingizdagi KDE Connect ilovasi bilan, shuningdek KDE Connect yoki GSConnect ishlatadigan boshqa kompyuterlar bilan bogʻlaydi. Hammasi öz tarmogʻingizda qoladi va shifrlanadi."
+msgstr "Rust Connect bu kompyuterni telefoningiz yoki planshetingizdagi KDE Connect ilovasi bilan, shuningdek KDE Connect yoki GSConnect ishlatadigan boshqa kompyuterlar bilan bogʻlaydi. Hammasi oʻz tarmogʻingizda qoladi va shifrlanadi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2245,7 +2290,7 @@ msgstr "SIM"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "SIM to use, as the phone numbers them"
-msgstr "Telefon raqamlar körsatganidek foydalaniladigan SIM"
+msgstr "Telefon raqamlar koʻrsatganidek foydalaniladigan SIM"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2264,7 +2309,7 @@ msgstr "HOLAT"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Save"
-msgstr "Saqlaş"
+msgstr "Saqlash"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2279,7 +2324,7 @@ msgstr "Logni saqlash"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Save {name}"
-msgstr "{name} ni saqlaş"
+msgstr "{name} ni saqlash"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2289,7 +2334,7 @@ msgstr "Saqlandi"
 # Machine translation.
 #: src/cli/commands/report.rs
 msgid "Saved {file}. Look through it before you give it away: the names of files and of what is played can be in it."
-msgstr "Saqlandi {file}. Uni boshqaga berishdan oldin körib chiqing: unda fayl va ijro etilgan narsalarning nomlari bölishi mumkin."
+msgstr "Saqlandi {file}. Uni boshqaga berishdan oldin koʻrib chiqing: unda fayl va ijro etilgan narsalarning nomlari boʻlishi mumkin."
 
 # Machine translation.
 #: src/cli/commands/messages.rs
@@ -2309,133 +2354,133 @@ msgstr "Suhbatlarni qidirish"
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
-msgstr "Telefonning bildirişnomalarini körish va ularga javob berish, hamda uning xabarlarini oʻqish va yozish"
+msgstr "Telefonning bildirishnomalarini koʻrish va ularga javob berish, hamda uning xabarlarini oʻqish va yozish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"
-msgstr "Yuboriş"
+msgstr "Yuborish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Send Clipboard"
-msgstr "Vaqtinçalik xotirani yuboriş"
+msgstr "Vaqtinchalik xotirani yuborish"
 
 #: src/cli/mod.rs
 msgid "Send a message"
-msgstr "Xabar yuboriş"
+msgstr "Xabar yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send a notification's picture with it"
-msgstr "Bildirişnomani uning rasmi bilan birga yuboriş"
+msgstr "Bildirishnomani uning rasmi bilan birga yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send a notification's text, not only its title"
-msgstr "Bildirişnomaning matnini yuboriş, faqat sarlavhasini emas"
+msgstr "Bildirishnomaning matnini yuborish, faqat sarlavhasini emas"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send a ping to a device"
-msgstr "Qurilmaga ping yuboriş"
+msgstr "Qurilmaga ping yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send a text or link"
-msgstr "Matn yoki havola yuboriş"
+msgstr "Matn yoki havola yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send copies a password manager marked as secret, too"
-msgstr "Parol boshqaruvchisi maxfiy deb belgilagan nusxalarni ham yuboriş"
+msgstr "Parol boshqaruvchisi maxfiy deb belgilagan nusxalarni ham yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send files to the device"
-msgstr "Fayllarni qurilmaga yuboriş"
+msgstr "Fayllarni qurilmaga yuborish"
 
 # Machine translation.
 #: src/services/shortcuts.rs
 msgid "Send files to {name}"
-msgstr "{name} ga fayllarni yuboriş"
+msgstr "{name} ga fayllarni yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send files, links or a text to a device"
-msgstr "Fayl, havola yoki matnni qurilmaga yuboriş"
+msgstr "Fayl, havola yoki matnni qurilmaga yuborish"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "Send files, links, text and the clipboard in both directions"
-msgstr "Fayllar, havolalar, matn va buferniIkki? — Fayllar, havolalar, matn va buferniIkki? Final below"
+msgstr "Fayllar, havolalar, matn va buferni ikki tomonga yuborish"
 
 #: src/services/tray/menu.rs
 msgid "Send files…"
-msgstr "Fayllarni yuboriş…"
+msgstr "Fayllarni yuborish…"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send it to this device, without asking"
-msgstr "Uni so'ramay, shu quilma? — uni so'ramay, shu quilma? Final below"
+msgstr "Uni soʻramay, shu qurilmaga yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send no notification less urgent than this"
-msgstr "Shundan kam muhimlikdagi hech qanday bildirişnoma yubormaslik"
+msgstr "Shundan kam muhimlikdagi hech qanday bildirishnoma yubormaslik"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send no notification that goes away after a time of its own"
-msgstr "Vaqti kelganda özi yöqoladigan hech qanday bildirişnoma yubormaslik"
+msgstr "Vaqti kelganda oʻzi yoʻqoladigan hech qanday bildirishnoma yubormaslik"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send notifications only while this computer is locked or has been left alone for 5 minutes"
-msgstr "Bildirişnomalarni faqat shu kompyuter quflanganda yoki 5 daqiqa bösh qoldirilgan holda yuboriş"
+msgstr "Bildirishnomalarni faqat shu kompyuter quflanganda yoki 5 daqiqa boʻsh qoldirilgan holda yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send pages and links from the browser"
-msgstr "Brauzerdan sahifalar va havolalarni yuboriş"
+msgstr "Brauzerdan sahifalar va havolalarni yuborish"
 
 # Machine translation.
 #: src/services/tray/menu.rs
 msgid "Send the clipboard"
-msgstr "Buferni environs? — Buferni environs? Final below"
+msgstr "Buferni yuborish"
 
 # Machine translation.
 #: src/services/shortcuts.rs
 msgid "Send the clipboard to {name}"
-msgstr "Vaqtinçalik xotirani {name} ga yuboriş"
+msgstr "Vaqtinchalik xotirani {name} ga yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send the clipboard, text or a file, to one device"
-msgstr "Buferni, matnni yokiTHEM? — Buferni, matnni yokiTHEM? Final below"
+msgstr "Buferni, matnni yoki faylni bitta qurilmaga yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send them to each other"
-msgstr "Ularni bir-biriga yuboriş"
+msgstr "Ularni bir-biriga yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send this application's notifications"
-msgstr "Shu ilovaning bildirişnomalarini yuboriş"
+msgstr "Shu ilovaning bildirishnomalarini yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send this text"
-msgstr "Shu matnni yuboriş"
+msgstr "Shu matnni yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send this text instead"
-msgstr "Bunun örniga shu matnni yuboriş"
+msgstr "Bunun oʻrniga shu matnni yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send this text to every device"
-msgstr "Shu matnni har bir qurilmaga yuboriş"
+msgstr "Shu matnni har bir qurilmaga yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2445,32 +2490,32 @@ msgstr "Yuborish uchun"
 # Machine translation.
 #: packaging/desktop/rust_connect_send.py
 msgid "Send to device"
-msgstr "Qurilmaga yuboriş"
+msgstr "Qurilmaga yuborish"
 
 # Machine translation.
 #: packaging/desktop/rust_connect_send.py
 msgid "Send to {device}"
-msgstr "{device} ga yuboriş"
+msgstr "{device} ga yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send what I copied to this device"
-msgstr "Nimani nusxalaganimni shu qurilmaga yuboriş"
+msgstr "Nimani nusxalaganimni shu qurilmaga yuborish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Send what I copy to this device"
-msgstr "Nusxalagan narsamni shu qurilmaga yuboriş"
+msgstr "Nusxalagan narsamni shu qurilmaga yuborish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send what is copied here to the device"
-msgstr "Bu yerda nusxalanan narsani qurilmaga yuboriş"
+msgstr "Bu yerda nusxalanan narsani qurilmaga yuborish"
 
 # Machine translation.
 #: packaging/desktop/rust-connect-dolphin.desktop
 msgid "Send with Rust Connect"
-msgstr "Rust Connect orqali yuboriş"
+msgstr "Rust Connect orqali yuborish"
 
 # Machine translation.
 #: src/cli/commands/open.rs
@@ -2545,7 +2590,7 @@ msgstr "Yuborildi."
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Set the clipboard content on connected devices"
-msgstr "Ulangan quilma? — Ulangan quilma? Final below"
+msgstr "Ulangan qurilmalarda bufer mazmunini oʻrnatish"
 
 #: src/api/ui/index.html
 msgid "Settings"
@@ -2553,7 +2598,7 @@ msgstr "Sozlamalar"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/DeviceItem.qml
 msgid "Share file"
-msgstr "Faylni ulaşiş"
+msgstr "Faylni ulashish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2563,102 +2608,102 @@ msgstr "Ulashish"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a device's battery"
-msgstr "Qurilmaning batareyasini körsatish"
+msgstr "Qurilmaning batareyasini koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a notification on a device"
-msgstr "Qurilmada bildirişnoma körsatish"
+msgstr "Qurilmada bildirishnoma koʻrsatish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Show a notification on the device"
-msgstr "Qurilmada bildirişnoma körsatish"
+msgstr "Qurilmada bildirishnoma koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a phone's signal, for each SIM"
-msgstr "Telefon signalini har bir SIM uçun körsatish"
+msgstr "Telefon signalini har bir SIM uchun koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a popup for a call on the device"
-msgstr "Qurilmada qo'ng'iroq uchun bildirişnoma ko'rsatish"
+msgstr "Qurilmada qoʻngʻiroq uchun bildirishnoma koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a popup when the device has charged to this much; 0 for none"
-msgstr "Qurilma batareyasi shu darajaga yetganda bildirişnoma körsatish; 0 — hech qachon"
+msgstr "Qurilma batareyasi shu darajaga yetganda bildirishnoma koʻrsatish; 0 — hech qachon"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a popup when the device is fully charged"
-msgstr "Qurilma batareyasi tölik quvvatlanganda bildirişnoma körsatish"
+msgstr "Qurilma batareyasi toʻlik quvvatlanganda bildirishnoma koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show a popup when the device's battery is low"
-msgstr "Qurilma batareyasi quvvati kam bölganda bildirişnoma körsatish"
+msgstr "Qurilma batareyasi quvvati kam boʻlganda bildirishnoma koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show an icon in the desktop's tray"
-msgstr "Masausti trayida belgi körsatish"
+msgstr "Masausti trayida belgi koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show daemon health and device count"
-msgstr "Demon holati va qurilmalar sonini körsatish"
+msgstr "Demon holati va qurilmalar sonini koʻrsatish"
 
 # Machine translation.
 #: src/plugins/share/opening.rs
 msgid "Show in folder"
-msgstr "Papkada körsatish"
+msgstr "Papkada koʻrsatish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Show it there"
-msgstr "Uni u yerda ko'rsatish"
+msgstr "Uni u yerda koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show or change this computer's name, who can find it, and where else it announces itself"
-msgstr "Shu kompyuterning nomini, uni kim topishi mumkinligini va yana qayerda oʻzini eʼlon qilishini körsatish yoki oʻzgartirish"
+msgstr "Shu kompyuterning nomini, uni kim topishi mumkinligini va yana qayerda oʻzini eʼlon qilishini koʻrsatish yoki oʻzgartirish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show or change what is set for a device"
-msgstr "Qurilma uçun nima belgilanganini körsatish yoki oʻzgartirish"
+msgstr "Qurilma uchun nima belgilanganini koʻrsatish yoki oʻzgartirish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show the files being sent and received, or cancel a transfer"
-msgstr "Yuborilayotgan va qabul qilinayotgan fayllarni körsatish yoki uzatishni bekor qilish"
+msgstr "Yuborilayotgan va qabul qilinayotgan fayllarni koʻrsatish yoki uzatishni bekor qilish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show the key and certificate fingerprints of a paired device"
-msgstr "Juftlangan qurilmaning kalit va sertifikat barmoq izlarini körsatish"
+msgstr "Juftlangan qurilmaning kalit va sertifikat barmoq izlarini koʻrsatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show the sound outputs of another computer, or change one"
-msgstr "Boshqa kompyuterning ovoz çiqarish qurilmalarini körsatish yoki birini oʻzgartirish"
+msgstr "Boshqa kompyuterning ovoz chiqarish qurilmalarini koʻrsatish yoki birini oʻzgartirish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show what plays on a device, or control it"
-msgstr "Qurilmada nima ijro etilayotganini körsatiş yoki uni boshqarish"
+msgstr "Qurilmada nima ijro etilayotganini koʻrsatish yoki uni boshqarish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Show what plays on the device as a player of this desktop"
-msgstr "Qurilmada nima ijro etilayotganini ushbu ish stolining pleyeri sifatida körsatiş"
+msgstr "Qurilmada nima ijro etilayotganini ushbu ish stolining pleyeri sifatida koʻrsatish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Show who is calling"
-msgstr "Kim qönğiroq qilayotganini körsatiş"
+msgstr "Kim qoʻngʻiroq qilayotganini koʻrsatish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2673,7 +2718,7 @@ msgstr "Tizimga kirish"
 # Machine translation.
 #: src/services/tray.rs
 msgid "Signal ({sim}): none"
-msgstr "Signal ({sim}): yöq"
+msgstr "Signal ({sim}): yoʻq"
 
 # Machine translation.
 #: src/services/tray.rs
@@ -2683,7 +2728,7 @@ msgstr "Signal ({sim}): 4 dan {bars}, {network}"
 # Machine translation.
 #: src/services/tray.rs
 msgid "Signal: none"
-msgstr "Signal: yöq"
+msgstr "Signal: yoʻq"
 
 # Machine translation.
 #: src/services/tray.rs
@@ -2713,22 +2758,22 @@ msgstr "Biror narsa ishlamayapti"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Sound"
-msgstr "Tovuş"
+msgstr "Tovush"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Sound file"
-msgstr "Tovuş fayli"
+msgstr "Tovush fayli"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Sound this computer makes when the device looks for it; \"\" for the default"
-msgstr "Qurilma uni izlaganda bu kompyuter chiqaradigan tovuş; standart uchun \"\""
+msgstr "Qurilma uni izlaganda bu kompyuter chiqaradigan tovush; standart uchun \"\""
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Sound when this device looks for this computer"
-msgstr "Bu qurilma ushbu kompyuterni izlaganda chiqadigan tovuş"
+msgstr "Bu qurilma ushbu kompyuterni izlaganda chiqadigan tovush"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2738,7 +2783,7 @@ msgstr "Boshlash"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Start Rust Connect from the applications menu, or run <code>rust-connect open</code>: it opens this page signed in."
-msgstr "Rust Connect-ni ilovalar menyusidan ishga tushiring yoki <code>rust-connect open</code> buyrugʼini bajaring: u tizimga kiritilgan holda ushbu sahifani oçadi."
+msgstr "Rust Connect-ni ilovalar menyusidan ishga tushiring yoki <code>rust-connect open</code> buyrugʻini bajaring: u tizimga kiritilgan holda ushbu sahifani ochadi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2748,7 +2793,7 @@ msgstr "Log yozishni boshlash"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Start it. Then do what does not work"
-msgstr "uni uni? — uni ishga tushiring. Keyin ishlam? Final below"
+msgstr "Uni ishga tushiring. Soʻng ishlamayotgan narsani bajaring"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2758,42 +2803,47 @@ msgstr "Holat"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Still in use: close what has the files open and try again."
-msgstr "Hali ishlatilmoqda: fayllarni ochib turgan dasturni yopib, yana urinib köring."
+msgstr "Hali ishlatilmoqda: fayllarni ochib turgan dasturni yopib, yana urinib koʻring."
 
 # Machine translation.
 #: src/api/ui/index.html src/plugins/findthisdevice.rs
 msgid "Stop"
-msgstr "Töxtatish"
+msgstr "Toʻxtatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Stop announcing it to this address"
-msgstr "uni aforementioned? — uni aforementioned? Final below"
+msgstr "Bu manzilga eʼlon qilishni toʻxtatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Stop it ringing instead"
-msgstr "Yoki uni jiringlatishni töxtatish"
+msgstr "Yoki uni jiringlatishni toʻxtatish"
 
 # Machine translation.
 #: src/services/tray/menu.rs
 msgid "Stop ringing"
-msgstr "Jiringlatishni töxtatish"
+msgstr "Jiringlatishni toʻxtatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Stop this computer ringing for a device that looks for it"
-msgstr "uni aforementioned? — uni aforementioned? Final below"
+msgstr "Uni izlayotgan qurilma uchun bu kompyuterning jiringlashini toʻxtatish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Stop using it as a monitor"
-msgstr "uni monitor sifatida aforementioned? — uni monitor sifatida aforementioned? Final below"
+msgstr "Uni monitor sifatida ishlatishni toʻxtatish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "TCP/UDP port"
 msgstr "TCP/UDP port"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televizor"
 
 # Machine translation.
 #: src/cli/output.rs
@@ -2803,7 +2853,12 @@ msgstr "TUR"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
-msgstr "Tab ham ösha yerga ötadi. Shift va Tab bu maydonni tark etadi."
+msgstr "Tab ham oʻsha yerga oʻtadi. Shift va Tab bu maydonni tark etadi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Planshet"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2843,17 +2898,17 @@ msgstr "Toʻliq zaryadlanganda menga xabar bering"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Tell me when it is low"
-msgstr "Batareya quvvati kam bölganida menga xabar bering"
+msgstr "Batareya quvvati kam boʻlganida menga xabar bering"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Test Notification"
-msgstr "Sinov bildirişnoma"
+msgstr "Sinov bildirishnoma"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Text copied on the phone appears here when the phone sends it."
-msgstr "Telefonda nusxa olingan matn telefon yuborganda şu yerda körinadi."
+msgstr "Telefonda nusxa olingan matn telefon yuborganda shu yerda koʻrinadi."
 
 # Machine translation.
 #: src/plugins/share.rs
@@ -2863,7 +2918,7 @@ msgstr "{name} dan matn"
 # Machine translation.
 #: src/plugins/share.rs
 msgid "Text from {name}, on the clipboard"
-msgstr "{name} dan matn, vaqtinçalik xotirada"
+msgstr "{name} dan matn, vaqtinchalik xotirada"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2883,7 +2938,7 @@ msgstr "Matn yuborildi"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Text to put on the clipboard"
-msgstr "Vaqtinçalik xotiraga qöyiladigan matn"
+msgstr "Vaqtinchalik xotiraga qoʻyiladigan matn"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2898,7 +2953,7 @@ msgstr "Bu ishlamadi"
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "That needs a program for remote desktops, such as KRDC."
-msgstr "Buning uchun masofaviy ish stolilar uchun dastur kerak, masalan KRDC."
+msgstr "Buning uchun masofaviy ish stoli dasturi kerak, masalan KRDC."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2913,17 +2968,17 @@ msgstr "Qurilmada uni jiringlatish mumkin"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The device changes the volume here"
-msgstr "Qurilma bu yerdagi ovoz balandligini özgartiradi"
+msgstr "Qurilma bu yerdagi ovoz balandligini oʻzgartiradi"
 
 # Machine translation.
 #: src/plugins/virtualmonitor/server.rs
 msgid "The device could not be told."
-msgstr "Qurilmaga xabar berib bölmadi."
+msgstr "Qurilmaga xabar berib boʻlmadi."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "The device could not show it."
-msgstr "Qurilma uni körsata olmadi."
+msgstr "Qurilma uni koʻrsata olmadi."
 
 # Machine translation.
 #: src/plugins/sftp/mod.rs
@@ -2938,7 +2993,7 @@ msgstr "Qurilma solishtirish uchun kalit bermadi."
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "The device has no program for remote desktops, such as KRDC."
-msgstr "Qurilmada masofaviy ish stolilar uchun dastur yöq, masalan KRDC."
+msgstr "Qurilmada masofaviy ish stoli dasturi yoʻq, masalan KRDC."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -2948,12 +3003,12 @@ msgstr "Qurilma ekrani qanchalik katta ekanini aytmagan."
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The device moves the pointer and types here"
-msgstr "Qurilma bu yerdagi körsatkichni suradi va bu yerga yozadi"
+msgstr "Qurilma bu yerdagi koʻrsatkichni suradi va bu yerga yozadi"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The device points at and turns slides"
-msgstr "Qurilma slaydlarni körsadi va ularni aylantiradi"
+msgstr "Qurilma slaydlarni koʻrsadi va ularni aylantiradi"
 
 # Machine translation.
 #: src/plugins/sftp/mod.rs
@@ -2968,7 +3023,7 @@ msgstr "Qurilma siz ruxsat bergan buyruqlarni ishga tushiradi"
 # Machine translation.
 #: src/plugins/sftp/mod.rs
 msgid "The device's answer cannot be used."
-msgstr "Qurilmaning javobidan foydalanib bölmaydi."
+msgstr "Qurilmaning javobidan foydalanib boʻlmaydi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2993,7 +3048,7 @@ msgstr "Qurilmaning klaviaturasi"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The device's notifications"
-msgstr "Qurilmaning bildirişnomalari"
+msgstr "Qurilmaning bildirishnomalari"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3108,7 +3163,7 @@ msgstr "Bu kompyuter"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This computer has no clipboard to put it on."
-msgstr "uni joylashtirish uchun bu kompyutorda vaqtinçalik xotira yo'q."
+msgstr "Bu kompyuterda uni qoʻyish uchun vaqtinchalik xotira yoʻq."
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -3153,7 +3208,7 @@ msgstr "Ushbu qurilma"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This device cannot show messages here."
-msgstr "Bu qurilma xabarlarni bu yerda ko‘rsata olmaydi."
+msgstr "Bu qurilma xabarlarni bu yerda koʻrsata olmaydi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3168,12 +3223,12 @@ msgstr "Ushbu qurilma bu kompyuterda nima ijro etilayotganini koʻradi va boshqa
 # Machine translation.
 #: src/api/ui/index.html
 msgid "This needs \"Notifications from this computer\" turned on in Settings, which also sends it those shown here."
-msgstr "Buning uchun Sozlamalarda \"Bu kompyuterdan bildirişnomalar\" yoqilishi kerak, u shu yerda koʻrsatilganlarni ham yuboradi."
+msgstr "Buning uchun Sozlamalarda \"Bu kompyuterdan bildirishnomalar\" yoqilishi kerak, u shu yerda koʻrsatilganlarni ham yuboradi."
 
 # Machine translation.
 #: src/plugins/digitizer.rs
 msgid "This program may not make a drawing tablet. See \"The phone's mouse and keyboard do nothing\" in docs/troubleshooting.md."
-msgstr "Bu dastur chizish planşetini yaratmasligi mumkin. docs/troubleshooting.md faylidagi \"Telefon sichqonchasi va klaviaturasi ishlamaydi\" boʻlimiga qarang."
+msgstr "Bu dastur chizish planshetini yaratmasligi mumkin. docs/troubleshooting.md faylidagi \"Telefon sichqonchasi va klaviaturasi ishlamaydi\" boʻlimiga qarang."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3218,7 +3273,7 @@ msgstr "Sinab koʻring"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Turn one plugin on or off for a device"
-msgstr "Qurilma uchun bitta plaginni yoqiş yoki oʻchirish"
+msgstr "Qurilma uchun bitta plaginni yoqish yoki oʻchirish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3228,17 +3283,17 @@ msgstr "Oʻchirildi, chunki tugmalar dialogi yopildi."
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Type on a device"
-msgstr "Qurilmaga yoziş"
+msgstr "Qurilmaga yozish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Type on the device"
-msgstr "Qurilmaga yoziş"
+msgstr "Qurilmaga yozish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Type on the phone with this keyboard"
-msgstr "Bu klaviatura bilan telefonga yoziş"
+msgstr "Bu klaviatura bilan telefonga yozish"
 
 # Machine translation.
 #: src/cli/commands/device.rs
@@ -3272,12 +3327,12 @@ msgstr "Nomaʼlum qoʻngʻiroq qiluvchi"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Unlock it"
-msgstr "Qulfdan chiqariş"
+msgstr "Qulfdan chiqarish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Unlock its screen"
-msgstr "Uning ekranini qulfdan chiqariş"
+msgstr "Uning ekranini qulfdan chiqarish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3296,12 +3351,12 @@ msgstr "{device_id} qurilmasining fayllari uzildi."
 
 #: src/api/ui/index.html
 msgid "Unpair"
-msgstr "Juftlikni bekor qiliş"
+msgstr "Juftlikni bekor qilish"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Unpair a device"
-msgstr "Qurilmadan juftlikni uziş"
+msgstr "Qurilmadan juftlikni uzish"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3356,7 +3411,7 @@ msgstr "Butun sichqonchani ishlatish"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop packaging/desktop/rust-connect.metainfo.xml packaging/plasma/io.github.georgeglarson.RustConnect/metadata.json
 msgid "Use your phone, tablet and other computers from this one"
-msgstr "Telefoningiz, planshet va boshqa kompyutlarni shu kompyuterdan ishlatish"
+msgstr "Telefoningiz, planshetingiz va boshqa kompyuterlarni shu kompyuterdan ishlatish"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3390,12 +3445,12 @@ msgstr "Ovoz balandligi"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Waiting for pairing to complete (up to {seconds}s)..."
-msgstr "Juftlaş tugashini kutilmoqda ({seconds}s gacha)..."
+msgstr "Juftlash tugashini kutilmoqda ({seconds}s gacha)..."
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "What `/bin/sh -c` runs here. Not needed for lock, restart, log out, power off and suspend"
-msgstr "Bu yerda `/bin/sh -c` nimani işga tushiradi. qulflaş, qayta ishga tushirish, tizimdan çıqış, quvvatni öçiriş va kutiş rejimiga ötkazish uçun kerak emas"
+msgstr "Bu yerda `/bin/sh -c` nimani ishga tushiradi. qulflash, qayta ishga tushirish, tizimdan chiqish, quvvatni oʻchirish va kutish rejimiga oʻtkazish uchun kerak emas"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3405,17 +3460,17 @@ msgstr "Buyruq qatorini nima bilan davom ettirish mumkin. Shellar buni ishlatadi
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What a new command runs"
-msgstr "Yangi buyruq nimani işga tushiradi"
+msgstr "Yangi buyruq nimani ishga tushiradi"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What happened since this page was opened"
-msgstr "Bu sahifa ochilganidan beri nima boʼldi"
+msgstr "Bu sahifa ochilganidan beri nima boʻldi"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What is copied on one can be pasted on the other"
-msgstr "Birida köchirilgan narsa boshqasida qoyilishi mumkin"
+msgstr "Birida koʻchirilgan narsani boshqasiga qoʻyish mumkin"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3425,12 +3480,12 @@ msgstr "U slaydlarga ishora qilganda nimani suradi:"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What it runs, as in a terminal"
-msgstr "U terminaldagi kabi nimani işga tushiradi"
+msgstr "U terminaldagi kabi nimani ishga tushiradi"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "What it says. Can be left out when a file goes with it"
-msgstr "U nimani aytadi. Fayl ham birga yuborilganda boʼsh qoldirilishi mumkin"
+msgstr "U nimani aytadi. Fayl ham birga yuborilganda boʻsh qoldirilishi mumkin"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3440,12 +3495,12 @@ msgstr "\"Ping!\" oʻrniga u nimani koʻrsatadi"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What plays on this device is a player of this desktop: media keys, panel, lock screen"
-msgstr "Bu qurilmada öynayotgan nima — bu ish stolining pleyeri: media tugmalari, panel, ekran qufli"
+msgstr "Bu qurilmada oʻynayotgan nima — bu ish stolining pleyeri: media tugmalari, panel, ekran qufli"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "What tells you of a kind of event: popup, sound, both or nothing, and a sound file if you like (call=both:/path/ring.ogg)"
-msgstr "Hodisa turi haqida xabar beruvchi narsa: bildirişnoma, tovush, ikkalasi yoki hech biri, xohlasangiz tovush fayli ham (call=both:/path/ring.ogg)"
+msgstr "Hodisa turi haqida xabar beruvchi narsa: bildirishnoma, tovush, ikkalasi yoki hech biri, xohlasangiz tovush fayli ham (call=both:/path/ring.ogg)"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3460,7 +3515,7 @@ msgstr "Qurilma slaydlarga ishora qilganda nimani suradi"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "What the device shows"
-msgstr "Qurilma nimani koʼrsatadi"
+msgstr "Qurilma nimani koʻrsatadi"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3470,7 +3525,7 @@ msgstr "Bu yerda yozgan narsa u yerda yoziladi"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "What {name} runs"
-msgstr "{name} nimani işga tushiradi"
+msgstr "{name} nimani ishga tushiradi"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3480,7 +3535,7 @@ msgstr "Qayerga"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Whether they are mounted whenever the device connects is set under Settings."
-msgstr "Qurilma har safar ulanganda ular ulanishi yoki ulanmasligi Sozlamalar bölimida belgilanadi."
+msgstr "Qurilma har safar ulanganda ular ulanishi yoki ulanmasligi Sozlamalar boʻlimida belgilanadi."
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3495,7 +3550,7 @@ msgstr "Roʻyxat compound qaysisi. Standart: ish."
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Which player. Default: the one that plays"
-msgstr "Qaysi pleyer. Standart: öynayotgani"
+msgstr "Qaysi pleyer. Standart: oʻynayotgani"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3505,7 +3560,7 @@ msgstr "U jiringlayotgan payt:"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Who is calling is shown here"
-msgstr "Kim chaqirayotgani shu yerda koʼrsatiladi"
+msgstr "Kim chaqirayotgani shu yerda koʻrsatiladi"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3520,7 +3575,7 @@ msgstr "Qurilmaning xabarlaridagi odamlarni kimning kontaktlari nomlaydi"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "With the GSConnect extension, for <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> and <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome and its relatives</a>. It works with this program once this is on."
-msgstr "GSConnect kengaytmasi orqali <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> va <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome va unga öxshashlar</a> uchun. Bu yoqilgandan keyin u bu dastur bilan ishlaydi."
+msgstr "GSConnect kengaytmasi orqali <a href=\"https://addons.mozilla.org/firefox/addon/gsconnect/\" target=\"_blank\" rel=\"noopener\">Firefox</a> va <a href=\"https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec\" target=\"_blank\" rel=\"noopener\">Chrome va unga oʻxshashlar</a> uchun. Bu yoqilgandan keyin u bu dastur bilan ishlaydi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3535,17 +3590,17 @@ msgstr "Matnlari bilan, faqat sarlavhasi emas"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
-msgstr "Fayl bölmasa, bu ish stolining öz tovuşi böladi. \"Tinchlantirish\" ularning hammasini jim qiladi."
+msgstr "Fayl boʻlmasa, bu ish stolining oʻz tovushi boʻladi. \"Tinchlantirish\" ularning hammasini jim qiladi."
 
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "Xabarni yozish uçun ishlatiladigan dastur"
+msgstr "Xabarni qaysi qurilma bilan yozish"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Your desktop may be asking you for the keys now."
-msgstr "Ish stolingiz hozir sizdan tugmalarni sörayotgan bölishi mumkin."
+msgstr "Ish stolingiz hozir sizdan tugmalarni soʻrayotgan boʻlishi mumkin."
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3560,7 +3615,7 @@ msgstr "qizil nuqta"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "also when a shared text ends with one"
-msgstr "ulaşilgan matn biri bilan tugasa ham"
+msgstr "ulashilgan matn biri bilan tugasa ham"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3570,12 +3625,12 @@ msgstr "elektr chaqnash"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "an incoming pairing request is pending; --json cannot prompt for confirmation — compare the verification key (it is on the device record) and re-run with --yes"
-msgstr "kiruvchi juftlaş sörovi kutilmoqda; --json tasdiqlash uçun söra olmaydi — tasdiqlash kalitini taqqoslang (u qurilma yozuvida bor) va --yes bilan qayta işga tushiring"
+msgstr "kiruvchi juftlash soʻrovi kutilmoqda; --json tasdiqlash uchun soʻra olmaydi — tasdiqlash kalitini taqqoslang (u qurilma yozuvida bor) va --yes bilan qayta ishga tushiring"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "an incoming pairing request is pending; re-run with --yes to accept it non-interactively"
-msgstr "kiruvchi juftlaş sörovi kutilmoqda; uni özaro taʼsirsiz qabul qilish uçun --yes bilan qayta işga tushiring"
+msgstr "kiruvchi juftlash soʻrovi kutilmoqda; uni oʻzaro taʼsirsiz qabul qilish uchun --yes bilan qayta ishga tushiring"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3590,12 +3645,12 @@ msgstr "javob berildi, {seconds} s"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "as it is"
-msgstr "öz holicha"
+msgstr "oʻz holicha"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "bottom edge"
-msgstr "pastki çekka"
+msgstr "pastki chekka"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/commands/share.rs
@@ -3605,27 +3660,27 @@ msgstr "bekor qilindi"
 # Machine translation.
 #: src/cli/client.rs
 msgid "cannot reach daemon at {url}: {why}"
-msgstr "{url} manzilidagi demonga boğlanib bölmaydi: {why}"
+msgstr "{url} manzilidagi demonga bogʻlanib boʻlmaydi: {why}"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "cannot read --config {path}: {why}"
-msgstr "--config {path} ni oʼqib bölmaydi: {why}"
+msgstr "--config {path} ni oʻqib boʻlmaydi: {why}"
 
 # Machine translation.
 #: src/cli/mod.rs
 msgid "cannot read the API key file {path}: {why}"
-msgstr "API kalit fayli {path} ni oʼqib bölmaydi: {why}"
+msgstr "API kalit fayli {path} ni oʻqib boʻlmaydi: {why}"
 
 # Machine translation.
 #: src/cli/commands/messages.rs src/cli/commands/share.rs
 msgid "cannot read {path}: {why}"
-msgstr "{path} ni oʼqib bölmaydi: {why}"
+msgstr "{path} ni oʻqib boʻlmaydi: {why}"
 
 # Machine translation.
 #: src/cli/commands/messages.rs src/cli/commands/report.rs
 msgid "cannot write {path}: {why}"
-msgstr "{path} ga yozib bölmaydi: {why}"
+msgstr "{path} ga yozib boʻlmaydi: {why}"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3635,7 +3690,7 @@ msgstr "standart"
 # Machine translation.
 #: src/cli/commands/notifications.rs
 msgid "dismiss"
-msgstr "yopiş"
+msgstr "yopish"
 
 # Machine translation.
 #: src/api/ui/index.html src/cli/commands/share.rs
@@ -3655,7 +3710,7 @@ msgstr "muvaffaqiyatsiz"
 # Machine translation.
 #: src/cli/client.rs
 msgid "failed reading response from {url}: {why}"
-msgstr "{url} dan javobni oʼqib bölmaydi: {why}"
+msgstr "{url} dan javobni oʻqib boʻlmaydi: {why}"
 
 # Machine translation.
 #: src/cli/commands/share.rs
@@ -3705,7 +3760,7 @@ msgstr "demon ishlayaptimi? systemctl --user status rust-connect"
 # Machine translation.
 #: src/cli/commands/device.rs
 msgid "it offers no command '{wanted}'"
-msgstr "u '{wanted}' buyruğini taklif qilmaydi"
+msgstr "u '{wanted}' buyrugʻini taklif qilmaydi"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -3715,12 +3770,12 @@ msgstr "u hech qanday chiqish haqida xabar bermaydi"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "it was cancelled on this computer"
-msgstr "u şu kompyuterda bekor qilindi"
+msgstr "u shu kompyuterda bekor qilindi"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "it was cancelled on this computer."
-msgstr "u şu kompyuterda bekor qilindi."
+msgstr "u shu kompyuterda bekor qilindi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3750,12 +3805,12 @@ msgstr "javoblanmagan qoʻngʻiroq"
 # Machine translation.
 #: src/api/ui/index.html src/cli/commands/sound.rs
 msgid "muted"
-msgstr "ovzisiz"
+msgstr "ovozsiz"
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "never, a popup has a button for it"
-msgstr "hech qachon, uchun bildirişnoma tugmasi bor"
+msgstr "hech qachon, uchun bildirishnoma tugmasi bor"
 
 # Machine translation.
 #: src/cli/commands/messages.rs
@@ -3805,7 +3860,7 @@ msgstr "yoʻq"
 # Machine translation.
 #: src/api/ui/index.html src/cli/commands.rs
 msgid "not kept; pair again to see it"
-msgstr "eslab qolinmagan; koʻrish uchun qayta juftlaşing"
+msgstr "eslab qolinmagan; koʻrish uchun qayta juftlashing"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3855,7 +3910,7 @@ msgstr "yoqiq, ehtimol ish stoli tugmalarni soʻrayapti"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "pairing timed out after {seconds}s — the phone's pairing window closes after ~30s; run `rust-connect pair {device_id}` again to retry"
-msgstr "juftlaş {seconds}s dan keyin vaqti tugadi — telefonning juftlaş oynasi ~30s dan keyin yopiladi; qayta urinish uchun `rust-connect pair {device_id}` ni yana ishga tushiring"
+msgstr "juftlash {seconds}s dan keyin vaqti tugadi — telefonning juftlash oynasi ~30s dan keyin yopiladi; qayta urinish uchun `rust-connect pair {device_id}` ni yana ishga tushiring"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -3865,7 +3920,7 @@ msgstr "pauza qilingan"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;planshet;xabarlar;xabarnomalar;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -3885,7 +3940,7 @@ msgstr "jiringladi"
 # Machine translation.
 #: src/cli/commands/notifications.rs
 msgid "reply"
-msgstr "javob beriş"
+msgstr "javob berish"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3895,7 +3950,7 @@ msgstr "oʻng chet"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "ringing"
-msgstr "jiringlmoqda"
+msgstr "jiringlamoqda"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3910,7 +3965,7 @@ msgstr "bir nechtasi «{wanted}» deb ataladi: roʻyxatdagi kalitdan foydalaning
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "several devices are connected, and no popup can ask which: use --device"
-msgstr "bir nechta qurilma ulangan va qaysini belgilash uchun bildirişnoma chiqmaydi: --device dan foydalaning"
+msgstr "bir nechta qurilma ulangan va qaysini belgilash uchun bildirishnoma chiqmaydi: --device dan foydalaning"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3920,7 +3975,7 @@ msgstr "API kaliti fayli {path} boʻsh"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "the accept did not complete the pairing — the daemon reported '{status}'. The request most likely expired and an outgoing pairing was started instead; check the phone, and run `rust-connect unpair {device_id}` if it shows an unexpected request."
-msgstr "qabul qilish juftlaşni yakunlamadi — demon «{status}» deb xabar berdi. Soʻrov muddati tugab ketgan boʻlishi mumkin, aksincha oʻzidan chiquvchi juftlaş boshlandi; telefonni tekshiring va u kutilmagan soʻrov koʻrsatsa, `rust-connect unpair {device_id}` ni ishga tushiring."
+msgstr "qabul qilish juftlashni yakunlamadi — demon «{status}» deb xabar berdi. Soʻrov muddati tugab ketgan boʻlishi mumkin, aksincha oʻzidan chiquvchi juftlash boshlandi; telefonni tekshiring va u kutilmagan soʻrov koʻrsatsa, `rust-connect unpair {device_id}` ni ishga tushiring."
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -3975,12 +4030,12 @@ msgstr "roʻyxat"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "the mouse pointer"
-msgstr "siçqoncha koʻrsatkichi"
+msgstr "sichqoncha koʻrsatkichi"
 
 # Machine translation.
 #: src/cli/commands.rs
 msgid "the pairing request from {device_id} is no longer pending — its ~25s window closed; ask the phone to send it again, then re-run"
-msgstr "{device_id} dan kelgan juftlaş soʻrovi endi kutilmayapti — uning ~25s oynasi yopildi; telefondan uni yana yuborishni soʻrang, keyin qayta ishga tushiring"
+msgstr "{device_id} dan kelgan juftlash soʻrovi endi kutilmayapti — uning ~25s oynasi yopildi; telefondan uni yana yuborishni soʻrang, keyin qayta ishga tushiring"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -4005,7 +4060,7 @@ msgstr "kiritish uchun hech narsa yoʻq"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "this computer has no clipboard to put it on"
-msgstr "bu kompyuterning uni joylash uchun vaqtinçalik xotirasi yoʻq"
+msgstr "bu kompyuterning uni joylash uchun vaqtinchalik xotirasi yoʻq"
 
 # Machine translation.
 #: src/cli/commands.rs
@@ -4094,8 +4149,8 @@ msgstr "{count} ta ajratilgan (`rust-connect notify-apps` qarang)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} monitor emas."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} endi monitor emas."
 
 # Machine translation.
 #: src/plugins/share/showing.rs
@@ -4130,7 +4185,7 @@ msgstr "{name} ({count} ta xabar)"
 # Machine translation.
 #: src/services/pairing.rs
 msgid "{name} could not pair"
-msgstr "{name} juftlaşa olmadi"
+msgstr "{name} juftlasha olmadi"
 
 # Machine translation.
 #: src/services/device_popups.rs
@@ -4165,7 +4220,7 @@ msgstr "{name} ulanmagan"
 # Machine translation.
 #: src/services/pairing.rs src/services/tray/menu.rs
 msgid "{name} wants to pair"
-msgstr "{name} juftlaşmoqchi"
+msgstr "{name} juftlashmoqchi"
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs

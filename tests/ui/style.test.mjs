@@ -78,7 +78,7 @@ test('red means removal', () => {
   }
   // In the script: the Remove of an offered command and the Remove of an address.
   assert.equal(script.match(/danger/g).length, 2);
-  assert.match(script, /button\(tr\('Remove'\), \(b\) => saveCommand\(key, null, \[\], b\), 'danger'\)/);
+  assert.match(script, /button\(tr\('Remove'\), \(b\) => change\(null, \[\], b\), 'danger'\)/);
   assert.match(script, /remove\.className = 'danger';\s*remove\.textContent = tr\('Remove'\)/);
 });
 
@@ -162,4 +162,99 @@ test('options of a feature that is off keep their contrast', () => {
     if (!/feature|read-lock|fieldset/.test(selector)) continue;
     assert.doesNotMatch(body, /opacity|filter/, selector.trim());
   }
+});
+
+// ---- Chinese review: spacing and the narrow layout
+
+// The declarations a selector gets from the rules at the top level of the
+// style sheet, or from those inside the @media block named.
+function declared(selector, media) {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  let sheet = bare;
+  if (media) {
+    const start = bare.indexOf(`@media ${media} {`);
+    assert.ok(start >= 0, media);
+    let depth = 0, i = bare.indexOf('{', start);
+    for (; i < bare.length; i++) {
+      if (bare[i] === '{') depth++;
+      else if (bare[i] === '}' && --depth === 0) break;
+    }
+    sheet = bare.slice(bare.indexOf('{', start) + 1, i);
+  } else {
+    sheet = bare.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+  }
+  const out = {};
+  for (const [, selectors, body] of sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!selectors.split(',').map((s) => s.trim().replace(/\s+/g, ' ')).includes(selector)) continue;
+    for (const [, prop, value] of body.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) out[prop] = value.trim();
+  }
+  return out;
+}
+
+const narrow = (selector) => declared(selector, '(max-width: 800px)');
+
+test('a section heading in a pane or in a feature\'s options has room below it', () => {
+  const room = (selector) => parseFloat(declared(selector)['margin-bottom'] ?? '0');
+  assert.ok(room('.tab-pane > h4') > 0, 'in a pane');
+  assert.ok(room('.feature-options > h4') > 0, 'in a feature\'s options');
+  // The headings named are such headings.
+  assert.match(markup, /id="pane-files"[^>]*>\s*<h3>Files<\/h3>\s*<h4>Send files to the device<\/h4>/);
+  assert.match(markup, /<fieldset class="feature-options">\s*<h4>Folder for received files<\/h4>/);
+});
+
+test('on a narrow screen a device row is one line: its name and state', () => {
+  assert.equal(narrow('.device-item').display, 'flex');
+  assert.equal(narrow('.device-item')['flex-wrap'], 'wrap');
+  assert.equal(narrow('.device-item .device-id').display, 'none');
+  assert.equal(narrow('.device-item .badge.type').display, 'none');
+  // A pairing's key still shows, on a line of its own.
+  assert.equal(narrow('.device-item .pair-key')['flex-basis'], '100%');
+});
+
+test('on a narrow screen the ID of a device whose name is not alone in the list shows', () => {
+  assert.equal(narrow('.device-item.same-name .device-id').display, 'block');
+});
+
+test('the selected device\'s type shows at every width: only the list hides it', () => {
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/display:\s*none/.test(body)) continue;
+    for (const selector of selectors.split(',').map((s) => s.trim())) {
+      // Those that can match its badge, `badge type`, or the line it is in.
+      const last = selector.split(/[\s>+~]+/).at(-1);
+      if (/^(\.badge|\.type)+$|^#selected-device-badges$/.test(last)) assert.match(selector, /^\.device-item /, selector);
+    }
+  }
+});
+
+test('on a narrow screen a feature\'s description is a full line under its title', () => {
+  assert.equal(narrow('.feature-about')['flex-basis'], '100%');
+  // On a wide one its text ends at the card's edge.
+  assert.equal(declared('.feature-about')['text-align'], 'end');
+});
+
+// ---- Chinese review, round 3
+
+test('the touchpad says its two sentences as one centred block, the second under the first', () => {
+  const pad = declared('.touchpad');
+  assert.equal(pad['flex-direction'], 'column');
+  assert.equal(pad['text-align'], 'center');
+  // The second sentence is an element of its own, so the column puts it under.
+  assert.match(markup, /<div id="touchpad" class="touchpad">[^<]+<span>[^<]+<\/span><\/div>/);
+});
+
+test('what the sidebar has after the device list is one block, last in the sidebar, with no doubled gap once moved', () => {
+  assert.match(markup, /<div id="device-list">Loading\.\.\.<\/div>\s*(?:<!--[^>]*-->\s*)?<div id="sidebar-more">\s*<details id="computer"/);
+  assert.match(markup, /<\/details>\s*<\/div>\s*<\/div>\s*<div class="main">/);
+  // Its own top margin would double the gap its border already makes.
+  assert.equal(narrow('.layout > #sidebar-more > :first-child')['margin-top'], '0');
+});
+
+test('on a narrow screen the pane is as tall as what is in it, so This computer and Help follow it', () => {
+  assert.equal(narrow('.main').flex, 'none');
+});
+
+test('the event log has one space after a time, from its text; other rows keep the gap', () => {
+  assert.equal(declared('#event-log .log-entry .log-time')['margin-inline-end'], '0');
+  assert.ok(parseFloat(declared('.log-time')['margin-inline-end']) > 0);
 });

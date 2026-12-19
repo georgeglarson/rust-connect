@@ -542,6 +542,11 @@ msgstr "Samanlikn denne koden med den som vert vist på telefonen."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Berre datamaskinar; telefonar tar tekst."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Kopla til"
 
@@ -646,6 +651,11 @@ msgstr "Daemon:  ok (oppe {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Stasjonær datamaskin"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Eining"
 
@@ -696,6 +706,16 @@ msgstr "Ladar ut"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Kopla frå"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Fråkopla"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Funnen"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1189,6 +1209,11 @@ msgid "Known problems and what to do"
 msgstr "Kjente problem og kva du skal gjere"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Berbar"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Største kopierte fil eller bilete å sende eller hente"
@@ -1329,8 +1354,8 @@ msgstr "Låg: alle saman"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, eit kopiert bilete på mest 100 MB (berre datamaskinar; telefonar tar tekst)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, eit kopiert bilete på mest 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1496,6 +1521,11 @@ msgstr "Ny melding"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Neste"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Neste lysbilete"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1862,6 +1892,11 @@ msgstr "Para med {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Parar"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Paringsførespurnad ventar"
 
@@ -1899,6 +1934,11 @@ msgstr "Set på pause det som spelar her medan eininga ringjer"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Set på pause det som spelar her medan telefonen er i bruk"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1970,6 +2010,11 @@ msgstr "Trykk på denne tasten etter teksten; gjenta det for fleire"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Førre"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Førre lysbilete"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2789,6 +2834,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP-port"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "TV"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TYPE"
@@ -2797,6 +2847,11 @@ msgstr "TYPE"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab går dit òg. Shift og Tab forlèt dette feltet."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Nettbrett"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3857,7 +3912,7 @@ msgstr "satt på pause"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;nettbrett;meldingar;varslingar;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4086,8 +4141,8 @@ msgstr "{count} sette til side (sjå `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} er ikkje ein skjerm."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} er ikkje lenger ein skjerm."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

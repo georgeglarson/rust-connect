@@ -538,6 +538,11 @@ msgstr "Porovnejte tento kód s kódem zobrazeným na vašem telefonu"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Porovnejte tento kód s kódem zobrazeným na vašem telefonu."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Pouze počítače; telefony přebírají text."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Připojit"
@@ -552,9 +557,10 @@ msgstr "Připojit přes Bluetooth"
 msgid "Connect over the network"
 msgstr "Připojit přes síť"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Connected"
-msgstr "Připojená"
+msgstr "Připojeno"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -642,6 +648,11 @@ msgstr "Démon:  ok (běží {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Stolní počítač"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Zařízení"
 
@@ -692,6 +703,16 @@ msgstr "Vybíjí se"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Odpojit"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Odpojeno"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Nalezeno"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1182,6 +1203,11 @@ msgid "Known problems and what to do"
 msgstr "Známé problémy a co s nimi dělat"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Notebook"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Největší zkopírovaný soubor nebo obrázek k odeslání nebo stažení"
@@ -1322,8 +1348,8 @@ msgstr "Nízká: všechny"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, zkopírovaný obrázek nejvýše 100 MB (pouze počítače; telefony přebírají text)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, zkopírovaný obrázek nejvýše 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1489,6 +1515,11 @@ msgstr "Nová zpráva"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Následující"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Další snímek"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1855,6 +1886,11 @@ msgstr "Spárováno se zařízením {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Párování"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Čeká se na žádost o spárování"
 
@@ -1891,6 +1927,11 @@ msgstr "Pozastavit to, co tu hraje, dokud zařízení zvoní"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Pozastaví to, co tu hraje, dokud se telefon používá"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1961,6 +2002,11 @@ msgstr "Stiskněte tuto klávesu za textem; pro další ji stiskněte znovu"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Předchozí"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Předchozí snímek"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2778,6 +2824,11 @@ msgid "TCP/UDP port"
 msgstr "Port TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Televize"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TYP"
@@ -2786,6 +2837,11 @@ msgstr "TYP"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Také se do něj dostanete klávesou Tab. Shift+Tab pole opustí."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tablet"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3844,7 +3900,7 @@ msgstr "pozastaveno"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;zprávy;upozornění;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4073,8 +4129,8 @@ msgstr "Nastaveno zvlášť: {count} (viz `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} není monitor."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} už není monitor."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, functions, queueSource } from './world.mjs';
+import { world, functions, queueSource, timedOut } from './world.mjs';
 
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -39,7 +39,7 @@ function open(answer) {
     logEvent() {},
   });
   // The queue and the helpers the section shares with the settings.
-  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'markRefused', 'accepted', 'putBack')}\n${section}`, ctx);
+  vm.runInContext(`${sayInSource}\n${queueSource}\n${functions('beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack')}\n${section}`, ctx);
   return { ctx, el, asked, later };
 }
 
@@ -187,7 +187,9 @@ test('a box used by keyboard keeps the focus through its save, a name saved with
 
 test('after two Enter saves in a row only the newer takes the keyboard back, and nothing does once the section is closed', async () => {
   const answers = [];
-  const p = open(() => new Promise((r) => answers.push(() => r(desk))));
+  // As the daemon answers: with the alert whose sound file is saved.
+  const held = { ...desk, alerts: { call: { popup: true, sound: true, sound_file: '/b.ogg' } } };
+  const p = open(() => new Promise((r) => answers.push(() => r(held))));
   vm.runInContext(functions('enterSaves'), p.ctx);
   const body = {};
   Object.assign(p.ctx.document, { body, activeElement: body });
@@ -404,7 +406,7 @@ function alertsWorld(alert) {
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
   vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -619,7 +621,7 @@ test('an address removed by keyboard hands the focus to the next Remove, or to A
   assert.equal(doc.activeElement, p.el('add-address'));
 });
 
-test('a saved sound file shows what was sent, also where an element has a part of its own', async () => {
+test('a saved sound file shows what the daemon answered, also where an element has a part of its own', async () => {
   const w = world();
   // In a browser `part` is the element's DOMTokenList, not a place for a word.
   const make = w.doc.createElement;
@@ -629,14 +631,14 @@ test('a saved sound file shows what was sent, also where an element has a part o
   Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'markRefused', 'accepted', 'putBack');
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const file = w.els['computer-alerts'].children[0].parts.file;
   file.value = 'b.ogg';
-  w.ctx.fetchAPI = async (method, path, body) => ({ data: { ...computer, alerts: { ping: body?.alerts?.ping ?? alert } } });
+  w.ctx.fetchAPI = async () => ({ data: { ...computer, alerts: { ping: { ...alert, sound_file: '/sounds/b.ogg' } } } });
   await file.onchange();
-  assert.equal(file.value, 'b.ogg');
-  assert.equal(file.shown, 'b.ogg');
+  assert.equal(file.value, '/sounds/b.ogg');
+  assert.equal(file.shown, '/sounds/b.ogg');
 });
 
 test('a computer save clears the line when it starts, and a refused name is marked invalid until it is saved', async () => {
@@ -720,7 +722,7 @@ test('an address added and timed out that the daemon kept is in the next add', a
       puts.push(body.addresses);
       held = body.addresses;
       // The first is made, but its answer never comes.
-      if (puts.length === 1) { const e = new Error('The daemon did not answer in 30 seconds.'); throw e; }
+      if (puts.length === 1) throw timedOut();
     }
     return { ...desk, addresses: held };
   });
@@ -757,7 +759,7 @@ test('a refused computer save says so and puts the box back before the read afte
   await saving;
 });
 
-test('a computer save refused after the section was opened again marks nothing and goes to the Log', async () => {
+test('a computer save refused after the section was opened again goes to the Log, and the field back to the daemon\'s', async () => {
   const answers = [];
   const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
   const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
@@ -783,6 +785,206 @@ test('a computer save refused after the section was opened again marks nothing a
   assert.equal(events.length, 1);
   assert.equal(events[0][0], 'API_ERROR');
   assert.match(events[0][1], /too long/);
-  (await next()).ok(desk);
+  (await next()).ok({ ...desk, name: 'den' });
   await again;
+  assert.equal(name.value, 'den', 'what the daemon has');
+  assert.ok(!name.refused);
+  assert.equal(name['attr_aria-invalid'], undefined);
+  assert.equal(p.ctx.beingUsed(name), false);
+});
+
+// ---- CodeRabbit on #185 and the panels after it: a save answered in a
+// later opening, and the read after a save that failed
+
+// The section opened, with each answer after that given by hand.
+async function byHand() {
+  const answers = [];
+  const p = open((method) => new Promise((ok, no) => answers.push({ method, ok, no })));
+  const next = async () => { while (!answers.length) await tick(); return answers.shift(); };
+  const opening = p.ctx.saveComputer();
+  (await next()).ok(desk);
+  await opening;
+  const name = p.el('computer-name');
+  name.type = 'text';
+  const tray = p.el('computer-tray');
+  tray.type = 'checkbox';
+  return { p, next, name, tray, status: p.el('computer-status') };
+}
+// Closed and opened again; resolves to the new opening's read.
+async function reopen(p) {
+  p.el('computer').open = false;
+  await p.ctx.saveComputer();
+  p.el('computer').open = true;
+  return p.ctx.saveComputer();
+}
+
+test('a name saved in an earlier opening shows as the daemon has it in the next, unmarked and not in use', async () => {
+  const { p, next, name } = await byHand();
+  // Refused once, so marked.
+  name.value = 'x'.repeat(40);
+  const refused = p.ctx.saveComputer({ name: name.value }, name);
+  (await next()).no(new Error('too long'));
+  (await next()).ok(desk);
+  await refused;
+  assert.equal(name['attr_aria-invalid'], 'true');
+  // Sent trimmed, as the field's onchange does.
+  name.value = ' box ';
+  const saving = p.ctx.saveComputer({ name: 'box' }, name);
+  const again = reopen(p);
+  const put = await next();
+  assert.equal(put.method, 'PUT');
+  await tick();
+  // Nothing can be typed there before its own read, which waits for the save.
+  assert.equal(p.el('computer-form').disabled, true);
+  put.ok({ ...desk, name: 'box' });
+  await saving;
+  assert.equal(p.el('computer-form').disabled, true);
+  assert.equal(name.value, 'box');
+  assert.equal(name.shown, 'box');
+  assert.ok(!name.refused);
+  assert.equal(name['attr_aria-invalid'], undefined);
+  assert.equal(p.ctx.beingUsed(name), false);
+  // So what the daemon has later reaches it.
+  (await next()).ok({ ...desk, name: 'den' });
+  await again;
+  assert.equal(name.value, 'den');
+  assert.equal(p.el('computer-form').disabled, false);
+});
+
+test('a name saved in an earlier opening is shown as the daemon answered, not as it was sent', async () => {
+  const { p, next, name } = await byHand();
+  name.value = 'box';
+  const saving = p.ctx.saveComputer({ name: 'box' }, name);
+  const again = reopen(p);
+  (await next()).ok({ ...desk, name: 'Box' });
+  await saving;
+  (await next()).no(new Error('it said no'));
+  await again;
+  assert.equal(name.value, 'Box');
+  assert.equal(name.shown, 'Box');
+});
+
+test('a name typed with spaces whose save timed out but which the daemon kept loses its mark; the failure stays said', async () => {
+  const { p, next, name, status } = await byHand();
+  name.value = ' study ';
+  const saving = p.ctx.saveComputer({ name: 'study' }, name);
+  (await next()).no(timedOut());
+  const read = await next();
+  assert.equal(name['attr_aria-invalid'], 'true', 'marked while the read is out');
+  assert.equal(status.textContent, timedOut().message);
+  read.ok({ ...desk, name: 'study' });
+  assert.equal(await saving, false);
+  assert.equal(name.value, 'study');
+  assert.equal(name.shown, 'study');
+  assert.ok(!name.refused);
+  assert.equal(name['attr_aria-invalid'], undefined);
+  assert.equal(status.textContent, timedOut().message);
+});
+
+test('a name that differs from what the daemon kept is left as typed, and stays marked', async () => {
+  const { p, next, name } = await byHand();
+  name.value = 'study';
+  const saving = p.ctx.saveComputer({ name: 'study' }, name);
+  (await next()).no(timedOut());
+  (await next()).ok({ ...desk, name: 'den' });
+  assert.equal(await saving, false);
+  assert.equal(name.value, 'study');
+  assert.equal(name.shown, 'desk');
+  assert.ok(name.refused);
+  assert.equal(name['attr_aria-invalid'], 'true');
+});
+
+test('a sound file whose save timed out but which the daemon kept loses its mark', async () => {
+  let fail = false;
+  let now = { popup: true, sound: true, sound_file: '/sounds/a.ogg' };
+  const p = open((method, body) => {
+    const sent = body?.alerts?.ping;
+    if (sent) {
+      now = sent;
+      if (fail) throw timedOut();
+    }
+    return { ...desk, alerts: { ping: now } };
+  });
+  await p.ctx.saveComputer();
+  const file = p.el('computer-alerts').children[0].parts.file;
+  file.type = 'text';
+  file.value = '/sounds/b.ogg';
+  fail = true;
+  await file.onchange();
+  assert.equal(file.value, '/sounds/b.ogg');
+  assert.equal(file.shown, '/sounds/b.ogg');
+  assert.ok(!file.refused);
+  assert.equal(file['attr_aria-invalid'], undefined);
+});
+
+test('a name still being saved waits for its own answer, even one that matches it', async () => {
+  const { p, next, name, tray } = await byHand();
+  name.value = 'study';
+  p.ctx.markRefused(name);
+  tray.checked = false;
+  const box = p.ctx.saveComputer({ tray: false }, tray);
+  const naming = p.ctx.saveComputer({ name: 'study' }, name);
+  // The box's answer comes while the name waits its turn.
+  (await next()).ok({ ...desk, tray: false, name: 'study' });
+  await box;
+  assert.equal(name.shown, 'desk', 'not taken from another answer');
+  assert.equal(name['attr_aria-invalid'], 'true');
+  (await next()).ok({ ...desk, tray: false, name: 'study' });
+  await naming;
+  assert.equal(name.shown, 'study');
+  assert.equal(name['attr_aria-invalid'], undefined);
+});
+
+test('a box refused after the section was opened again goes back, also when the read after fails', async () => {
+  const { p, next, tray } = await byHand();
+  tray.checked = false;
+  const saving = p.ctx.saveComputer({ tray: false }, tray);
+  const again = reopen(p);
+  (await next()).no(new Error('read-only'));
+  (await next()).no(timedOut());
+  await saving;
+  (await next()).no(timedOut());
+  await again;
+  assert.equal(tray.checked, true);
+});
+
+test('a refused name being corrected stays as typed, even where only its spaces differ from the daemon\'s', async () => {
+  const { p, next, name, tray } = await byHand();
+  name.value = 'study';
+  const refused = p.ctx.saveComputer({ name: 'study' }, name);
+  (await next()).no(timedOut());
+  (await next()).no(timedOut());
+  await refused;
+  assert.ok(name.refused);
+  name.value = 'study ';
+  tray.checked = false;
+  const box = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).ok({ ...desk, name: 'study', tray: false });
+  await box;
+  assert.equal(name.value, 'study ');
+});
+
+test('a name being typed keeps its spaces when another save is answered', async () => {
+  const { p, next, name, tray } = await byHand();
+  // Not saved: only typed, a space after what the daemon has.
+  name.value = 'desk ';
+  tray.checked = false;
+  const box = p.ctx.saveComputer({ tray: false }, tray);
+  (await next()).ok({ ...desk, tray: false });
+  await box;
+  assert.equal(name.value, 'desk ');
+  assert.equal(name.shown, 'desk');
+});
+
+test('a failed save stays failed whatever the read after it shows; the box shows what the daemon has', async () => {
+  for (const held of [true, false]) {
+    const { p, next, tray, status } = await byHand();
+    tray.checked = false;
+    const saving = p.ctx.saveComputer({ tray: false }, tray);
+    (await next()).no(timedOut());
+    (await next()).ok({ ...desk, tray: held });
+    assert.equal(await saving, false);
+    assert.equal(status.textContent, timedOut().message);
+    assert.equal(tray.checked, held);
+  }
 });

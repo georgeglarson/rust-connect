@@ -545,6 +545,11 @@ msgstr "Упоредите овај код са оним који је прик�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Само рачунари; телефони примају текст."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Повежи"
 
@@ -558,9 +563,10 @@ msgstr "Повежи преко Bluetooth"
 msgid "Connect over the network"
 msgstr "Повежи преко мреже"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Connected"
-msgstr "Повезани"
+msgstr "Повезан"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -649,6 +655,11 @@ msgstr "Демон:  ок (ради {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Стони рачунар"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Уређај"
 
@@ -700,6 +711,16 @@ msgstr "Пражни се"
 msgid "Disconnect"
 msgstr "Прекини везу"
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Неповезан"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Откривен"
+
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
 msgstr "Одбаци"
@@ -726,7 +747,7 @@ msgstr "Преузимања"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Drag here to move its pointer. Click, hold and scroll as usual."
-msgstr "Превуците овдје да бисте поми Avatar"
+msgstr "Превуците овдје да бисте помјерили показивач. Кликните, држите и клизите као и обично."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -955,7 +976,7 @@ msgstr "Нека GSConnect додатак за Firefox, Chrome и слично �
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
-msgstr "Нека радна површина пита за комбинације типки које звоне уређај, шаљу му клипборд и tako даље (Plasma, GNOME, Hyprland). Другдје, вежите наредбе попут `rust-connect ring NAME` у подешавањима радне површине"
+msgstr "Нека радна површина пита за комбинације типки које звоне уређај, шаљу му клипборд и тако даље (Plasma, GNOME, Hyprland). Другдје, вежите наредбе попут `rust-connect ring NAME` у подешавањима радне површине"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1160,7 +1181,7 @@ msgstr "KRDP је завршио, али није рекао зашто."
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Keep a detailed log, to attach to a report of something that does not work"
-msgstr "Води детаљан дневник, да би га приложио изви announce"
+msgstr "Води детаљан дневник, да се приложи извјештају о нечему што не ради"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1191,6 +1212,11 @@ msgstr "Тастери за зазвоњавање уређаја, слање к
 #: src/api/ui/index.html
 msgid "Known problems and what to do"
 msgstr "Познати проблеми и шта учинити"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Лаптоп"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1279,7 +1305,7 @@ msgstr "Излистава познате уређаје"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "List the applications whose notifications a device is sent, or change one"
-msgstr "Излистава програме чија сеGY séquences..."
+msgstr "Излистај програме чија се обавјештења шаљу уређају, или промијени један"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1333,8 +1359,8 @@ msgstr "Низко: све"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, копирана слика највише 100 MB (само рачунари; телефони примају текст)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, копирана слика највише 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1502,6 +1528,11 @@ msgstr "Нова порука"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Сљедећи"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Сљедећи слајд"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1868,6 +1899,11 @@ msgstr "Упарено са {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Упаривање"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Захтјев за упаривање на чекању"
 
@@ -1905,6 +1941,11 @@ msgstr "Паузирај оно што се овдје пушта док уре�
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Паузира оно што се овдје пушта док је телефон у употреби"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Телефон"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1977,6 +2018,11 @@ msgstr "Притисните овај тастер након текста; по
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Претходно"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Претходни слајд"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2329,7 +2375,7 @@ msgstr "Пошаљи поруку"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send a notification's picture with it"
-msgstr "Пoshaљи и слику обавјештења"
+msgstr "Пошаљи и слику обавјештења"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2378,7 +2424,7 @@ msgstr "Пошаљи фајлове…"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Send it to this device, without asking"
-msgstr "Пoshaљи то на овај уређај, без питања"
+msgstr "Пошаљи то на овај уређај, без питања"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2799,6 +2845,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP порт"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "ТВ"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "ТИП"
@@ -2807,6 +2858,11 @@ msgstr "ТИП"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab прелази и тамо. Shift и Tab напуштају ово поље."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Таблет"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2891,12 +2947,12 @@ msgstr "Текст за стављање у клипборд"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "That did not arrive: {error}"
-msgstr "To није стигло: {error}"
+msgstr "То није стигло: {error}"
 
 # Machine translation.
 #: src/cli/commands/open.rs src/services/tray.rs
 msgid "That did not work"
-msgstr "To није функционисало"
+msgstr "То није функционисало"
 
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
@@ -3056,7 +3112,7 @@ msgstr "Телефон га чува"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "The phone sends its level when it connects and when it changes. How long it lasts is shown once its level has changed a few times."
-msgstr "Телефон шаље свој ниво када се повеже и када се ниво промјени. Колiko то траје, приказује се након што се његов ниво неколико пута промјени."
+msgstr "Телефон шаље свој ниво када се повеже и када се ниво промјени. Колико то траје, приказује се након што се његов ниво неколико пута промјени."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3081,7 +3137,7 @@ msgstr "Цео миш се враћа Escape-ом."
 # Machine translation.
 #: src/services/finding.rs
 msgid "There are many devices on this network that it is not paired with. Paired devices still connect."
-msgstr "На овој мрежи има много уређаја с којima није упарен. Упарени уређаји се и даље повезују."
+msgstr "На овој мрежи има много уређаја с којима није упарен. Упарени уређаји се и даље повезују."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3126,7 +3182,7 @@ msgstr "Сертификат овог рачунара (SHA-256): {fingerprint}"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "This computer's outputs once the call is answered"
-msgstr "Излази овог рачунара након што се позiv одговори"
+msgstr "Излази овог рачунара након што се позив одговори"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3253,9 +3309,10 @@ msgstr "Куцано на {device_id}."
 msgid "Unauthorized (401)"
 msgstr "Неовлашћено (401)"
 
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Unknown"
-msgstr "непознато"
+msgstr "Непознато"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3868,7 +3925,7 @@ msgstr "паузирано"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "телефон;android;tablet;sms;обавјештења;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;телефон;таблет;обавјештења;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -3913,7 +3970,7 @@ msgstr "неколико се зове „{wanted}“: употребите кљ
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "several devices are connected, and no popup can ask which: use --device"
-msgstr "повезano је више уређаја, а nema обавјештења које би питало који: користите --device"
+msgstr "повезано је више уређаја, а нема обавјештења које би питало који: користите --device"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3958,7 +4015,7 @@ msgstr "сат уређаја и овог рачунара разликују с
 # Machine translation.
 #: src/api/ui/index.html
 msgid "the device's clock and this computer's are more than half an hour apart."
-msgstr "сат уређаја и овог рачунара разликују се за više од пола сата."
+msgstr "сат уређаја и овог рачунара разликују се за више од пола сата."
 
 # Machine translation.
 #: src/cli/commands/messages.rs
@@ -4097,8 +4154,8 @@ msgstr "{count} издвојено (види `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} није монитор."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} више није монитор."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

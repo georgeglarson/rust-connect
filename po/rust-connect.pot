@@ -436,6 +436,10 @@ msgid "Compare this code with the one shown on your phone."
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr ""
 
@@ -520,6 +524,10 @@ msgid "Daemon:  ok (up {uptime})"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Device"
 msgstr ""
 
@@ -561,6 +569,14 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Disconnect"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Discovered"
 msgstr ""
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
@@ -959,6 +975,10 @@ msgstr ""
 msgid "Known problems and what to do"
 msgstr ""
 
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr ""
+
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr ""
@@ -1072,7 +1092,7 @@ msgid "Low: all of them"
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
+msgid "MB, a copied picture 100 MB at most"
 msgstr ""
 
 #: src/cli/mod.rs
@@ -1209,6 +1229,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Next"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Next slide"
 msgstr ""
 
 #: src/api/ui/index.html
@@ -1508,6 +1532,10 @@ msgid "Paired with {device_id}."
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr ""
 
@@ -1537,6 +1565,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Phone"
 msgstr ""
 
 #: packaging/desktop/rust-connect.desktop
@@ -1597,6 +1629,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "Previous"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Previous slide"
 msgstr ""
 
 #: src/cli/mod.rs
@@ -2267,12 +2303,20 @@ msgstr ""
 msgid "TCP/UDP port"
 msgstr ""
 
+#: src/api/ui/index.html
+msgid "TV"
+msgstr ""
+
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr ""
 
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "Tablet"
 msgstr ""
 
 #: src/cli/mod.rs
@@ -3308,7 +3352,7 @@ msgid "{count} set apart (see `rust-connect notify-apps`)"
 msgstr ""
 
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
+msgid "{device_id} is no longer a monitor."
 msgstr ""
 
 #: src/plugins/share/showing.rs

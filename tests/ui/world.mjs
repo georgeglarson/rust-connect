@@ -15,16 +15,34 @@ export const functions = (...names) => names.map((name) => {
   return page.slice(start, page.indexOf('\n        }\n', start) + 11);
 }).join('\n');
 
+// Puts nodes under a parent, as the DOM does: out of where they were.
+function adopt(doc, parent, nodes) {
+  for (const child of nodes) {
+    if (!child || typeof child !== 'object') continue;
+    // A moved node loses the focus.
+    if (child.parent && child.contains?.(doc.activeElement)) doc.activeElement = doc.body;
+    if (child.parent) child.parent.children = child.parent.children.filter((c) => c !== child);
+    child.parent = parent;
+  }
+  return nodes;
+}
+
 // An element as far as the page uses one; `focus` moves the document's focus.
 export function node(doc, extra = {}) {
   const classes = new Set();
   const el = {
     style: {}, dataset: {}, children: [], textContent: '', value: '', disabled: false,
     classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); }, contains: (name) => classes.has(name) },
-    append(...c) { for (const child of c) if (child && typeof child === 'object') child.parent = this; this.children.push(...c); },
+    // As the DOM does: a node is in one place, so adding it moves it. It is
+    // taken out first: `children` is a new list after that.
+    append(...c) { const moved = adopt(doc, this, c); this.children.push(...moved); },
+    prepend(...c) { const moved = adopt(doc, this, c); this.children.unshift(...moved); },
+    after(...c) { const p = this.parent; if (!p) return; const moved = adopt(doc, p, c); p.children.splice(p.children.indexOf(this) + 1, 0, ...moved); },
+    get parentElement() { return this.parent ?? null; },
     appendChild(c) { this.append(c); },
     replaceChildren(...c) {
       if (this.children.some((child) => child.contains?.(doc.activeElement))) doc.activeElement = doc.body;
+      for (const child of this.children) child.parent = null;
       this.children = [];
       this.append(...c);
     },
@@ -49,6 +67,10 @@ const queueAt = page.indexOf('// One queue for the daemon');
 export const queueSource = 'let settingsResets = 0;\n'
   + page.slice(queueAt, page.indexOf('\n        }\n', page.indexOf('function queueAPI(')) + 11);
 
+// What a device is and where it stands, as the page says them, and shownAs:
+// run in a context, after any tr it should use is in place.
+export const deviceTables = page.slice(page.indexOf('const DEVICE_TYPES = {'), page.indexOf("// Where each plugin's card sits"));
+
 export function world(extra = {}) {
   const doc = {};
   doc.body = node(doc);
@@ -61,6 +83,7 @@ export function world(extra = {}) {
   const ctx = vm.createContext({
     tr, currentDeviceId: 'd', logEvent() {}, setTimeout, AbortSignal, document: doc,
     fetchAPI: async () => { throw new Error('it said no'); },
+    pendingAdds: new Map(), // the page's own, beside addCommand
     ...extra,
   });
   let queued = false;
@@ -71,6 +94,8 @@ export function world(extra = {}) {
   };
   return { doc, els, ctx, node: (more) => node(doc, more), run };
 }
+// What a request the daemon never answered ends with.
+export const timedOut = () => new Error('The daemon did not answer in 30 seconds.');
 export const red = (el) => el.classList.contains('error');
 
 export function commandWorld() {

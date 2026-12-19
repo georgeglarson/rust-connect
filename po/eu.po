@@ -547,6 +547,11 @@ msgstr "Alderatu kode hau zure telefonoan erakusitakoarekin."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Ordenagailuak bakarrik; telefonoek testua hartzen dute."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "Konektatu"
 
@@ -651,6 +656,11 @@ msgstr "Daimona:  ona (iraupen {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Mahaigaineko ordenagailua"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Gailua"
 
@@ -701,6 +711,16 @@ msgstr "Hustatzen"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Deskonektatu"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Deskonektatuta"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Aurkituta"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1194,6 +1214,11 @@ msgid "Known problems and what to do"
 msgstr "Ezagutzen diren arazoak eta zer egin behar"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Eramangarria"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "Kopiatutako fitxategi edo irudiaren gehienezko neurria, bidaltzeko edo hartzeko"
@@ -1334,8 +1359,8 @@ msgstr "Txikia: denak"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, kopiatutako argazkia 100 MB-ko gehienez (ordenagailuak bakarrik; telefonoek testua hartzen dute)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, kopiatutako argazkia 100 MB-koa gehienez"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1501,6 +1526,11 @@ msgstr "Mezu berria"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Hurrengoa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Hurrengo diapositiba"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1867,6 +1897,11 @@ msgstr "{device_id} gailuarekin parekatuta."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Parekatzen"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Parekatzeko eskaria zain"
 
@@ -1903,6 +1938,11 @@ msgstr "Pausatu hemen jotzen dagoena gailuak dei-doinua jo bitartean"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Telefonoa erabiltzen dagoenean hemen jotzen dagoena pausatzen du"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefonoa"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1974,6 +2014,11 @@ msgstr "Sakatu tekl hau, testuaren ondoren; errepikatu gehiago josteko"
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Aurrekoa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Aurreko diapositiba"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2793,6 +2838,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP ataka"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "Telebista"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "MOTA"
@@ -2801,6 +2851,11 @@ msgstr "MOTA"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab ere horra joaten da. Shift eta Tab eremu honetatik irten."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Tableta"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3861,7 +3916,7 @@ msgstr "pausatuta"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "phone;android;tablet;sms;notifications;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefonoa;tableta;mezuak;jakinarazpenak;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4090,8 +4145,8 @@ msgstr "{count} apartatuta (ikusi `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} ez da monitorea."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} jada ez da monitorea."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

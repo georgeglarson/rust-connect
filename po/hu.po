@@ -541,6 +541,11 @@ msgstr "Hasonlítsa össze ezt a kódot a telefonon látható kóddal"
 msgid "Compare this code with the one shown on your phone."
 msgstr "Hasonlítsa össze ezt a kódot a telefonon látható kóddal."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "Csak számítógépek; a telefonok szöveget fogadnak."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "Kapcsolódás"
@@ -645,6 +650,11 @@ msgstr "Démon:  rendben (fut {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "Asztali számítógép"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "Eszköz"
 
@@ -695,6 +705,16 @@ msgstr "Kisütés"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "Leválasztás"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "Leválasztva"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "Felfedezve"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -1186,6 +1206,11 @@ msgid "Known problems and what to do"
 msgstr "Ismert problémák és teendők"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "Laptop"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "A legnagyobb másolható fájl vagy kép, amelyet küldeni vagy fogadni lehet"
@@ -1326,8 +1351,8 @@ msgstr "Alacsony: mindegyik"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, a másolt kép legfeljebb 100 MB (csak számítógépek; a telefonok szöveget fogadnak)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, a másolt kép legfeljebb 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1494,6 +1519,11 @@ msgstr "Új üzenet"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "Következő"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "Következő dia"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1860,6 +1890,11 @@ msgstr "Párosítva ezzel: {device_id}."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "Párosítás folyamatban"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "Párosítási kérés függőben"
 
@@ -1896,6 +1931,11 @@ msgstr "Itt szóló hang szüneteltetése, amíg az eszköz cseng"
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "Itt szóló hang szüneteltetése, amíg a telefont használják"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "Telefon"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1966,6 +2006,11 @@ msgstr "Nyomja le ezt a billentyűt a szöveg után; továbbiakhoz ismételje me
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "Előző"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "Előző dia"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2784,6 +2829,11 @@ msgid "TCP/UDP port"
 msgstr "TCP/UDP port"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "TV"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "TÍPUS"
@@ -2792,6 +2842,11 @@ msgstr "TÍPUS"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "A Tab oda is elvisz. A Shift és a Tab kilép ebből a mezőből."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "Táblagép"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3525,7 +3580,7 @@ msgstr "Fájl nélkül az asztal saját hangja szól. A „Ne zavarj” minden h
 # Machine translation.
 #: src/cli/commands/open.rs
 msgid "Write the message with"
-msgstr "Melyik alkalmazással írja meg az üzenetet"
+msgstr "Melyik eszközzel írja meg az üzenetet"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3850,7 +3905,7 @@ msgstr "szüneteltetve"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "telefon;android;tablet;sms;értesítések;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;telefon;táblagép;értesítések;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4079,8 +4134,8 @@ msgstr "{count} elkülönítve (lásd: `rust-connect notify-apps`)"
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} nem monitor."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} már nem monitor."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

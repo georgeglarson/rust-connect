@@ -76,7 +76,7 @@ pub async fn start_virtual_monitor(
         ("device_id" = String, Path, description = "Device unique identifier")
     ),
     responses(
-        (status = 200, description = "The device is no monitor any more", body = ApiResponse<MonitorStatus>),
+        (status = 200, description = "The device is no longer a monitor", body = ApiResponse<MonitorStatus>),
         (status = 401, description = "Invalid or missing API key", body = ApiError),
     ),
     security(("api_key" = []))

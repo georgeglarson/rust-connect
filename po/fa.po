@@ -539,6 +539,11 @@ msgstr "این کد را با کدی که روی تلفنتان نشان داد�
 msgid "Compare this code with the one shown on your phone."
 msgstr "این کد را با کدی که روی تلفنتان نشان داده می‌شود بسنجید."
 
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "تنها رایانه‌ها؛ تلفن‌ها متن می‌گیرند."
+
 #: src/api/ui/index.html
 msgid "Connect"
 msgstr "وصل شدن"
@@ -643,6 +648,11 @@ msgstr "دیمن:  ok (آپ‌تایم {uptime})"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "رایانهٔ رومیزی"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "افزاره"
 
@@ -693,6 +703,16 @@ msgstr "در حال تخلیه"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "قطع اتصال"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "قطع شده"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "پیدا شده"
 
 # Machine translation.
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
@@ -1187,6 +1207,11 @@ msgid "Known problems and what to do"
 msgstr "مشکلات شناخته‌شده و آنچه باید کرد"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "لپ‌تاپ"
+
+# Machine translation.
 #: src/cli/mod.rs
 msgid "Largest copied file or picture to send or take"
 msgstr "بزرگ‌ترین پرونده یا تصویر کپی‌شده که فرستاده یا گرفته می‌شود"
@@ -1328,8 +1353,8 @@ msgstr "کم: همهٔ آن‌ها"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB، تصویر کپی‌شده حداکثر 100 MB (تنها رایانه‌ها؛ تلفن‌ها متن می‌گیرند)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB، تصویر کپی‌شده حداکثر 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1498,6 +1523,11 @@ msgstr "پیام جدید"
 #: src/api/ui/index.html
 msgid "Next"
 msgstr "بعدی"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Next slide"
+msgstr "اسلاید بعدی"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1868,6 +1898,11 @@ msgstr "با {device_id} جفت شد."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Pairing"
+msgstr "در حال جفت شدن"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Pairing Request Pending"
 msgstr "درخواست جفت کردن در انتظار است"
 
@@ -1905,6 +1940,11 @@ msgstr "مکث آنچه در این‌جا پخش می‌شود، تا هنگا�
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "آنچه در این‌جا پخش می‌شود را تا هنگام استفاده از تلفن مکث می‌کند"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "تلفن"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1979,6 +2019,11 @@ msgstr "این کلید را پس از متن بزنید؛ برای نویسه�
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "قبلی"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "اسلاید قبلی"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2809,6 +2854,11 @@ msgid "TCP/UDP port"
 msgstr "درگاه TCP/UDP"
 
 # Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "تلویزیون"
+
+# Machine translation.
 #: src/cli/output.rs
 msgid "TYPE"
 msgstr "نوع"
@@ -2817,6 +2867,11 @@ msgstr "نوع"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab هم آنجا می‌رود. Shift و Tab از این فیلد بیرون می‌رود."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "رایانک"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3876,7 +3931,7 @@ msgstr "مکث"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "تلفن؛android؛رایانک؛پیامک؛آگاهی؛kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;تلفن;رایانک;پیامک;آگاهی;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4105,8 +4160,8 @@ msgstr "{count} کنار گذاشته‌شده (ببینید `rust-connect notif
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} نمایشگر نیست."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} دیگر نمایشگر نیست."
 
 # Machine translation.
 #: src/plugins/share/showing.rs

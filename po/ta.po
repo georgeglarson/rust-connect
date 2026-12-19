@@ -206,7 +206,7 @@ msgstr "Android-இல், அங்குள்ள கே.டீ.யீ. கன
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Announce it to this IP address or host name too, for a device on a VPN or a network that blocks broadcasts"
-msgstr "VPN-இல் உள்ள சாதனம் அல்லது ஒளிபரவல்களைத் தடுக்கும் பிணையத்தில் உள்ள சாதனத்திற்காக, இந்த IP முகவரி அல்லதுஓம்பunர் பெயருக்கும் osob[this] isto அறிவி"
+msgstr "VPN-இல் உள்ள அல்லது ஒளிபரப்புகளைத் தடுக்கும் பிணையத்தில் உள்ள சாதனத்திற்காக, இந்த IP முகவரிக்கும் அல்லது புரவலன் பெயருக்கும் அறிவி"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -541,6 +541,11 @@ msgstr "இந்தக் குறியீட்டை உங்கள் த
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Computers only; phones take text."
+msgstr "கணினிகள் மட்டும்; தொலைபேசிகள் உரையை எடுக்கும்."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Connect"
 msgstr "இணை"
 
@@ -645,6 +650,11 @@ msgstr "டீமன்: சரி ({uptime} நேரம் இயங்கி�
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Desktop"
+msgstr "மேசைக் கணினி"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Device"
 msgstr "சாதனம்"
 
@@ -695,6 +705,16 @@ msgstr "ஆற்றல் குறைகிறது"
 #: src/api/ui/index.html
 msgid "Disconnect"
 msgstr "இணைப்பைத் துண்டு"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Disconnected"
+msgstr "இணைப்பு இல்லை"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Discovered"
+msgstr "கண்டறியப்பட்டது"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Dismiss"
@@ -951,7 +971,7 @@ msgstr "Firefox, Chrome போன்றவற்றின் GSConnect நீட
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Have the desktop ask you for keys that ring a device, send it the clipboard and so on (Plasma, GNOME, Hyprland). Elsewhere, bind commands like `rust-connect ring NAME` in the desktop's settings"
-msgstr "மேசை உங்களிடம் சாதனத்தை ஒலிக்கும் விச/CEகளைக் கேட்பதாக, அதற்கு பிடிப்புப்பலக/CEையை அனுப்புவதாக மற்றும் பலவாறு செய்யச் செய்ய (Plasma, GNOME, Hyprland). மற்ற இடங்களில், `rust-connect ring NAME` போன்ற கட்டள/CEைகளை மேச/CEaimomer lui"
+msgstr "சாதனத்தை ஒலிக்கச் செய்யும், அதற்குப் பிடிப்புப்பலகையை அனுப்பும் மற்றும் பல விசைகளை மேசை உங்களிடம் கேட்கட்டும் (Plasma, GNOME, Hyprland). மற்ற இடங்களில், `rust-connect ring NAME` போன்ற கட்டளைகளை மேசையின் அமைப்புகளில் இணைக்கவும்"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1006,7 +1026,7 @@ msgstr "{on}-இல் உள்வரும் அழைப்பு"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "Incoming pairing request from {device_id}."
-msgstr "{device_id}-இலிருந்து இணைப்பு Logistic"
+msgstr "{device_id}-இலிருந்து இணைப்புக் கோரிக்கை வந்துள்ளது."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1181,12 +1201,17 @@ msgstr "விசைப்பலகை குறுக்குவழிகள�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Keys that ring a device, send it the clipboard, run its commands and more."
-msgstr "சாதனத்தை ஒலிக்கச் செய்யும்,ылаах/CE்கு பிடிப்புப்ப/CEklasting..."
+msgstr "சாதனத்தை ஒலிக்கச் செய்யும், அதற்குப் பிடிப்புப்பலகையை அனுப்பும், அதன் கட்டளைகளை இயக்கும் விசைகளும் மேலும் பலவும்."
 
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Known problems and what to do"
 msgstr "அறியப்பட்ட சிக்கல்களும், அவற்றுக்கு என்ன செய்வதும்"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Laptop"
+msgstr "மடிக்கணினி"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1329,8 +1354,8 @@ msgstr "குறைந்தது: அனைத்தும்"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "MB, a copied picture 100 MB at most (computers only; phones take text)"
-msgstr "MB, நகலெடுக்கப்பட்ட படம் அதிகபட்சம் 100 MB (கணினிகள் மட்டும்; தொலைபேசிகள் உரையை எடுக்கும்)"
+msgid "MB, a copied picture 100 MB at most"
+msgstr "MB, நகலெடுக்கப்பட்ட படம் அதிகபட்சம் 100 MB"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1500,6 +1525,11 @@ msgstr "அடுத்தது"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Next slide"
+msgstr "அடுத்த பக்கம்"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "No SIM"
 msgstr "SIM இல்லை"
 
@@ -1585,7 +1615,7 @@ msgstr "எந்த சாதனமும் இணைக்கப்படவ�
 # Machine translation.
 #: src/plugins/virtualmonitor.rs
 msgid "No port is free."
-msgstr "வெற்றுப் ப-ort இல்லை."
+msgstr "காலியான போர்ட் எதுவும் இல்லை."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1605,7 +1635,7 @@ msgstr "சாதனம் இணைந்திருக்கும்போ�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "None is sent while \"do not disturb\" is on here."
-msgstr "இங்கு \"தொந்தரவு செய்யாதே\" இருக்கும்போது எத ARR..."
+msgstr "இங்கு \"தொந்தரவு செய்யாதே\" இயங்கும்போது எதுவும் அனுப்பப்படாது."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1700,7 +1730,7 @@ msgstr "பழைய செய்திகள்"
 # Machine translation.
 #: src/cli/commands.rs
 msgid "On Android the pairing request arrives as a silent notification — check the notification shade."
-msgstr "ஆண்ட்ராய்டில் இணைப்புக் Chor..."
+msgstr "ஆண்ட்ராய்டில் இணைப்புக் கோரிக்கை ஒலியில்லாத அறிவிப்பாக வரும் — அறிவிப்புப் பலகத்தைப் பாருங்கள்."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1840,7 +1870,7 @@ msgstr "சாதனத்தை இணை…"
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Pair request"
-msgstr "இணைப்புக் கோரிக்கை"
+msgstr "ஜோடியாக்கக் கோரிக்கை"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -1850,7 +1880,7 @@ msgstr "ஒரு சாதனத்துடன் இணை (சரிபா�
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Paired"
-msgstr "இணைக்கப்பட்டுள்ளது"
+msgstr "ஜோடியாக்கப்பட்டது"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1861,6 +1891,11 @@ msgstr "இணைக்கப்பட்ட சாதனங்கள் எப�
 #: src/cli/commands.rs
 msgid "Paired with {device_id}."
 msgstr "{device_id} உடன் இணைக்கப்பட்டது."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Pairing"
+msgstr "ஜோடியாக்குகிறது"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1900,6 +1935,11 @@ msgstr "சாதனம் ஒலிக்கும்போது இங்க�
 #: src/api/ui/index.html
 msgid "Pauses what plays here while the phone is in use"
 msgstr "தொலைபேசி பயன்படுத்தப்படும்போது இங்கே இயங்குவதை இடைநிறுத்தும்"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Phone"
+msgstr "தொலைபேசி"
 
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
@@ -1970,6 +2010,11 @@ msgstr "உரைக்குப் பின் இந்த விசையை
 #: src/api/ui/index.html
 msgid "Previous"
 msgstr "முந்தையது"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Previous slide"
+msgstr "முந்தைய பக்கம்"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -2226,7 +2271,7 @@ msgstr "Rust Connect இயங்கவில்லை."
 # Machine translation.
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "Rust Connect links this computer with the KDE Connect app on your phone or tablet, and with other computers that run KDE Connect or GSConnect. Everything stays on your own network and is encrypted."
-msgstr "Rust Connect இந்தக் கணினியை உங்கள் தொலைபேசி அல்லது டேப்லெட்டிலுள்ள KDE Connect செயலியுடனும், KDE Connect அல்லது GSConnect இயங்கும் மற்ற கணினிகளுடனும் இணைக்கிறது. Dosis..."
+msgstr "Rust Connect இந்தக் கணினியை உங்கள் தொலைபேசி அல்லது டேப்லெட்டிலுள்ள KDE Connect செயலியுடனும், KDE Connect அல்லது GSConnect இயங்கும் மற்ற கணினிகளுடனும் இணைக்கிறது. அனைத்தும் உங்கள் சொந்தப் பிணையத்திலேயே இருக்கும், மறையாக்கமும் செய்யப்படும்."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2787,7 +2832,12 @@ msgstr "அதைத் திரையாகப் பயன்படுத்�
 # Machine translation.
 #: src/cli/mod.rs
 msgid "TCP/UDP port"
-msgstr "TCP/UDP ப-ort"
+msgstr "TCP/UDP போர்ட்"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "TV"
+msgstr "தொலைக்காட்சி"
 
 # Machine translation.
 #: src/cli/output.rs
@@ -2798,6 +2848,11 @@ msgstr "வகை"
 #: src/api/ui/index.html
 msgid "Tab goes there too. Shift and Tab leaves this field."
 msgstr "Tab-உம் அங்கே செல்கிறது. Shift-ஐயும் Tab-ஐயும் அழுத்தினால் இந்தப் புலத்தை விட்டுச் செல்கிறது."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Tablet"
+msgstr "டேப்லெட்"
 
 # Machine translation.
 #: src/cli/mod.rs
@@ -3528,7 +3583,7 @@ msgstr "அவர்களின் உரையுடன், தலைப்ப
 # Machine translation.
 #: src/api/ui/index.html
 msgid "Without a file it is the desktop's own sound. \"Do not disturb\" keeps all of them quiet."
-msgstr "கோப்பு இல்லாமல், அது மேசையின் சொந்த ஒலி. \"தொலர்கை\" அவற்றை அனைத்தையும் ஒலியில்லாமல் வைக்கும்."
+msgstr "கோப்பு இல்லாமல், அது மேசையின் சொந்த ஒலி. \"தொந்தரவு செய்யாதே\" அவை அனைத்தையும் ஒலியில்லாமல் வைக்கும்."
 
 # Machine translation.
 #: src/cli/commands/open.rs
@@ -3858,7 +3913,7 @@ msgstr "இடைநிறுத்தப்பட்டது"
 # Machine translation.
 #: packaging/desktop/rust-connect.desktop
 msgid "phone;android;tablet;sms;notifications;kdeconnect;"
-msgstr "தொலைபேசி;android;தட்டுச்சாதனம்;sms;அறிவிப்புகள்;kdeconnect;"
+msgstr "phone;android;tablet;sms;notifications;kdeconnect;தொலைபேசி;டேப்லெட்;அறிவிப்புகள்;"
 
 # Machine translation.
 #: src/cli/commands/sound.rs
@@ -4087,8 +4142,8 @@ msgstr "{count} தவிர்க்கப்பட்டவை (`rust-connect 
 
 # Machine translation.
 #: src/cli/commands/device.rs
-msgid "{device_id} is no monitor."
-msgstr "{device_id} ஒரு திரையாக இல்லை."
+msgid "{device_id} is no longer a monitor."
+msgstr "{device_id} இனி திரையாக இல்லை."
 
 # Machine translation.
 #: src/plugins/share/showing.rs
