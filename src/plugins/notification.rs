@@ -6,6 +6,7 @@
 mod answer;
 mod desktop_close;
 mod icons;
+mod left_behind;
 mod popup;
 mod shown_memory;
 mod shown_store;
@@ -145,7 +146,10 @@ pub struct NotificationPlugin {
     desktop_watch_started: AtomicBool,
     /// The connection of that watch. The popups are shown through it: a
     /// server may tell only the one who showed a popup what became of it.
-    bus: std::sync::Mutex<Option<zbus::Connection>>,
+    bus: Bus,
+    /// See `left_behind`.
+    listing: left_behind::Listing,
+    list_takes: std::time::Duration,
     /// The popups whose buttons were pressed just now, and when.
     pressed: std::sync::Mutex<HashMap<u32, std::time::Instant>>,
     /// The web page, unless it is turned off.
@@ -236,6 +240,34 @@ impl DesktopFailureLog {
     }
 }
 
+/// The connection of the desktop watch, while there is one.
+type Bus = Arc<std::sync::Mutex<Option<zbus::Connection>>>;
+
+/// The bus the popups go to, and whether it is watched: some servers
+/// tell only the client that posted a popup what was pressed on it.
+async fn bus_of(bus: &Bus) -> zbus::Result<(zbus::Connection, bool)> {
+    let watched = bus.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    match watched {
+        Some(bus) => Ok((bus, true)),
+        // Never the desktop of whoever runs the tests.
+        None if cfg!(any(test, feature = "test-helpers")) => {
+            Err(zbus::Error::Failure("no test bus".to_string()))
+        }
+        // Nobody watches yet, or just now: it is shown all the same.
+        None => Ok((zbus::Connection::session().await?, false)),
+    }
+}
+
+async fn close_popup_on(bus: &Bus, popup_id: u32) {
+    let closed = match bus_of(bus).await {
+        Ok((bus, _)) => popup::close(&bus, popup_id).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = closed {
+        debug!(error = %e, popup_id, "Failed to close desktop notification");
+    }
+}
+
 impl NotificationPlugin {
     pub fn new(plugin_events: Arc<PluginEventBroadcaster>) -> Self {
         let shown = Arc::new(ShownMemory::new());
@@ -255,7 +287,9 @@ impl NotificationPlugin {
             desktop_failures: DesktopFailureLog {
                 warned: AtomicBool::new(false),
             },
-            bus: std::sync::Mutex::default(),
+            bus: Bus::default(),
+            listing: left_behind::Listing::default(),
+            list_takes: left_behind::LIST_TAKES,
             pressed: std::sync::Mutex::default(),
             page: None,
             opener: Arc::new(super::share::XdgOpenUrlOpener),
@@ -264,29 +298,8 @@ impl NotificationPlugin {
         }
     }
 
-    /// The bus the popups go to, and whether it is watched: some servers
-    /// tell only the client that posted a popup what was pressed on it.
-    async fn bus(&self) -> zbus::Result<(zbus::Connection, bool)> {
-        let watched = self.bus.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        match watched {
-            Some(bus) => Ok((bus, true)),
-            // Never the desktop of whoever runs the tests.
-            None if cfg!(any(test, feature = "test-helpers")) => {
-                Err(zbus::Error::Failure("no test bus".to_string()))
-            }
-            // Nobody watches yet, or just now: it is shown all the same.
-            None => Ok((zbus::Connection::session().await?, false)),
-        }
-    }
-
     async fn close_popup(&self, popup_id: u32) {
-        let closed = match self.bus().await {
-            Ok((bus, _)) => popup::close(&bus, popup_id).await,
-            Err(e) => Err(e),
-        };
-        if let Err(e) = closed {
-            debug!(error = %e, popup_id, "Failed to close desktop notification");
-        }
+        close_popup_on(&self.bus, popup_id).await;
     }
 
     /// Creates a notification plugin that records and broadcasts notifications
@@ -711,6 +724,8 @@ impl Plugin for NotificationPlugin {
     /// hash and a server id, never servable state, so the "nothing stays
     /// servable under its id" guarantee holds.
     async fn on_disconnected(&self, device_id: &str) {
+        // Before what was shown counts as not sent again.
+        self.list_over(device_id);
         self.history
             .write()
             .unwrap_or_else(|e| e.into_inner())
@@ -726,6 +741,11 @@ impl Plugin for NotificationPlugin {
         self.shown.save_logged();
 
         self.icons.clear_device(device_id);
+    }
+
+    /// Its popups go too: the device will not say any more that one is gone.
+    async fn forget(&self, device_id: &str) {
+        self.close_all_of(device_id).await;
     }
 
     fn name(&self) -> &str {
@@ -801,6 +821,7 @@ impl Plugin for NotificationPlugin {
             let id = body.id.as_deref().unwrap_or("");
             let ticker = body.ticker.as_deref().unwrap_or("");
             let is_cancel = body.is_cancel.unwrap_or(false);
+            self.list_began(device_id);
             let silent = body.silent.unwrap_or(false);
             let actions = body.actions.clone();
             let conversation = body.conversation.clone();
@@ -936,7 +957,7 @@ impl Plugin for NotificationPlugin {
             }
             if wanted && self.popups.alert(Occasion::Notification).popup {
                 let device = self.popups.device_name(device_id).await;
-                let bus = self.bus().await;
+                let bus = bus_of(&self.bus).await;
                 let watched = matches!(bus, Ok((_, true)));
                 let popup = popup::Popup {
                     note: &note,
@@ -2147,6 +2168,7 @@ mod cancel_semantics_tests {
                     replaces_id: 0,
                     restored: false,
                     buttons: None,
+                    away: false,
                     expires: std::time::Instant::now()
                         .checked_sub(std::time::Duration::from_secs(1))
                         .expect("monotonic now is well past 1s after epoch"),
@@ -2178,6 +2200,7 @@ mod cancel_semantics_tests {
                 replaces_id: 7,
                 restored: false,
                 buttons: None,
+                away: false,
                 expires: std::time::Instant::now() + std::time::Duration::from_secs(3600),
             },
         );
