@@ -2351,7 +2351,6 @@
             if (!section.open) return;
             const visit = computerVisit;
             const { data } = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal));
-            keepComputer(data);
             if (!section.open || computerVisit !== visit) return;
             showShortcuts(data.shortcuts);
             showWays(data);
@@ -2370,18 +2369,8 @@
             problem: tr('Something did not work'),
         };
 
-        let computerAddresses = [];
         // Counts the openings of the section: an answer is shown only in its own.
         let computerVisit = 0;
-
-        // What the daemon holds is what the next change builds on, from
-        // every answer, the section open or not.
-        function keepComputer(computer) {
-            computerAddresses = computer.addresses;
-            for (const row of [...document.getElementById('computer-alerts').children]) {
-                if (computer.alerts?.[row.kind]) row.alert = computer.alerts[row.kind];
-            }
-        }
 
         // Shows what is set for this computer. What the person is using is
         // left as it is, and the rows of the alerts are changed in place.
@@ -2405,7 +2394,6 @@
                 if (row) showAlertRow(row, alert);
                 else alerts.append(alertRow(kind, alert));
             }
-            computerAddresses = computer.addresses;
             showAddresses(computer.addresses);
         }
 
@@ -2428,7 +2416,7 @@
                 remove.className = 'danger';
                 remove.textContent = tr('Remove');
                 remove.ariaLabel = tr('Remove {address}', { address });
-                remove.onclick = () => saveComputer(() => ({ addresses: computerAddresses.filter((a) => a !== address) }));
+                remove.onclick = () => saveComputer({ remove_addresses: [address] });
                 row.removeButton = remove;
                 row.append(name, remove);
                 return row;
@@ -2444,14 +2432,12 @@
             const make = (tag, look) => Object.assign(document.createElement(tag), look);
             const label = EVENTS[kind] || kind;
             const row = make('div', { className: 'alert-row' });
-            Object.assign(row, { kind, label, alert, parts: {} });
-            // A change goes on top of what the daemon last accepted, read when
-            // its turn comes: a refused sound file is not sent with a box.
-            row.save = (field, change) => saveComputer(() => ({ alerts: { [kind]: { ...row.alert, ...change() } } }), field);
+            Object.assign(row, { kind, label, parts: {} });
+            row.save = (field, change) => saveComputer({ alerts: { [kind]: change } }, field);
             row.append(make('div', { textContent: label }));
             for (const [name, text] of [['popup', tr('Popup')], ['sound', tr('Sound')]]) {
                 const box = make('input', { type: 'checkbox', ariaLabel: `${label}: ${text}` });
-                box.onchange = () => row.save(box, () => ({ [name]: box.checked }));
+                box.onchange = () => row.save(box, { [name]: box.checked });
                 box.dataset.part = name;
                 box.kind = kind;
                 row.parts[name] = box;
@@ -2464,7 +2450,6 @@
         // Sets a row of the alerts to what the daemon holds, but for what the
         // person is using. The sound file is there while the sound is on.
         function showAlertRow(row, alert) {
-            row.alert = alert;
             for (const name of ['popup', 'sound']) {
                 const box = row.parts[name];
                 if (!box.saving) box.checked = box.shown = alert[name];
@@ -2483,7 +2468,7 @@
                 file.ariaLabel = tr('{label}: sound file', { label: row.label });
                 file.dataset.part = 'file';
                 file.kind = row.kind;
-                file.onchange = () => row.save(file, () => ({ sound_file: file.value.trim() }));
+                file.onchange = () => row.save(file, { sound_file: file.value.trim() });
                 file.onkeydown = (event) => { if (event.key === 'Enter') enterSaves(file, event); };
                 row.parts.file = file;
                 row.append(file);
@@ -2494,10 +2479,9 @@
 
         // Reads what is set for this computer, or changes it, in the queue,
         // and shows each answer in the opening of the section it was asked
-        // in. A change locks only its field; `change` may be a function,
-        // called when its turn comes. A change that fails is followed, in its
-        // own turn, by a read: the daemon may have made it all the same, and
-        // the next change builds on what it holds. Resolves to whether the
+        // in. A change says only what the person changed, and locks only its
+        // field. One that fails is followed, in the same turn, by a read: the
+        // daemon may have made it all the same. Resolves to whether the
         // change or read worked.
         async function saveComputer(change, field) {
             const section = document.getElementById('computer');
@@ -2519,7 +2503,6 @@
                 form.disabled = true;
                 try {
                     const res = await queueAPI((signal) => fetchAPI('GET', '/computer', null, signal));
-                    keepComputer(res.data);
                     show(res.data);
                     if (here()) sayOn(status, '');
                     return true;
@@ -2540,8 +2523,7 @@
             }
             sayOn(status, '');
             try {
-                // What is sent is read when its turn comes.
-                let sent, typed;
+                const typed = field?.value;
                 // Said, and the field put back, at once: the read after it
                 // may take a while. An opening since is not told; the Log is.
                 const refused = (error) => {
@@ -2560,18 +2542,13 @@
                     } else if (field) putBack(field);
                 };
                 const { res, held } = await queueAPI(async (signal) => {
-                    sent = typeof change === 'function' ? change() : change;
-                    typed = field?.value;
                     try {
-                        const res = await fetchAPI('PUT', '/computer', sent, signal);
-                        keepComputer(res.data);
-                        return { res };
+                        return { res: await fetchAPI('PUT', '/computer', change, signal) };
                     } catch (error) {
                         refused(error);
                         // Its own 30 seconds: the change's may be spent.
-                        const held = await fetchAPI('GET', '/computer', null, AbortSignal.timeout(QUEUE_TIMEOUT_MS)).catch(() => null);
-                        if (held) keepComputer(held.data);
-                        return { held };
+                        const read = fetchAPI('GET', '/computer', null, AbortSignal.timeout(QUEUE_TIMEOUT_MS));
+                        return { held: await read.catch(() => null) };
                     }
                 });
                 // Answered, the field is shown as the daemon has it.
@@ -2586,7 +2563,7 @@
                     }
                     show(res.data);
                     // Whether it works is known a moment later.
-                    if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
+                    if ('bluetooth' in change) setTimeout(() => askComputer().catch(() => {}), 2000);
                     return true;
                 }
                 if (held) show(held.data);
@@ -2641,8 +2618,7 @@
         async function addAddress() {
             const field = document.getElementById('new-address');
             const address = field.value.trim();
-            // The list is read when its turn comes: one added meanwhile is kept.
-            if (!address || !await saveComputer(() => ({ addresses: [...computerAddresses, address] }))) return;
+            if (!address || !await saveComputer({ add_addresses: [address] })) return;
             // The next one may be typed already.
             if (field.value.trim() === address) field.value = '';
         }

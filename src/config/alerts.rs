@@ -66,6 +66,42 @@ impl Default for Alert {
     }
 }
 
+/// A change to an alert. What is `None` stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AlertChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub popup: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<bool>,
+    /// The sound to play; `""` is the desktop's own for such an event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound_file: Option<String>,
+}
+
+pub type AlertChanges = BTreeMap<Occasion, AlertChange>;
+
+impl Alert {
+    pub(crate) fn change(&mut self, change: AlertChange) {
+        self.popup = change.popup.unwrap_or(self.popup);
+        self.sound = change.sound.unwrap_or(self.sound);
+        if let Some(file) = change.sound_file {
+            self.sound_file = file;
+        }
+    }
+}
+
+/// All of it.
+impl From<Alert> for AlertChange {
+    fn from(alert: Alert) -> Self {
+        Self {
+            popup: Some(alert.popup),
+            sound: Some(alert.sound),
+            sound_file: Some(alert.sound_file),
+        }
+    }
+}
+
 /// Those that were set.
 pub type Alerts = BTreeMap<Occasion, Alert>;
 

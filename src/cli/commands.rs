@@ -124,14 +124,19 @@ pub fn execute(
                 name: name.clone(),
                 visible: *visible,
                 addresses: None,
+                add_addresses: add_address.clone(),
+                remove_addresses: remove_address.clone(),
                 tray: *tray,
                 shortcuts: *shortcuts,
                 lan: *lan,
                 bluetooth: *bluetooth,
                 browser: *browser,
-                alerts: (!alert.is_empty()).then(|| alert.iter().cloned().collect()),
+                alerts: (!alert.is_empty()).then(|| {
+                    let alerts = alert.iter().cloned();
+                    alerts.map(|(kind, alert)| (kind, alert.into())).collect()
+                }),
             };
-            cmd_computer(client, change, add_address, remove_address, json, out)
+            cmd_computer(client, &change, json, out)
         }
         Command::Pair {
             device_id,
@@ -425,9 +430,7 @@ fn cmd_search(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
 
 fn cmd_computer(
     client: &ApiClient,
-    mut change: ComputerChange,
-    add: &[String],
-    remove: &[String],
+    change: &ComputerChange,
     json: bool,
     out: &mut impl Write,
 ) -> Result<(), CliError> {
@@ -436,22 +439,16 @@ fn cmd_computer(
         serde_json::from_value(envelope_data(body)?)
             .map_err(|e| CliError::Api(format!("unexpected reply from daemon: {e}")))
     };
-    if !add.is_empty() || !remove.is_empty() {
-        // As they are kept.
-        let remove: Vec<&str> = remove.iter().map(|a| a.trim()).collect();
-        let mut addresses = computer(&client.get(PATH)?)?.addresses;
-        if let Some(missing) = remove
-            .iter()
-            .find(|a| !addresses.iter().any(|kept| kept == *a))
-        {
+    if !change.remove_addresses.is_empty() {
+        // Only to say so: the daemon does not mind one that is not there.
+        let addresses = computer(&client.get(PATH)?)?.addresses;
+        let mut remove = change.remove_addresses.iter().map(|a| a.trim());
+        if let Some(missing) = remove.find(|a| !addresses.iter().any(|kept| kept == a)) {
             return Err(CliError::Usage(tr!(
                 "this computer is not announced to {address}",
                 address = missing
             )));
         }
-        addresses.retain(|a| !remove.contains(&a.as_str()));
-        addresses.extend_from_slice(add);
-        change.addresses = Some(addresses);
     }
     let mut body = match json!(change) {
         nothing if nothing == json!({}) => client.get(PATH)?,

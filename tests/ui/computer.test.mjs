@@ -15,6 +15,14 @@ const section = page.slice(start, page.indexOf('// --- Pairing ---', start));
 
 const desk = { name: 'desk', visible: true, lan: true, bluetooth: true, tray: true, browser: false, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
 
+// What the daemon holds after a change, as `finding::change` makes it.
+function changed(held, { add_addresses: add = [], remove_addresses: remove = [], alerts = {}, ...rest } = {}) {
+  const now = { ...held, ...rest, alerts: { ...held.alerts } };
+  now.addresses = [...new Set([...now.addresses.filter((a) => !remove.includes(a)), ...add])];
+  for (const [kind, change] of Object.entries(alerts)) now.alerts[kind] = { ...now.alerts[kind], ...change };
+  return now;
+}
+
 function open(answer) {
   const els = {};
   const node = () => ({
@@ -52,7 +60,7 @@ test('what is set for this computer is shown, and can then be changed', async ()
   const [row] = p.el('computer-addresses').children;
   assert.equal(row.children[0].textContent, '100.64.0.7');
   await row.children[1].onclick();
-  assert.deepEqual(p.asked, [['GET', '/computer', null], ['PUT', '/computer', { addresses: [] }]]);
+  assert.deepEqual(p.asked, [['GET', '/computer', null], ['PUT', '/computer', { remove_addresses: ['100.64.0.7'] }]]);
 });
 
 test('closing the section asks nothing', async () => {
@@ -62,12 +70,13 @@ test('closing the section asks nothing', async () => {
   assert.deepEqual(p.asked, []);
 });
 
-test('an address is added to those there are', async () => {
-  const p = open((_, body) => ({ ...desk, ...body }));
+test('an address to add is sent alone', async () => {
+  const p = open((_, body) => changed(desk, body ?? {}));
   await p.ctx.saveComputer();
   p.el('new-address').value = ' box.example ';
   await p.ctx.addAddress();
-  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { addresses: ['100.64.0.7', 'box.example'] }]);
+  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { add_addresses: ['box.example'] }]);
+  assert.equal(p.el('computer-addresses').children.length, 2);
   assert.equal(p.el('new-address').value, '');
 });
 
@@ -338,12 +347,12 @@ test('each kind of event has its popup and its sound', async () => {
   assert.deepEqual([popup.checked, sound.checked, file], [true, false, undefined]);
   sound.checked = true;
   await sound.onchange();
-  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { alerts: { ping: { ...ping, sound: true } } }]);
+  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { alerts: { ping: { sound: true } } }]);
   const set = row()[5];
   assert.equal(set.value, '/my/own.wav');
   set.value = ' ~/bell.ogg ';
   await set.onchange();
-  assert.deepEqual(p.asked.at(-1)[2].alerts.ping, { popup: true, sound: true, sound_file: '~/bell.ogg' });
+  assert.deepEqual(p.asked.at(-1)[2].alerts.ping, { sound_file: '~/bell.ogg' });
   refuse = true;
   const box = row()[1];
   box.checked = false;
@@ -405,8 +414,8 @@ function alertsWorld(alert) {
   w.els.computer = w.node({ open: true });
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
-  vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');
+  vm.runInContext('let computerVisit = 0;', w.ctx);
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const rows = () => w.els['computer-alerts'].children;
   return { ...w, computer, rows };
@@ -457,13 +466,14 @@ test('the sound file is saved with Enter and keeps the keyboard', async () => {
 
 // ---- one save at a time
 
-test('two quick changes to one alert row: the second sends what the row shows', async () => {
+test('two quick changes to one alert row go one after the other, each with its own part only', async () => {
   const w = alertsWorld({ popup: true, sound: false, sound_file: '' });
   const puts = [];
   const answers = [];
+  let held = w.computer;
   w.ctx.fetchAPI = (method, path, body) => {
     puts.push(JSON.parse(JSON.stringify(body)));
-    return new Promise((r) => answers.push(() => r({ data: { ...w.computer, alerts: { ping: body.alerts.ping } } })));
+    return new Promise((r) => answers.push(() => { held = changed(held, body); r({ data: held }); }));
   };
   const [, popup, , sound] = w.rows()[0].children;
   popup.checked = false;
@@ -477,8 +487,8 @@ test('two quick changes to one alert row: the second sends what the row shows', 
   let over = false;
   Promise.all([first, second]).then(() => { over = true; });
   while (!over) { await tick(); answers.shift()?.(); }
-  assert.equal(puts.length, 2);
-  assert.deepEqual([puts[1].alerts.ping.popup, puts[1].alerts.ping.sound], [false, true]);
+  assert.deepEqual(puts, [{ alerts: { ping: { popup: false } } }, { alerts: { ping: { sound: true } } }]);
+  assert.deepEqual([popup.checked, sound.checked], [false, true]);
 });
 
 test('a name typed while a box save is answered stays', async () => {
@@ -526,11 +536,11 @@ test('a refused name is sent again with Enter, unchanged, and keeps the keyboard
 });
 
 test('two quick address adds both stay', async () => {
-  let addresses = ['100.64.0.7'];
+  let held = desk;
   const answers = [];
   const p = open((method, body) => {
-    if (method === 'GET') return { ...desk, addresses };
-    return new Promise((r) => answers.push(() => { addresses = body.addresses; r({ ...desk, addresses }); }));
+    if (method === 'GET') return held;
+    return new Promise((r) => answers.push(() => { held = changed(held, body); r(held); }));
   });
   await p.ctx.saveComputer();
   const field = p.el('new-address');
@@ -541,17 +551,17 @@ test('two quick address adds both stay', async () => {
   let over = false;
   Promise.all([first, second]).then(() => { over = true; });
   while (!over) { await tick(); answers.shift()?.(); }
-  assert.deepEqual([...addresses], ['100.64.0.7', 'a', 'b']);
+  assert.deepEqual(held.addresses, ['100.64.0.7', 'a', 'b']);
 });
 
 // ---- panel round 3
 
-test('a refused sound file stays in its field, and the boxes send the last accepted one', async () => {
+test('a refused sound file stays in its field, and is not sent with a box', async () => {
   let now = { popup: true, sound: true, sound_file: 'a.ogg' };
   const p = open((method, body) => {
     const sent = body?.alerts?.ping;
     if (sent?.sound_file === 'bad') throw new Error('no such file');
-    if (sent) now = sent;
+    if (sent) now = { ...now, ...sent };
     return { ...desk, alerts: { ping: now } };
   });
   await p.ctx.saveComputer();
@@ -565,20 +575,21 @@ test('a refused sound file stays in its field, and the boxes send the last accep
   const sound = row().parts.sound;
   sound.checked = false;
   assert.equal(await sound.onchange(), true);
-  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].alerts.ping, { popup: true, sound: false, sound_file: 'a.ogg' });
+  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].alerts.ping, { sound: false });
   assert.equal(p.el('computer-status').textContent, 'Saved');
   const popup = row().parts.popup;
   popup.checked = false;
   assert.equal(await popup.onchange(), true);
-  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].alerts.ping, { popup: false, sound: false, sound_file: 'a.ogg' });
+  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].alerts.ping, { popup: false });
+  assert.deepEqual(now, { popup: false, sound: false, sound_file: 'a.ogg' });
 });
 
-test('an address change answered after the section was closed still counts for the next one', async () => {
-  let addresses = ['100.64.0.7'];
+test('an address added after the section was closed is sent alone too, and both stay', async () => {
+  let held = desk;
   const answers = [];
   const p = open((method, body) => {
-    if (method === 'GET') return { ...desk, addresses };
-    return new Promise((r) => answers.push(() => { addresses = body.addresses; r({ ...desk, addresses }); }));
+    if (method === 'GET') return held;
+    return new Promise((r) => answers.push(() => { held = changed(held, body); r(held); }));
   });
   await p.ctx.saveComputer();
   const field = p.el('new-address');
@@ -590,15 +601,13 @@ test('an address change answered after the section was closed still counts for t
   let over = false;
   Promise.all([first, second]).then(() => { over = true; });
   while (!over) { await tick(); answers.shift()?.(); }
-  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').at(-1)[2].addresses, ['100.64.0.7', 'a', 'b']);
+  assert.deepEqual(p.asked.filter(([m]) => m === 'PUT').map(([, , body]) => body), [{ add_addresses: ['a'] }, { add_addresses: ['b'] }]);
+  assert.deepEqual(held.addresses, ['100.64.0.7', 'a', 'b']);
 });
 
 test('an address removed by keyboard hands the focus to the next Remove, or to Add after the last', async () => {
-  let addresses = ['a', 'b'];
-  const p = open((method, body) => {
-    if (body) addresses = body.addresses;
-    return { ...desk, addresses };
-  });
+  let held = { ...desk, addresses: ['a', 'b'] };
+  const p = open((method, body) => (held = changed(held, body ?? {})));
   const doc = p.ctx.document;
   const make = doc.createElement;
   const focusable = (el) => Object.assign(el, { focus() { doc.activeElement = this; } });
@@ -609,7 +618,7 @@ test('an address removed by keyboard hands the focus to the next Remove, or to A
   const first = removeOf(0);
   first.focus();
   await first.onclick();
-  assert.deepEqual(addresses, ['b']);
+  assert.deepEqual(held.addresses, ['b']);
   assert.equal(doc.activeElement, removeOf(0), 'the Remove of b');
   assert.notEqual(doc.activeElement, first);
   // Shown again unchanged, the rows stay as they are.
@@ -617,7 +626,7 @@ test('an address removed by keyboard hands the focus to the next Remove, or to A
   await p.ctx.saveComputer();
   assert.equal(removeOf(0), kept);
   await kept.onclick();
-  assert.deepEqual(addresses, []);
+  assert.deepEqual(held.addresses, []);
   assert.equal(doc.activeElement, p.el('add-address'));
 });
 
@@ -630,8 +639,8 @@ test('a saved sound file shows what the daemon answered, also where an element h
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
   Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
-  vm.runInContext('let computerAddresses = [], computerVisit = 0;', w.ctx);
-  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'keepComputer', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');
+  vm.runInContext('let computerVisit = 0;', w.ctx);
+  w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');
   w.ctx.showComputer(computer);
   const file = w.els['computer-alerts'].children[0].parts.file;
   file.value = 'b.ogg';
@@ -685,7 +694,6 @@ test('an answer from an earlier opening of the section paints nothing in the nex
   assert.equal(p.el('computer-name').value, '', 'not painted');
   assert.equal(form.disabled, true, 'not unlocked');
   assert.equal(status.textContent, 'from the second');
-  assert.deepEqual([...vm.runInContext('computerAddresses', p.ctx)], ['10.0.0.1'], 'what the daemon holds is kept');
   (await next())(desk);
   await second;
   assert.equal(p.el('computer-name').value, 'desk');
@@ -709,32 +717,52 @@ test('a question about the ways asked in an earlier opening paints nothing in th
   late({ ...desk, lan: false, addresses: ['10.0.0.2'] });
   await asking;
   assert.equal(p.el('computer-lan').checked, true, 'not painted');
-  assert.deepEqual([...vm.runInContext('computerAddresses', p.ctx)], ['10.0.0.2']);
   (await next())(desk);
   await again;
 });
 
-test('an address added and timed out that the daemon kept is in the next add', async () => {
-  const puts = [];
-  let held = ['100.64.0.7'];
-  const p = open((method, body) => {
-    if (method === 'PUT') {
-      puts.push(body.addresses);
-      held = body.addresses;
+test('an address added and timed out that the daemon kept survives the next add, also when the read after it fails', async () => {
+  for (const readFails of [false, true]) {
+    let held = desk;
+    let puts = 0;
+    let reads = 0;
+    const p = open((method, body) => {
+      if (method === 'GET') {
+        if (puts === 1) reads++;
+        if (puts === 1 && readFails) throw timedOut();
+        return held;
+      }
+      held = changed(held, body);
       // The first is made, but its answer never comes.
-      if (puts.length === 1) throw timedOut();
-    }
-    return { ...desk, addresses: held };
-  });
+      if (++puts === 1) throw timedOut();
+      return held;
+    });
+    await p.ctx.saveComputer();
+    const field = p.el('new-address');
+    field.value = '10.0.0.1';
+    const first = p.ctx.addAddress();
+    field.value = '10.0.0.2';
+    const second = p.ctx.addAddress();
+    await Promise.all([first, second]);
+    assert.deepEqual([puts, reads], [2, 1], 'read once, between the two');
+    assert.deepEqual(held.addresses, ['100.64.0.7', '10.0.0.1', '10.0.0.2']);
+    const shown = p.el('computer-addresses').children.map((row) => row.address);
+    assert.deepEqual(shown, held.addresses);
+  }
+});
+
+test('what the command line changed meanwhile survives a change made on the page', async () => {
+  let held = { ...desk, alerts: { ping: { popup: true, sound: true, sound_file: 'a.ogg' } } };
+  const p = open((method, body) => (held = changed(held, body ?? {})));
   await p.ctx.saveComputer();
-  const add = (address) => p.ctx.saveComputer(() => ({ addresses: [...vm.runInContext('computerAddresses', p.ctx), address] }));
-  const first = add('10.0.0.1');
-  const second = add('10.0.0.2');
-  // Closed meanwhile: nothing is shown, and the list is kept all the same.
-  p.el('computer').open = false;
-  assert.equal(await first, false);
-  assert.equal(await second, true);
-  assert.deepEqual(puts, [['100.64.0.7', '10.0.0.1'], ['100.64.0.7', '10.0.0.1', '10.0.0.2']]);
+  held = changed(held, { add_addresses: ['box'], remove_addresses: ['100.64.0.7'], alerts: { ping: { sound_file: 'b.ogg' } } });
+  p.el('new-address').value = '10.0.0.1';
+  await p.ctx.addAddress();
+  const popup = p.el('computer-alerts').children[0].parts.popup;
+  popup.checked = false;
+  await popup.onchange();
+  assert.deepEqual(held.addresses, ['box', '10.0.0.1']);
+  assert.deepEqual(held.alerts.ping, { popup: false, sound: true, sound_file: 'b.ogg' });
 });
 
 // ---- round 2 after #185
@@ -900,7 +928,7 @@ test('a sound file whose save timed out but which the daemon kept loses its mark
   const p = open((method, body) => {
     const sent = body?.alerts?.ping;
     if (sent) {
-      now = sent;
+      now = { ...now, ...sent };
       if (fail) throw timedOut();
     }
     return { ...desk, alerts: { ping: now } };

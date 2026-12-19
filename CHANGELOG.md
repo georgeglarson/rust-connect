@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `PUT /computer` takes `add_addresses` and `remove_addresses`: lists of the addresses to add to those it has, or to take out of them. `addresses` still sets the whole list.
+
+### Changed
+
+- In `PUT /computer`, a part that is left out of an alert (`popup`, `sound` or `sound_file`) stays as it is. It went back to its default before.
+
+### Fixed
+
+- Adding or removing an address, on the web page or with `rust-connect computer`, no longer drops one that was added elsewhere just before, or by a save whose answer was lost. The same goes for the popup, the sound and the sound file of an alert on the web page.
+
 ## [0.6.0] - 2026-12-18
 
 Tried with two Galaxy phones, an S21 Ultra and an A15.
