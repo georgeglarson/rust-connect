@@ -412,6 +412,46 @@ async fn one_that_has_not_said_who_it_is_goes_as_well_when_it_is_turned_off() {
     state.shutdown.cancel();
 }
 
+/// Who a device is that says nothing may not be known.
+#[tokio::test]
+async fn hidden_this_computer_tells_a_silent_stranger_nothing() {
+    for (visible, paired, is_told) in [
+        (true, false, true),
+        (false, false, false),
+        (false, true, true),
+    ] {
+        let (state, _dir) = test_state();
+        state.connection_manager.set_device_identity(OUR_ID, "desk");
+        let hidden = ComputerChange {
+            visible: Some(visible),
+            ..ComputerChange::default()
+        };
+        change(&state, hidden).await.unwrap();
+        let here = Here::default();
+        let path = OwnedObjectPath::try_from(PHONE).unwrap();
+        if paired {
+            let handle = state.pairing_handler.paired_handle();
+            let now = jiff::Timestamp::now();
+            handle.write().await.insert(PEER_ID.to_string(), now);
+            here.remember(&path, &PEER_ID.to_string());
+        }
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let socket = OwnedFd::from(std::os::fd::OwnedFd::from(theirs));
+        take(&state, &here, Side::Calling, path, socket);
+        ours.set_nonblocking(true).unwrap();
+        let ours = tokio::net::UnixStream::from_std(ours).unwrap();
+        // It waits for us to speak, as one does that calls at the same time.
+        let (silent, _folder) = lone_end(PEER_ID);
+        let met =
+            silent.greet_over_bluetooth(ours, Side::CallingHidden, |_| std::future::ready(true));
+        // Four times as long as two that call each other wait.
+        let met = tokio::time::timeout(Duration::from_secs(2), met).await;
+        let told = matches!(&met, Ok(Ok((device_id, ..))) if device_id == OUR_ID);
+        assert_eq!(told, is_told, "visible: {visible}, paired: {paired}");
+        state.shutdown.cancel();
+    }
+}
+
 /// BlueZ is there, but refuses.
 #[tokio::test]
 async fn a_refusal_is_told_from_bluetooth_that_is_not_there() {

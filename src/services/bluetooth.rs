@@ -474,6 +474,10 @@ fn take(state: &Arc<AppState>, here: &Here, side: Side, path: OwnedObjectPath, s
     let state = state.clone();
     tokio::spawn(async move {
         let cm = &state.connection_manager;
+        let side = match side {
+            Side::Calling if !may_know_us(&state, &open).await => Side::CallingHidden,
+            side => side,
+        };
         let greeting = cm.greet_over_bluetooth(socket, side, |identity| {
             let (state, open) = (state.clone(), &open);
             open.here.remember(&open.path, &identity.device_id);
@@ -510,6 +514,15 @@ fn take(state: &Arc<AppState>, here: &Here, side: Side, path: OwnedObjectPath, s
             () = closing => {}
         }
     });
+}
+
+/// Whether this one may learn who we are before it says who it is. Hidden,
+/// only one known from before that may connect.
+async fn may_know_us(state: &AppState, open: &Open) -> bool {
+    match open.here.device_at(&open.path) {
+        Some(device_id) => may_meet(state, &device_id).await,
+        None => state.finding.visible(),
+    }
 }
 
 #[cfg(test)]

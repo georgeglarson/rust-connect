@@ -36,6 +36,9 @@ const BOTH_WAIT: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
     Calling,
+    /// A device that is not to learn who we are unless it is let in: it has
+    /// to introduce itself first, however long that takes.
+    CallingHidden,
     Called,
 }
 
@@ -65,7 +68,7 @@ impl ConnectionManager {
             tokio::pin!(hearing);
             tokio::select! {
                 heard = &mut hearing => heard,
-                () = tokio::time::sleep(BOTH_WAIT), if !is_introduced => {
+                () = tokio::time::sleep(BOTH_WAIT), if side == Side::Calling => {
                     write_half.write_all(&own).await?;
                     write_half.flush().await?;
                     is_introduced = true;

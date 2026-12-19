@@ -84,8 +84,8 @@ which most desktops bring. `--lan off` turns the network off.
 The GSConnect extension, for
 [Firefox](https://addons.mozilla.org/firefox/addon/gsconnect/) and for
 [Chrome and its relatives](https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec),
-sends the page to a device, or starts a text message with its address, from its
-button in the toolbar. In Firefox a right click does the same with a link or a
+has a button in the toolbar that sends the page to a device, or starts a text
+message with the address of the page. In Firefox a right click does the same with a link or a
 picture; the extension for Chrome has no such menu. It works with this daemon
 after:
 
