@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Adding or removing an address, on the web page or with `rust-connect computer`, no longer drops one that was added elsewhere just before, or by a save whose answer was lost. The same goes for the popup, the sound and the sound file of an alert on the web page.
 - On the web page, under "This computer", each checkbox is on the same line as its own words. Those for Bluetooth and the keyboard shortcuts could be at the end of the line above, next to another option.
+- A phone's notification that is dismissed on the web page, or through the API, also goes from the desktop. Its popup stayed in the desktop's list of notifications before, and the count there with it.
 
 ## [0.6.0] - 2026-12-18
 

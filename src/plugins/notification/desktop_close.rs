@@ -207,10 +207,8 @@ impl NotificationPlugin {
             );
             return;
         }
-        // The popup is already gone from the desktop: dismiss() forgets
-        // the notification and tells API subscribers, as the API's own
-        // dismissal does.
-        self.dismiss(&device_id, &notification_id);
+        // The popup is already gone from the desktop: there is none to close.
+        self.forget(&device_id, &notification_id);
         info!(
             device_id = %device_id,
             event = "notification_dismissed_on_desktop",

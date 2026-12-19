@@ -376,7 +376,8 @@ pub async fn dismiss_notification(
     let removed_from_history = state
         .plugins
         .notification
-        .dismiss(&device_id, &notification_id);
+        .dismiss(&device_id, &notification_id)
+        .await;
 
     Ok(Json(ApiResponse::ok(NotificationDismissedResponse {
         device_id,

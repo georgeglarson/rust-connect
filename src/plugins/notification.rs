@@ -636,7 +636,7 @@ impl NotificationPlugin {
     }
 
     /// Drops a notification from history and announces the dismissal, for a
-    /// dismissal the desktop initiated. Returns whether it was actually held.
+    /// dismissal from this computer. Returns whether it was actually held.
     ///
     /// The caller sends the `cancel` packet to the phone; this erases our copy
     /// without waiting for confirmation, which is what kdeconnect-kde does and
@@ -647,7 +647,19 @@ impl NotificationPlugin {
     /// The broadcast is the same `is_cancel: true` event the phone-initiated
     /// path emits (see the `is_cancel` branch of `handle_packet`), so an SSE
     /// consumer removes the row identically whichever side started it.
-    pub fn dismiss(&self, device_id: &str, notification_id: &str) -> bool {
+    ///
+    /// Its popup is closed: whoever asked did not close it on the desktop.
+    pub async fn dismiss(&self, device_id: &str, notification_id: &str) -> bool {
+        let (removed, popup_id) = self.forget(device_id, notification_id);
+        if let Some(popup_id) = popup_id {
+            self.close_popup(popup_id).await;
+        }
+        removed
+    }
+
+    /// Take a notification out of what is kept, and tell API subscribers.
+    /// Gives whether it was there, and its popup if it has one.
+    fn forget(&self, device_id: &str, notification_id: &str) -> (bool, Option<u32>) {
         let removed = {
             let mut history = self.history.write().unwrap_or_else(|e| e.into_inner());
             let before = history.len();
@@ -655,11 +667,10 @@ impl NotificationPlugin {
             history.len() != before
         };
 
-        // Our own dismiss: the popup is already gone from the desktop, so
-        // just forget the dedupe entry — a future identical notification
-        // must post fresh, not suppress. Saved at once, so a daemon that
-        // dies before the next save does not restore it as shown.
-        self.dedupe_take(device_id, notification_id);
+        // A future identical notification must post fresh, not suppress.
+        // Saved at once, so a daemon that dies before the next save does
+        // not restore it as shown.
+        let popup_id = self.dedupe_take(device_id, notification_id);
 
         self.plugin_events.broadcast(PluginEvent::Notification {
             device_id: device_id.to_string(),
@@ -680,7 +691,7 @@ impl NotificationPlugin {
             icon_url: None,
         });
 
-        removed
+        (removed, popup_id.filter(|id| *id != 0))
     }
 }
 
@@ -1842,7 +1853,10 @@ mod cancel_semantics_tests {
         post(&plugin, dev, "notif-a", false).await;
         post(&plugin, dev, "notif-b", false).await;
 
-        assert!(plugin.dismiss(dev, "notif-a"), "notif-a was in history");
+        assert!(
+            plugin.dismiss(dev, "notif-a").await,
+            "notif-a was in history"
+        );
 
         let history = plugin.get_history(Some(dev), usize::MAX);
         assert_eq!(history.len(), 1);
@@ -1871,7 +1885,7 @@ mod cancel_semantics_tests {
             .unwrap();
         let _posted = recv_event(&mut rx, "the posted notification event").await;
 
-        plugin.dismiss(dev, "notif-x");
+        plugin.dismiss(dev, "notif-x").await;
 
         match recv_event(&mut rx, "the dismiss event").await {
             PluginEvent::Notification {
@@ -1895,7 +1909,7 @@ mod cancel_semantics_tests {
     async fn test_dismiss_unknown_id_reports_false() {
         let plugin = make_plugin();
         let dev = "devabcdef0123456789abcdef01234567";
-        assert!(!plugin.dismiss(dev, "never-seen"));
+        assert!(!plugin.dismiss(dev, "never-seen").await);
     }
 
     /// A dismiss names one notification on one device.
@@ -1908,7 +1922,7 @@ mod cancel_semantics_tests {
         post(&plugin, a, "shared-id", false).await;
         post(&plugin, b, "shared-id", false).await;
 
-        assert!(plugin.dismiss(a, "shared-id"));
+        assert!(plugin.dismiss(a, "shared-id").await);
         assert!(plugin.get_history(Some(a), usize::MAX).is_empty());
         assert_eq!(plugin.get_history(Some(b), usize::MAX).len(), 1);
     }
@@ -2022,7 +2036,7 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "t", "x");
 
         post(&plugin, dev, "n1", false).await;
-        assert!(plugin.dismiss(dev, "n1"));
+        assert!(plugin.dismiss(dev, "n1").await);
         assert_eq!(
             plugin.dedupe_track(dev, "n1", sig),
             DesktopAction::Post,
@@ -2215,7 +2229,7 @@ mod cancel_semantics_tests {
         let sig = content_signature("Signal", "t", "x");
 
         post(&plugin, dev, "n1", false).await;
-        assert!(plugin.dismiss(dev, "n1"));
+        assert!(plugin.dismiss(dev, "n1").await);
         plugin.on_disconnected(dev).await;
 
         assert_eq!(
@@ -2679,7 +2693,7 @@ mod shown_memory_persistence_tests {
         let plugin_a = make_plugin().with_shown_memory(Some(path.clone()));
         plugin_a.dedupe_track(DEV, "n1", sig("a"));
         plugin_a.dedupe_record_shown(DEV, "n1", 7, sig("a"));
-        plugin_a.dismiss(DEV, "n1");
+        plugin_a.dismiss(DEV, "n1").await;
         // The daemon dies here: no disconnect, no shutdown save.
         drop(plugin_a);
 

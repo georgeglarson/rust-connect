@@ -523,6 +523,39 @@ mod tests {
         assert_eq!((s.desktop.count(), s.plugin.popups.played().len()), (2, 1));
     }
 
+    /// Dismissed from the web page, which does not touch the desktop.
+    #[tokio::test]
+    async fn one_dismissed_from_the_page_leaves_the_desktop_too() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        let mut other = chat();
+        other["id"] = SMS.into();
+        s.arrives(other).await;
+        assert!(s.plugin.dismiss(PHONE, CHAT).await);
+        assert_eq!(s.desktop.closed(), [1], "its own popup, not the other");
+        assert!(s.plugin.entry(PHONE, SMS).is_some());
+
+        // The phone confirms; there is nothing left to close.
+        s.arrives(serde_json::json!({ "id": CHAT, "isCancel": true }))
+            .await;
+        assert!(!s.plugin.dismiss(PHONE, CHAT).await, "gone already");
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    /// The user closed the popup: it is not closed a second time.
+    #[tokio::test]
+    async fn one_closed_on_the_desktop_is_not_closed_again() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        s.desktop.dismiss(1).await;
+        assert_eq!(
+            s.at_the_phone().await.1,
+            serde_json::json!({ "cancel": CHAT })
+        );
+        until(|| s.plugin.entry(PHONE, CHAT).is_none()).await;
+        assert!(s.desktop.closed().is_empty());
+    }
+
     /// What the phone does not let go of is not dismissed there.
     #[tokio::test]
     async fn one_that_stays_on_the_phone_is_only_closed_here() {
