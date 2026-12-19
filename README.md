@@ -23,8 +23,8 @@ Pair a phone or another computer on the same network, and:
 Built, and not tried on real desktops and devices yet: the phone as a drawing
 tablet, one mouse and keyboard for several computers, another computer as an
 extra monitor (it needs KRDP on one and a remote desktop program such as KRDC
-on the other), Bluetooth, and the GSConnect browser extension. The last two are
-off until you turn them on. Reports of how they do are welcome.
+on the other). Reports of how they do are welcome. Bluetooth and the GSConnect
+browser extension work with a real phone and are off until you turn them on.
 
 You can use it from its web page, the icon in the tray, the command line,
 keyboard shortcuts, a [Plasma widget](docs/desktop.md#the-panel-widget-for-plasma),

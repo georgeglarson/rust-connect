@@ -75,15 +75,19 @@ rust-connect computer --bluetooth on
 
 or under "This computer" on the web page. The network is used wherever there is
 one: it is much faster, and the files of a phone can only be browsed over it.
-It needs the BlueZ service (the package `bluez`), which most desktops bring. `--lan off` turns the network off.
+When the network goes away it can take half a minute until the device is
+connected over Bluetooth. It needs the BlueZ service (the package `bluez`),
+which most desktops bring. `--lan off` turns the network off.
 
 ## Links from the browser
 
 The GSConnect extension, for
 [Firefox](https://addons.mozilla.org/firefox/addon/gsconnect/) and for
 [Chrome and its relatives](https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec),
-sends the page, a link or a picture to a device, or starts a text message with
-it. It works with this daemon after:
+sends the page to a device, or starts a text message with its address, from its
+button in the toolbar. In Firefox a right click does the same with a link or a
+picture; the extension for Chrome has no such menu. It works with this daemon
+after:
 
 ```bash
 rust-connect computer --browser on

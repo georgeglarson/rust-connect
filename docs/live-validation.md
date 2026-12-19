@@ -4,6 +4,41 @@ Results from hands-on testing against real hardware, newest first. The
 point of this file: protocol-conformance claims in this repo are backed by
 observed behavior against real devices, not only by loopback tests.
 
+## 2026-12-19 — Bluetooth and the browser extension, with a Galaxy A15
+
+KDE Connect 1.37.6 on Android 16, and a Fedora 45 laptop with sway and BlueZ
+5.88. The browsers ran with a profile of their own. What the phone showed was
+read from the phone.
+
+**Bluetooth**, with a build of `f0277f3f` and the phone's Wi-Fi off, no other
+network on it:
+
+| Checked | Observed |
+|---|---|
+| Turning it on | 0.7.0 could not: BlueZ has refused a second profile for a service since 5.64. Fixed here; on, off and on again |
+| Wi-Fi goes away | Connected over Bluetooth 31 and 41 seconds later, most of it until the old link was known to be dead |
+| Wi-Fi comes back | On the network 5 seconds later |
+| Ping, battery | Its text, with an umlaut, on the phone; the level the phone gives itself |
+| Clipboard | Both ways, with an umlaut |
+| Notification from the phone | In the list here |
+| Files | 1 MB to the phone in 8 seconds, 700 KB from it in 5, SHA-256 equal |
+| Bluetooth off and on at the phone | Not back within 45 seconds: the app did not offer its service again ("No SDP records found"), also not when it was opened. The next change of network had it back |
+
+Not checked: a device that calls this computer, as the phone was always called
+first; another computer.
+
+**The GSConnect extension**, version 8, in Firefox with 0.7.0 and in Chromium with
+the build above:
+
+| Checked | Observed |
+|---|---|
+| Firefox 162, right click | The page, a link (with an encoded umlaut and a fragment) and a picture's address arrived as they were |
+| Firefox, "Send SMS" | A new message to write from the phone chosen, with the link in it; none was sent |
+| Firefox, the button in the toolbar | Both phones listed, the page sent |
+| A phone that loses its connection | Gone from the menu, and back with it |
+| Chromium 159 | Both phones listed, the page sent, a text message begun. Its popup was opened as a page, since the screen without a seat had no active window; there is no menu for a right click in this version |
+| The browser closed | Its helper program ends |
+
 ## 2026-12-14 — Galaxy A15 and Galaxy S21 Ultra 5G, the released app
 
 The two phones on the same Wi-Fi as a Fedora 45 laptop with sway, which ran a

@@ -24,6 +24,17 @@ with `/tcp`.
 
 Both devices must be on the same network — see the last section.
 
+## The phone does not come back over Bluetooth
+
+After Bluetooth was turned off and on again on the phone, KDE Connect there may
+not offer itself over Bluetooth any more: nothing here can reach it then. It
+does so again when the phone's network changes, for example when Wi-Fi is turned
+off and on.
+
+`rust-connect computer` says after "bluetooth" if something is wrong on this
+side. Version 0.7.0 and earlier said "UUID already registered" there with
+BlueZ 5.64 or newer, and could not use Bluetooth: update.
+
 ## Pairing request "never arrives" on the phone
 
 It did — as a **silent notification** in the Android notification shade, not a
