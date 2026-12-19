@@ -204,7 +204,7 @@ test('with notifications from this computer off, an application exception and "o
   const options = card('sendnotifications').querySelector('.feature-options');
   assert.equal(options.disabled, false, 'the options can be changed');
   Object.assign(ctx, { showSettings() {}, lockSettings() {}, markRefused() {}, loadNotifyApps: async () => {} });
-  vm.runInContext(functions('enableField', 'accepted', 'saveSettings', 'kept', 'saveNotifyApp'), ctx);
+  vm.runInContext(functions('enableField', 'accepted', 'saveSettings', 'saveNotifyApp'), ctx);
   const away = Object.assign(new El('input'), { type: 'checkbox', checked: true });
   const pattern = Object.assign(new El('input'), { type: 'text', value: 'spam' });
   options.append(away, pattern);

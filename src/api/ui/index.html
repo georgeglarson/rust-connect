@@ -1284,8 +1284,9 @@
                 }
 
                 // On a narrow screen a row shows its ID only when another
-                // has the same name.
-                const named = (d) => d.name || d.id;
+                // has the same name, as it is seen: spaces at the ends are
+                // not, and several in a row are one.
+                const named = (d) => (d.name || d.id).trim().replace(/\s+/g, ' ');
                 const names = new Map();
                 for (const d of devices) names.set(named(d), (names.get(named(d)) ?? 0) + 1);
                 for (const d of devices) {
@@ -1529,30 +1530,12 @@
             return !!(field.saving || (typing && field.value !== (field.shown ?? '')));
         }
 
-        // A field's value as its save sends it: text trimmed, a number as one.
-        function asSent(field) {
-            return field.type === 'text' ? field.value.trim() : field.value;
-        }
-
-        // In use, and not already what the daemon has. Only a field whose own
-        // save failed (marked refused) is compared as it was sent: that save
-        // may have been kept all the same. Any other is being typed in.
+        // In use, and not already what the daemon has. A refused text is
+        // compared trimmed, as it was sent: the daemon may have kept it all
+        // the same. Any other is being typed in.
         function typedOtherThan(field, value) {
             if (!beingUsed(field)) return false;
-            if (field.saving || !field.refused) return true;
-            return asSent(field) !== String(value ?? '');
-        }
-
-        // Whether what the daemon holds has all that was sent. "", null and
-        // absent are one value; a value sent where the daemon holds an
-        // object (or the other way round) cannot be compared, so it is not.
-        function kept(sent, held) {
-            const none = (value) => value === '' || value === null || value === undefined;
-            const isObject = (value) => typeof value === 'object' && !Array.isArray(value);
-            if (none(sent) || none(held)) return none(sent) && none(held);
-            if (isObject(sent) !== isObject(held)) return false;
-            if (isObject(sent)) return Object.entries(sent).every(([key, value]) => kept(value, held[key]));
-            return JSON.stringify(sent) === JSON.stringify(held);
+            return field.saving || !field.refused || field.value.trim() !== String(value ?? '');
         }
 
         // Each field of the form is named after the setting it shows.
@@ -1721,7 +1704,7 @@
             sayOn(status, '');
             try {
                 // What is sent is read when its turn comes.
-                let sent, typed, said;
+                let sent, typed;
                 const atTurn = () => {
                     sent = typeof change === 'function' ? change() : change;
                     typed = field?.value;
@@ -1747,26 +1730,17 @@
                 }, (e) => {
                     answered();
                     if (!here()) return undefined;
-                    said = tr(e.message);
-                    sayOn(status, said, true);
+                    sayOn(status, tr(e.message), true);
                     // Only what is still in the field was refused.
                     if (field?.type === 'text') {
                         if (field.value === typed) markRefused(field);
                     } else if (field) putBack(field);
                     return false;
                 });
-                // What the daemon holds after a refusal is read and shown. Kept
-                // all the same, it was saved; the line says so if it still
-                // shows this save's failure.
+                // What the daemon holds after a refusal is read and shown.
                 if (saved === false) {
                     const res = await queueAPI((signal) => fetchAPI('GET', path, null, signal)).catch(() => null);
-                    if (res && here()) {
-                        show(res);
-                        if (kept(sent, res.data)) {
-                            if (status?.textContent === said) sayOn(status, tr('Saved'));
-                            return true;
-                        }
-                    }
+                    if (res && here()) show(res);
                 }
                 return saved;
             } finally {
@@ -2108,14 +2082,24 @@
             }
         }
 
+        // The last Add that failed: { device, name, command, key }. The daemon
+        // may have stored it all the same, so the same one again is sent under
+        // the same key and takes its place.
+        let failedAdd = null;
+
         async function addCommand(button) {
             const name = document.getElementById('new-command-name');
             const command = document.getElementById('new-command');
             const entry = { name: name.value.trim(), command: command.value };
             // crypto.randomUUID is there only over https and on localhost.
-            const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+            const device = currentDeviceId;
+            const again = failedAdd?.device === device && failedAdd.name === entry.name && failedAdd.command === entry.command;
+            const key = again ? failedAdd.key : newKey();
             const typed = [name.value, command.value];
-            if (!await saveCommand(key, entry, [], button)) return;
+            const saved = await saveCommand(key, entry, [], button);
+            failedAdd = saved ? null : { device, ...entry, key };
+            if (!saved) return;
             // The next one may be half typed already.
             if (name.value === typed[0] && command.value === typed[1]) name.value = command.value = '';
         }
@@ -2554,7 +2538,7 @@
             sayOn(status, '');
             try {
                 // What is sent is read when its turn comes.
-                let sent, typed, said;
+                let sent, typed;
                 // Said, and the field put back, at once: the read after it
                 // may take a while. An opening since is not told; the Log is.
                 const refused = (error) => {
@@ -2562,8 +2546,7 @@
                         logEvent('API_ERROR', `This computer's settings were not saved: ${error.message}`);
                         return;
                     }
-                    said = tr(error.message);
-                    sayOn(status, said, true);
+                    sayOn(status, tr(error.message), true);
                     // Only what is still in the field was refused.
                     if (field?.type === 'text') {
                         if (field.value === typed) markRefused(field);
@@ -2589,30 +2572,17 @@
                 if (res) {
                     if (here()) sayOn(status, tr('Saved'));
                     if (field?.type === 'text') {
-                        const saved = field.dataset.part === 'file' ? res.data.alerts[field.kind].sound_file : res.data.name;
-                        // It was locked while it was saved: nothing typed is lost.
-                        // An opening since keeps its own value and marks; only
-                        // what the field is compared with is the daemon's.
-                        if (here()) {
-                            field.value = saved;
-                            accepted(field);
-                        }
-                        field.shown = saved;
+                        // It was locked while it was saved, in an opening since
+                        // too: nothing typed is lost.
+                        field.value = field.shown = field.dataset.part === 'file' ? res.data.alerts[field.kind].sound_file : res.data.name;
+                        accepted(field);
                     }
                     show(res.data);
                     // Whether it works is known a moment later.
                     if ('bluetooth' in sent) setTimeout(() => askComputer().catch(() => {}), 2000);
                     return true;
                 }
-                // Kept all the same, it was saved; the line says so if it still
-                // shows this save's failure.
-                if (held) {
-                    show(held.data);
-                    if (kept(sent, held.data)) {
-                        if (here() && status.textContent === said) sayOn(status, tr('Saved'));
-                        return true;
-                    }
-                }
+                if (held) show(held.data);
                 return false;
             } finally {
                 if (field) {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, appsWorld, rowOf, red, commandWorld, markup } from './world.mjs';
+import { world, appsWorld, rowOf, red, commandWorld, markup, timedOut } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 
@@ -672,7 +672,7 @@ test('the settings read does not wipe what the plugin list said', async () => {
   let answer;
   w.ctx.fetchAPI = (method, path) => (path.endsWith('/plugins') ? Promise.reject(new Error('plugins down')) : new Promise((r) => { answer = r; }));
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
-  w.run('statusFor', 'enableField', 'saveSettings', 'kept', 'loadFeatures');
+  w.run('statusFor', 'enableField', 'saveSettings', 'loadFeatures');
   const features = w.ctx.loadFeatures();
   const read = w.ctx.saveSettings(null);
   await features;
@@ -1285,7 +1285,7 @@ test('a box toggled while an Enter save waits takes the keyboard, not the older 
 test('an application box whose save and the reads after it fail goes back to what the daemon said', async () => {
   const w = appsWorld();
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
-  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'kept');
+  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings');
   w.ctx.fetchAPI = async () => ({ data: { apps: [{ name: 'mail', send: true }] } });
   await w.ctx.loadNotifyApps();
   const box = rowOf(w.list, 'mail').box;
@@ -1352,103 +1352,23 @@ test('the clipboard size line ends at the size, and who takes files is a help li
   assert.doesNotMatch(markup, /computers only; phones take text\)/);
 });
 
-// ---- Panel 2: a setting the daemon kept after its save failed
+// ---- A text the daemon kept although its save failed
 
-test('a folder whose save failed but which the daemon kept is shown as saved', async () => {
-  let failed = false;
-  const { set, els, save } = open(async (method, path, change) => {
-    if (method === 'PUT') { failed = true; throw new Error('The daemon did not answer in time'); }
-    return settings({ receive_folder: failed ? '/data/new' : '/data/old' });
-  });
-  await save();
-  set.receive_folder.value = ' /data/new ';
-  await save({ receive_folder: '/data/new' }, set.receive_folder);
-  assert.equal(set.receive_folder.value, '/data/new');
-  assert.equal(set.receive_folder.shown, '/data/new');
-  assert.ok(!set.receive_folder.refused);
-  assert.equal(set.receive_folder['attr_aria-invalid'], undefined);
-  assert.equal(els['status-receive_folder'].textContent, 'Saved');
-});
-
-test('a folder emptied and timed out, which the daemon cleared, counts as saved', async () => {
-  let failed = false;
-  const { set, els, save } = open(async (method) => {
-    if (method === 'PUT') { failed = true; throw new Error('The daemon did not answer in time'); }
-    // The daemon holds no folder: null, for the "" that was sent.
-    return settings({ receive_folder: failed ? null : '/data/old' });
-  });
-  await save();
-  set.receive_folder.value = '';
-  assert.equal(await save({ receive_folder: '' }, set.receive_folder), true);
-  assert.equal(els['status-receive_folder'].textContent, 'Saved');
-});
-
-// A save on one card whose answer is given by hand, with the card's line.
-function cardSaves(answer) {
-  const w = commandWorld();
-  w.ctx.fetchAPI = async (method, path, body) => answer(method, path, body);
-  return w;
-}
-const timedOut = () => new Error('The daemon did not answer in time');
-
-test('a size kept after a timeout does not overwrite a later failure on the same card line', async () => {
-  const w = cardSaves((method, path, body) => {
-    if (body && 'clipboard_max_mb' in body) throw timedOut();
-    if (body && 'clipboard_send' in body) throw new Error('not allowed');
-    return { data: { clipboard_max_mb: 5, clipboard_send: true } };
-  });
-  const size = w.ctx.saveSettings({ clipboard_max_mb: 5 }, w.button());
-  const send = w.ctx.saveSettings({ clipboard_send: false }, w.button());
-  assert.equal(await size, true, 'the size was kept');
-  assert.equal(await send, false);
-  assert.equal(w.status.textContent, 'not allowed');
-  assert.ok(red(w.status));
-});
-
-test('a command added and timed out that the daemon kept empties the form, reloads the list, and is not added twice', async () => {
-  let held = {};
-  const w = cardSaves((method, path, body) => {
-    if (method === 'PUT') {
-      w.puts.push(body);
-      Object.assign(held, body.commands);
-      throw timedOut();
-    }
-    return { data: { commands: held } };
-  });
-  const reloads = [];
-  w.ctx.loadCommands = async () => { reloads.push('commands'); };
-  const add = w.button();
-  w.els['new-command-name'] = w.node({ value: 'Lights' });
-  w.els['new-command'] = w.node({ value: 'off' });
-  await w.ctx.addCommand(add);
-  assert.equal(w.els['new-command-name'].value, '');
-  assert.equal(w.els['new-command'].value, '');
-  assert.deepEqual(reloads, ['commands']);
-  assert.equal(w.status.textContent, 'Saved');
-  await w.ctx.addCommand(add);
-  assert.equal(w.puts.filter((put) => Object.values(put.commands).some((c) => c?.name === 'Lights')).length, 1);
-});
-
-test('a command removed and timed out that the daemon removed counts as saved', async () => {
-  const w = cardSaves((method) => {
-    if (method === 'PUT') throw timedOut();
-    // Gone: absent, for the null that was sent.
-    return { data: { commands: {} } };
-  });
-  w.ctx.loadCommands = async () => {};
-  assert.equal(await w.ctx.saveCommand('k', null, [], w.button()), true);
-});
-
-test('an exception for an application, timed out and kept, is taken and the list read again', async () => {
-  const w = cardSaves((method) => {
-    if (method === 'PUT') throw timedOut();
-    return { data: { notify_apps: { chat: { send: true, except: 'otp' } } } };
-  });
-  const reloads = [];
-  w.ctx.loadNotifyApps = async () => { reloads.push('apps'); };
-  w.run('saveNotifyApp');
-  const pattern = w.node({ type: 'text', value: 'otp', closest: () => w.button().closest('[data-feature]') });
-  await w.ctx.saveNotifyApp('chat', { except: 'otp' }, pattern);
-  assert.equal(pattern.shown, 'otp');
-  assert.deepEqual(reloads, ['apps']);
+test('a folder whose save timed out but which the daemon kept loses its mark; the failure stays said', async () => {
+  // Typed with spaces, and emptied: the daemon says null for no folder.
+  for (const [typed, sent, held] of [[' /data/new ', '/data/new', '/data/new'], ['', '', null]]) {
+    let failed = false;
+    const { set, els, save } = open(async (method) => {
+      if (method === 'PUT') { failed = true; throw timedOut(); }
+      return settings({ receive_folder: failed ? held : '/data/old' });
+    });
+    await save();
+    set.receive_folder.value = typed;
+    assert.equal(await save({ receive_folder: sent }, set.receive_folder), false);
+    assert.equal(set.receive_folder.value, sent);
+    assert.equal(set.receive_folder.shown, sent);
+    assert.ok(!set.receive_folder.refused);
+    assert.equal(set.receive_folder['attr_aria-invalid'], undefined);
+    assert.equal(els['status-receive_folder'].textContent, timedOut().message);
+  }
 });

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { tr, sayInSource } from './tr.mjs';
-import { world, commandWorld, markup, red, appsWorld, rowOf } from './world.mjs';
+import { world, commandWorld, markup, red, appsWorld, rowOf, timedOut } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const start = page.indexOf("// --- The device's commands ---");
@@ -224,7 +224,7 @@ test('a saved command stays saved when the list cannot be read after: Add clears
     throw new Error('list down');
   };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, crypto });
-  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'kept', 'saveCommand', 'addCommand');
+  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand', 'addCommand');
   await w.ctx.addCommand(add);
   assert.equal(puts.length, 1);
   assert.equal(w.els['new-command-name'].value, '');
@@ -355,7 +355,7 @@ test('a field being typed in keeps the focus and its caret through a rebuild of 
 test('a command list reloaded after a save gives no focus back once a newer save has started', async () => {
   const w = rowsWorld(['a', 'b']);
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {} });
-  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'kept', 'saveCommand');
+  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand');
   w.ctx.fetchAPI = async (method) => {
     if (method === 'PUT') {
       // Another save is started meanwhile, and the page has the focus.
@@ -384,4 +384,53 @@ test('an application list reloaded after a save gives no focus back once a newer
   };
   await w.ctx.saveNotifyApp('mail', { send: false }, undefined, box);
   assert.equal(w.doc.activeElement, w.doc.body);
+});
+
+// ---- An Add pressed again after it failed
+
+// Presses Add for each of [name, command, what the request does, device],
+// and gives the key each was sent with.
+async function adds(...presses) {
+  const w = commandWorld();
+  const add = w.button();
+  const keys = [];
+  for (const [name, command, fails, device = 'd'] of presses) {
+    w.ctx.currentDeviceId = device;
+    w.els['new-command-name'] = w.node({ value: name });
+    w.els['new-command'] = w.node({ value: command });
+    w.ctx.fetchAPI = async (method, path, body) => {
+      if (method !== 'PUT') return { data: {} };
+      keys.push(Object.keys(body.commands)[0]);
+      if (fails) throw timedOut();
+      return { data: {} };
+    };
+    await w.ctx.addCommand(add);
+  }
+  assert.equal(keys.length, presses.length);
+  return keys;
+}
+
+test('an Add that failed, pressed again as it is, is sent under the same key', async () => {
+  // The daemon may have stored the first: the second then takes its place.
+  const [first, again, third] = await adds(['Lights', 'off', true], [' Lights ', 'off', true], ['Lights', 'off', false]);
+  assert.equal(again, first);
+  assert.equal(third, first);
+});
+
+test('an Add that differs from the one that failed is a command of its own', async () => {
+  for (const [what, ...other] of [
+    ['command', 'Lights', 'on', false],
+    ['command with a space', 'Lights', 'off ', false],
+    ['name', 'Lamp', 'off', false],
+    ['device', 'Lights', 'off', false, 'e'],
+  ]) {
+    const [first, second] = await adds(['Lights', 'off', true], other);
+    assert.notEqual(second, first, what);
+  }
+});
+
+test('an Add that worked is forgotten: the same one again is a second command', async () => {
+  const [first, again, second] = await adds(['Lights', 'off', true], ['Lights', 'off', false], ['Lights', 'off', false]);
+  assert.equal(again, first);
+  assert.notEqual(second, first);
 });

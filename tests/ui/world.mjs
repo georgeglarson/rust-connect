@@ -82,6 +82,7 @@ export function world(extra = {}) {
   const ctx = vm.createContext({
     tr, currentDeviceId: 'd', logEvent() {}, setTimeout, AbortSignal, document: doc,
     fetchAPI: async () => { throw new Error('it said no'); },
+    failedAdd: null, // the page's own, beside addCommand
     ...extra,
   });
   let queued = false;
@@ -92,6 +93,8 @@ export function world(extra = {}) {
   };
   return { doc, els, ctx, node: (more) => node(doc, more), run };
 }
+// What a request the daemon never answered ends with.
+export const timedOut = () => new Error('The daemon did not answer in 30 seconds.');
 export const red = (el) => el.classList.contains('error');
 
 export function commandWorld() {
@@ -103,7 +106,7 @@ export function commandWorld() {
   const puts = [];
   w.ctx.fetchAPI = async (method, path, body) => { if (method === 'PUT') puts.push(body); return { data: {} }; };
   Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, loadCommands: async () => {}, crypto });
-  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'kept', 'saveCommand', 'addCommand');
+  w.run('statusFor', 'enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand', 'addCommand');
   return { ...w, status, button, puts };
 }
 

@@ -153,6 +153,11 @@ test('rows whose devices have the same name are marked, so a narrow screen shows
   ];
   const { rows } = list(devices);
   assert.deepEqual(rows().map((row) => row.className.split(' ').includes('same-name')), [true, true, true, true]);
+  // Names a page shows alike are the same: spaces at the ends are not seen,
+  // and several in a row are one.
+  const alike = ['Pixel', 'Pixel ', 'My  phone', 'My phone', 'Myphone'].map((name, i) => ({ id: `n${i}`, name, state: 'paired', device_type: 'phone' }));
+  const { rows: spaced } = list(alike);
+  assert.deepEqual(spaced().map((row) => row.className.split(' ').includes('same-name')), [true, true, true, true, false]);
   const { rows: alone } = list(devices.slice(0, 2));
   assert.deepEqual(alone().map((row) => row.className), ['device-item', 'device-item']);
 });

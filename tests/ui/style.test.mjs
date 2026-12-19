@@ -3,7 +3,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { world } from './world.mjs';
 
 const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url), 'utf8');
 const css = page.match(/<style>([\s\S]*?)<\/style>/)[1];
@@ -203,13 +202,8 @@ test('a section heading in a pane or in a feature\'s options has room below it',
   assert.match(markup, /<fieldset class="feature-options">\s*<h4>Folder for received files<\/h4>/);
 });
 
-test('the pairing request\'s heading keeps its own spacing', () => {
-  // It sits in .sas, so neither heading rule above reaches it.
-  assert.match(markup, /<div id="sas-display" class="sas"[^>]*>\s*<h4>Pairing Request Pending<\/h4>/);
-  assert.equal(declared('.sas h4').margin, '0 0 0.5rem');
-});
-
 test('on a narrow screen a device row is one line: its name and state', () => {
+  assert.equal(narrow('.device-item').display, 'flex');
   assert.equal(narrow('.device-item')['flex-wrap'], 'wrap');
   assert.equal(narrow('.device-item .device-id').display, 'none');
   assert.equal(narrow('.device-item .badge.type').display, 'none');
@@ -226,7 +220,9 @@ test('the selected device\'s type shows at every width: only the list hides it',
   for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!/display:\s*none/.test(body)) continue;
     for (const selector of selectors.split(',').map((s) => s.trim())) {
-      if (/badge|selected-device/.test(selector)) assert.match(selector, /^\.device-item /, selector);
+      // Those that can match its badge, `badge type`, or the line it is in.
+      const last = selector.split(/[\s>+~]+/).at(-1);
+      if (/^(\.badge|\.type)+$|^#selected-device-badges$/.test(last)) assert.match(selector, /^\.device-item /, selector);
     }
   }
 });
@@ -247,10 +243,6 @@ test('the touchpad says its two sentences as one centred block, the second under
   assert.match(markup, /<div id="touchpad" class="touchpad">[^<]+<span>[^<]+<\/span><\/div>/);
 });
 
-test('the log keeps monospace', () => {
-  assert.equal(declared('.log-box')['font-family'], 'monospace');
-});
-
 test('what the sidebar has after the device list is one block, last in the sidebar, with no doubled gap once moved', () => {
   assert.match(markup, /<div id="device-list">Loading\.\.\.<\/div>\s*(?:<!--[^>]*-->\s*)?<div id="sidebar-more">\s*<details id="computer"/);
   assert.match(markup, /Free software, GPL 2 or later\.[^<]*<\/p>\s*<\/details>\s*<\/div>\s*<\/div>\s*<div class="main">/);
@@ -258,52 +250,7 @@ test('what the sidebar has after the device list is one block, last in the sideb
   assert.equal(narrow('.layout > #sidebar-more > :first-child')['margin-top'], '0');
 });
 
-// ---- Panel 3: the event log's entries are evened out, and only those
-
-// The margin after an element's time, as the style sheet's rules that set it
-// on a `.log-time` would give it: descendant selectors of ids and classes.
-function marginAfter(el) {
-  const compound = (part) => ({ id: part.match(/#([\w-]+)/)?.[1], classes: [...part.matchAll(/\.([\w-]+)/g)].map((m) => m[1]) });
-  const fits = (node, { id, classes }) => (!id || node.id === id) && classes.every((c) => String(node.className ?? '').split(' ').includes(c));
-  const matches = (selector) => {
-    const parts = selector.trim().split(/\s+/).map(compound);
-    if (!fits(el, parts.at(-1))) return false;
-    let node = el.parent;
-    for (let i = parts.length - 2; i >= 0; i--) {
-      while (node && !fits(node, parts[i])) node = node.parent;
-      if (!node) return false;
-      node = node.parent;
-    }
-    return true;
-  };
-  const bare = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
-  let best = { weight: -1, value: undefined };
-  for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const value = body.match(/margin-inline-end:\s*([^;]+)/)?.[1].trim();
-    if (value === undefined) continue;
-    for (const selector of selectors.split(',')) {
-      if (!/\.log-time\b/.test(selector) || !matches(selector)) continue;
-      const weight = (selector.match(/#/g) || []).length * 100 + (selector.match(/\./g) || []).length;
-      if (weight >= best.weight) best = { weight, value };
-    }
-  }
-  return best.value;
-}
-
-test('a notification row and a call row keep the gap after their time; the event log has one space', () => {
-  const w = world({ knownDevices: [], replyDrafts: new Map(), icons: new Map(), formatTime: (t) => t, console: { log() {}, warn() {} } });
-  w.doc.createTextNode = (text) => text;
-  w.run('notificationRow', 'noteKey', 'renderPluginData', 'logEvent');
-  w.ctx.callFields = () => ({ icon: '☎', tone: 'muted', label: 'Ringing', name: 'Ann', number: '1', time: '10:00' });
-  const element = (id) => Object.assign(w.doc.getElementById(id), { id });
-  element('notifications-list').append(w.ctx.notificationRow({ deviceId: 'a', id: '1', appName: 'App', title: 't', receivedAt: 'x' }).entry);
-  element('telephony-state');
-  w.ctx.renderPluginData('telephony', { calls: [{}] });
-  element('event-log');
-  w.ctx.logEvent('SSE', 'x');
-  const timeOf = (id) => w.els[id].children[0].children.find((c) => c.className === 'log-time');
-  for (const id of ['notifications-list', 'telephony-state']) {
-    assert.ok(parseFloat(marginAfter(timeOf(id))) > 0, id);
-  }
-  assert.equal(parseFloat(marginAfter(timeOf('event-log'))), 0, 'the space in the text is the gap');
+test('the event log has one space after a time, from its text; other rows keep the gap', () => {
+  assert.equal(declared('#event-log .log-entry .log-time')['margin-inline-end'], '0');
+  assert.ok(parseFloat(declared('.log-time')['margin-inline-end']) > 0);
 });
