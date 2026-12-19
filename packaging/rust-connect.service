@@ -57,9 +57,10 @@ Environment=RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX=1
 # purpose. They take capabilities away, which a user's systemd may not do
 # before version 254, nor where AppArmor keeps users from making namespaces
 # (Ubuntu 24.04): there the service did not start at all (218/CAPABILITIES).
-# What they forbid stays forbidden: the daemon has no capabilities, the system
-# call filter below leaves out the calls for modules, the clock and the kernel
-# log, and InaccessiblePaths hides the device the log can be read from.
+# The daemon has no capabilities anyway, and the system call filter below
+# leaves out the calls for modules, the clock and the kernel log.
+# InaccessiblePaths hides the device the log can be read from; on Ubuntu 24.04
+# it cannot, and the system's own rule (kernel.dmesg_restrict) is what is left.
 #
 # PrivateUsers is what lets an older systemd set up the mounts below for a
 # user. Newer ones do it unasked; where it is not allowed they go without.
