@@ -204,7 +204,7 @@
         @media (max-width: 800px) {
             .layout { flex-direction: column; overflow-y: auto; }
             .sidebar { width: 100%; border-inline-end: none; border-bottom: 1px solid var(--border); overflow-y: visible; }
-            .main { overflow-y: visible; }
+            .main { flex: none; overflow-y: visible; }
             /* A device row is one line, its name and state, so the selected
                device's tabs start higher. */
             .device-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
@@ -1286,10 +1286,8 @@
                 // On a narrow screen a row shows its ID only when another
                 // has the same name, as it is seen: spaces at the ends are
                 // not, and several in a row are one.
-                const named = (d) => (d.name || d.id).trim().replace(/\s+/g, ' ');
-                const names = new Map();
-                for (const d of devices) names.set(named(d), (names.get(named(d)) ?? 0) + 1);
-                for (const d of devices) {
+                const names = devices.map((d) => (d.name || d.id).trim().replace(/\s+/g, ' '));
+                for (const [i, d] of devices.entries()) {
                     // security-audit-2026-08-20 P1: every field here is
                     // peer-controlled (device id is set by the phone during
                     // pairing). The old code interpolated `d.id` into a
@@ -1298,7 +1296,7 @@
                     // attribute (CSS-class injection). DOM construction
                     // below keeps every byte outside the HTML parser.
                     const item = document.createElement('div');
-                    item.className = 'device-item' + (d.id === currentDeviceId ? ' active' : '') + (names.get(named(d)) > 1 ? ' same-name' : '');
+                    item.className = 'device-item' + (d.id === currentDeviceId ? ' active' : '') + (names.indexOf(names[i]) !== names.lastIndexOf(names[i]) ? ' same-name' : '');
                     item.deviceId = d.id;
                     // A button for the keyboard too, as a button does: Enter
                     // selects it when pressed, Space when let go, and a held
@@ -1530,12 +1528,13 @@
             return !!(field.saving || (typing && field.value !== (field.shown ?? '')));
         }
 
-        // In use, and not already what the daemon has. A refused text is
-        // compared trimmed, as it was sent: the daemon may have kept it all
-        // the same. Any other is being typed in.
+        // In use, and not already what the daemon has. A refused text not
+        // changed since is compared trimmed, as it was sent: the daemon may
+        // have kept it all the same. Any other is being typed in.
         function typedOtherThan(field, value) {
             if (!beingUsed(field)) return false;
-            return field.saving || !field.refused || field.value.trim() !== String(value ?? '');
+            return field.saving || !field.refused || field.value !== field.refusedValue
+                || field.value.trim() !== String(value ?? '');
         }
 
         // Each field of the form is named after the setting it shows.
@@ -2014,10 +2013,15 @@
                 // removeButton, not remove: every element has a remove().
                 Object.assign(row, { key, fields: [nameField, commandField], save: null, removeButton: null });
                 row.fields.forEach((field, i) => { field.value = typed.get(key)?.[i] ?? field.value; });
-                const save = (button) => saveCommand(key, { name: nameField.value.trim(), command: commandField.value }, row.fields, button);
-                row.save = button(tr('Save'), (b) => save(b));
+                // Changed or removed here, it is no longer the one Add sent:
+                // the next Add makes one of its own.
+                const change = (entry, fields, button) => {
+                    for (const [id, sent] of pendingAdds) if (sent === key) pendingAdds.delete(id);
+                    return saveCommand(key, entry, fields, button);
+                };
+                row.save = button(tr('Save'), (b) => change({ name: nameField.value.trim(), command: commandField.value }, row.fields, b));
                 row.save.ariaLabel = tr('Save {name}', { name });
-                row.removeButton = button(tr('Remove'), (b) => saveCommand(key, null, [], b), 'danger');
+                row.removeButton = button(tr('Remove'), (b) => change(null, [], b), 'danger');
                 row.removeButton.ariaLabel = tr('Remove {name}', { name });
                 row.append(nameField, commandField, row.save, row.removeButton);
                 return row;
@@ -2054,9 +2058,6 @@
 
         // False if it was refused; what was typed stays then, to be corrected.
         async function saveCommand(key, entry, fields, button) {
-            // A command changed or removed in the list is no longer the one Add
-            // sent: that form's next Add makes one of its own.
-            if (failedAdd?.key === key) failedAdd = null;
             // A button used by keyboard has the focus when it saves.
             const inUse = !!button && document.activeElement === button;
             const device = currentDeviceId;
@@ -2085,10 +2086,10 @@
             }
         }
 
-        // The last Add that failed: { device, name, command, key }. The daemon
-        // may have stored it all the same, so the same one again is sent under
-        // the same key and takes its place.
-        let failedAdd = null;
+        // The key of each Add not known to have worked, by its device, name and
+        // command. The daemon may have stored it all the same, so the same one
+        // again is sent under the same key and takes its place.
+        const pendingAdds = new Map();
 
         async function addCommand(button) {
             const name = document.getElementById('new-command-name');
@@ -2096,13 +2097,12 @@
             const entry = { name: name.value.trim(), command: command.value };
             // crypto.randomUUID is there only over https and on localhost.
             const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-            const device = currentDeviceId;
-            const again = failedAdd?.device === device && failedAdd.name === entry.name && failedAdd.command === entry.command;
-            const key = again ? failedAdd.key : newKey();
+            const id = JSON.stringify([currentDeviceId, entry.name, entry.command]);
+            const key = pendingAdds.get(id) ?? newKey();
+            pendingAdds.set(id, key);
             const typed = [name.value, command.value];
-            const saved = await saveCommand(key, entry, [], button);
-            failedAdd = saved ? null : { device, ...entry, key };
-            if (!saved) return;
+            if (!await saveCommand(key, entry, [], button)) return;
+            pendingAdds.delete(id);
             // The next one may be half typed already.
             if (name.value === typed[0] && command.value === typed[1]) name.value = command.value = '';
         }
@@ -2547,6 +2547,10 @@
                 const refused = (error) => {
                     if (!here()) {
                         logEvent('API_ERROR', `This computer's settings were not saved: ${error.message}`);
+                        // Put back, so that opening shows what the daemon has.
+                        if (field?.type === 'text') {
+                            if (field.value === typed) field.value = field.shown;
+                        } else if (field) putBack(field);
                         return;
                     }
                     sayOn(status, tr(error.message), true);

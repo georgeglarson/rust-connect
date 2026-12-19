@@ -82,7 +82,7 @@ export function world(extra = {}) {
   const ctx = vm.createContext({
     tr, currentDeviceId: 'd', logEvent() {}, setTimeout, AbortSignal, document: doc,
     fetchAPI: async () => { throw new Error('it said no'); },
-    failedAdd: null, // the page's own, beside addCommand
+    pendingAdds: new Map(), // the page's own, beside addCommand
     ...extra,
   });
   let queued = false;

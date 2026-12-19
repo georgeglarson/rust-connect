@@ -78,7 +78,7 @@ test('red means removal', () => {
   }
   // In the script: the Remove of an offered command and the Remove of an address.
   assert.equal(script.match(/danger/g).length, 2);
-  assert.match(script, /button\(tr\('Remove'\), \(b\) => saveCommand\(key, null, \[\], b\), 'danger'\)/);
+  assert.match(script, /button\(tr\('Remove'\), \(b\) => change\(null, \[\], b\), 'danger'\)/);
   assert.match(script, /remove\.className = 'danger';\s*remove\.textContent = tr\('Remove'\)/);
 });
 
@@ -245,9 +245,13 @@ test('the touchpad says its two sentences as one centred block, the second under
 
 test('what the sidebar has after the device list is one block, last in the sidebar, with no doubled gap once moved', () => {
   assert.match(markup, /<div id="device-list">Loading\.\.\.<\/div>\s*(?:<!--[^>]*-->\s*)?<div id="sidebar-more">\s*<details id="computer"/);
-  assert.match(markup, /Free software, GPL 2 or later\.[^<]*<\/p>\s*<\/details>\s*<\/div>\s*<\/div>\s*<div class="main">/);
+  assert.match(markup, /<\/details>\s*<\/div>\s*<\/div>\s*<div class="main">/);
   // Its own top margin would double the gap its border already makes.
   assert.equal(narrow('.layout > #sidebar-more > :first-child')['margin-top'], '0');
+});
+
+test('on a narrow screen the pane is as tall as what is in it, so This computer and Help follow it', () => {
+  assert.equal(narrow('.main').flex, 'none');
 });
 
 test('the event log has one space after a time, from its text; other rows keep the gap', () => {

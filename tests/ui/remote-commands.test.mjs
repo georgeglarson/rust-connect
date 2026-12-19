@@ -100,8 +100,8 @@ test('a button used by keyboard gets its focus back after the save', async () =>
 test('the buttons of a command row and Add pass themselves', () => {
   assert.match(markup, /<button id="add-command" onclick="addCommand\(this\)">Add<\/button>/);
   const script = page.slice(page.indexOf('<script'));
-  assert.match(script, /button\(tr\('Save'\), \(b\) => save\(b\)\)/);
-  assert.match(script, /button\(tr\('Remove'\), \(b\) => saveCommand\(key, null, \[\], b\), 'danger'\)/);
+  assert.match(script, /button\(tr\('Save'\), \(b\) => change\(\{[^}]*\}, row\.fields, b\)\)/);
+  assert.match(script, /button\(tr\('Remove'\), \(b\) => change\(null, \[\], b\), 'danger'\)/);
 });
 
 test('a click while the list is read again after an Add makes no second command', async () => {
@@ -435,25 +435,78 @@ test('an Add that worked is forgotten: the same one again is a second command', 
   assert.notEqual(second, first);
 });
 
+test('an Add that failed keeps its key while others are added, here or on another device', async () => {
+  const [first, , again] = await adds(['Lights', 'off', true], ['Lamp', 'on', false], ['Lights', 'off', false]);
+  assert.equal(again, first);
+  const [here, , back] = await adds(['Lights', 'off', true], ['Lights', 'off', false, 'e'], ['Lights', 'off', false]);
+  assert.equal(back, here);
+});
+
+// An Add that timed out but was kept, its command in the list, and the Add
+// form as it was. `press` gives the key of the next request and its answer.
+async function keptAdd() {
+  const w = listWorld();
+  Object.assign(w.ctx, { showSettings() {}, lockSettings() {}, crypto });
+  w.run('enableField', 'markRefused', 'accepted', 'putBack', 'saveSettings', 'saveCommand', 'addCommand');
+  const puts = [];
+  w.ctx.fetchAPI = (method, path, body) => (method === 'PUT'
+    ? new Promise((ok, no) => puts.push({ key: Object.keys(body.commands)[0], ok: () => ok({ data: {} }), no: () => no(timedOut()) }))
+    : Promise.reject(new Error('not read')));
+  const next = async () => { while (!puts.length) await new Promise((r) => setImmediate(r)); return puts.shift(); };
+  w.els['new-command-name'] = w.node({ value: 'Lights' });
+  w.els['new-command'] = w.node({ value: 'off' });
+  const add = w.node({ tagName: 'BUTTON' });
+  const press = () => w.ctx.addCommand(add);
+  const adding = press();
+  const { key, no } = await next();
+  no();
+  await adding;
+  w.ctx.showCommands({ commands: [{ key, name: 'Lights', command: 'off' }, { key: 'other', name: 'Lamp', command: 'on' }], ready_made: [] });
+  const [row, other] = w.els['offered-commands'].children;
+  return { row, other, key, press, next };
+}
+
 test('an Add that was kept, then changed or removed in the list, is not written over', async () => {
-  for (const [what, entry] of [['changed', { name: 'Lights', command: 'on' }], ['removed', null]]) {
-    const w = commandWorld();
-    const add = w.button();
-    w.els['new-command-name'] = w.node({ value: 'Lights' });
-    w.els['new-command'] = w.node({ value: 'off' });
-    const keys = [];
-    let fails = true;
-    w.ctx.fetchAPI = async (method, path, body) => {
-      if (method !== 'PUT') return { data: {} };
-      keys.push(Object.keys(body.commands)[0]);
-      if (fails) throw timedOut();
-      return { data: {} };
-    };
-    await w.ctx.addCommand(add);
-    fails = false;
-    await w.ctx.saveCommand(keys[0], entry, [], w.button());
-    await w.ctx.addCommand(add);
-    assert.equal(keys.length, 3);
-    assert.notEqual(keys[2], keys[0], what);
+  for (const which of ['save', 'removeButton']) {
+    const { row, key, press, next } = await keptAdd();
+    const changing = row[which].onclick();
+    const put = await next();
+    assert.equal(put.key, key);
+    put.ok();
+    await changing;
+    const adding = press();
+    const again = await next();
+    assert.notEqual(again.key, key, which);
+    again.ok();
+    await adding;
   }
+});
+
+test('an Add tried again while its command is changed in the list does not take that key back when it fails', async () => {
+  const { row, key, press, next } = await keptAdd();
+  const retry = press();
+  const sent = await next();
+  assert.equal(sent.key, key);
+  const changing = row.save.onclick();
+  sent.no();
+  // The change was queued before the read after the failure.
+  (await next()).ok();
+  await Promise.all([retry, changing]);
+  const adding = press();
+  const again = await next();
+  assert.notEqual(again.key, key);
+  again.ok();
+  await adding;
+});
+
+test('an Add that failed keeps its key when another command is changed in the list', async () => {
+  const { other, key, press, next } = await keptAdd();
+  const changing = other.save.onclick();
+  (await next()).ok();
+  await changing;
+  const adding = press();
+  const again = await next();
+  assert.equal(again.key, key);
+  again.ok();
+  await adding;
 });
