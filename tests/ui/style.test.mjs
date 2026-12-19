@@ -229,7 +229,7 @@ test('the selected device\'s type shows at every width: only the list hides it',
 
 test('on a narrow screen a feature\'s description is a full line under its title', () => {
   assert.equal(narrow('.feature-about')['flex-basis'], '100%');
-  // The wide layout keeps it beside the title.
+  // On a wide one its text ends at the card's edge.
   assert.equal(declared('.feature-about')['text-align'], 'end');
 });
 

@@ -37,11 +37,12 @@ export function node(doc, extra = {}) {
     // taken out first: `children` is a new list after that.
     append(...c) { const moved = adopt(doc, this, c); this.children.push(...moved); },
     prepend(...c) { const moved = adopt(doc, this, c); this.children.unshift(...moved); },
-    after(...c) { const p = this.parent; const moved = adopt(doc, p, c); p.children.splice(p.children.indexOf(this) + 1, 0, ...moved); },
+    after(...c) { const p = this.parent; if (!p) return; const moved = adopt(doc, p, c); p.children.splice(p.children.indexOf(this) + 1, 0, ...moved); },
     get parentElement() { return this.parent ?? null; },
     appendChild(c) { this.append(c); },
     replaceChildren(...c) {
       if (this.children.some((child) => child.contains?.(doc.activeElement))) doc.activeElement = doc.body;
+      for (const child of this.children) child.parent = null;
       this.children = [];
       this.append(...c);
     },
