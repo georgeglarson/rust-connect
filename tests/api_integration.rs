@@ -1624,6 +1624,16 @@ async fn this_computer_is_renamed_hidden_and_searched_from() {
     }
     assert_eq!(ask("GET", "/api/v1/computer", "").await.1, changed);
 
+    // One at a time, the rest stays.
+    let one = r#"{"add_addresses":["box"],"alerts":{"ping":{"sound":true}}}"#;
+    let (_, now) = ask("PUT", "/api/v1/computer", one).await;
+    assert_eq!(now["addresses"], serde_json::json!(["192.0.2.7", "box"]));
+    let one = r#"{"remove_addresses":["192.0.2.7"],"alerts":{"ping":{"popup":false}}}"#;
+    let (_, now) = ask("PUT", "/api/v1/computer", one).await;
+    assert_eq!(now["addresses"], serde_json::json!(["box"]));
+    let ping = serde_json::json!({ "popup": false, "sound": true, "sound_file": "" });
+    assert_eq!(now["alerts"]["ping"], ping);
+
     // Browsers are told only where there is one.
     let on = r#"{"browser":true}"#;
     let with_name = r#"{"browser":true,"name":"Table"}"#;
