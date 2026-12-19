@@ -208,7 +208,7 @@ impl NotificationPlugin {
             return;
         }
         // The popup is already gone from the desktop: there is none to close.
-        self.forget(&device_id, &notification_id);
+        self.take_out(&device_id, &notification_id);
         info!(
             device_id = %device_id,
             event = "notification_dismissed_on_desktop",

@@ -650,7 +650,7 @@ impl NotificationPlugin {
     ///
     /// Its popup is closed: whoever asked did not close it on the desktop.
     pub async fn dismiss(&self, device_id: &str, notification_id: &str) -> bool {
-        let (removed, popup_id) = self.forget(device_id, notification_id);
+        let (removed, popup_id) = self.take_out(device_id, notification_id);
         if let Some(popup_id) = popup_id {
             self.close_popup(popup_id).await;
         }
@@ -659,7 +659,7 @@ impl NotificationPlugin {
 
     /// Take a notification out of what is kept, and tell API subscribers.
     /// Gives whether it was there, and its popup if it has one.
-    fn forget(&self, device_id: &str, notification_id: &str) -> (bool, Option<u32>) {
+    fn take_out(&self, device_id: &str, notification_id: &str) -> (bool, Option<u32>) {
         let removed = {
             let mut history = self.history.write().unwrap_or_else(|e| e.into_inner());
             let before = history.len();
