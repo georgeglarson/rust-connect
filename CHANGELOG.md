@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+Tried with two Galaxy phones, an S21 Ultra and an A15.
+
 ### Changed
 
 - The web page's Settings tab is grouped: each feature is one card with its switch and its options together, and every setting saves as it changes (offered commands keep their Save button). Tabs show only what the selected device can do, and the arrow keys move between them. Mounting a device's files when it connects moved from the Files tab to that device's Settings.
@@ -35,8 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   characters in every script; before, one in Cyrillic was cut after about 14.
   The columns stay in line when a name or a heading is in Chinese, Japanese
   or Korean, whose characters are two columns wide.
-  Its types and states are in your language too; `--json` keeps the daemon's
-  own words.
+  Its types and states are in your language too, and in English they start
+  with a capital (`Phone`, `Connected`); `--json` keeps the daemon's own
+  words. Thanks to Han Ming for the times and the names
+  ([#183](https://github.com/georgeglarson/rust-connect/pull/183)).
 - The device list can be used from the keyboard.
 - The web page names every field for screen readers, keeps keyboard focus through a save, and shows a failed action in red in the pane or card it came from.
 - When the daemon refuses a setting on the web page, a switch, choice or number goes back to what is saved and a refused text stays, marked, to be corrected; the keyboard stays where it was, and an old error message no longer stays on screen.
@@ -836,7 +842,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/georgeglarson/rust-connect/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/georgeglarson/rust-connect/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/georgeglarson/rust-connect/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/georgeglarson/rust-connect/compare/v0.3.3...v0.4.0
