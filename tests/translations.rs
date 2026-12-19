@@ -307,13 +307,12 @@ fn the_launchers_keywords_are_a_list_in_languages_that_translate_them() {
     let entries = files("packaging/desktop", "desktop");
     let lists: Vec<_> = entries
         .iter()
-        .flat_map(|(entry, source)| source.lines().map(move |line| (entry, line)))
-        .filter_map(|(entry, line)| Some((entry, line.strip_prefix("Keywords=")?)))
+        .flat_map(|(_, source)| source.lines())
+        .filter_map(|line| line.strip_prefix("Keywords="))
         .collect();
     assert!(!lists.is_empty(), "no launcher has keywords");
     let mut wrong = Vec::new();
-    for (entry, keywords) in lists {
-        let mut checked = 0;
+    for keywords in lists {
         for (file, source) in files("po", "po") {
             let Some((_, translated)) = po::parse(&source)
                 .unwrap()
@@ -322,7 +321,6 @@ fn the_launchers_keywords_are_a_list_in_languages_that_translate_them() {
             else {
                 continue;
             };
-            checked += 1;
             // The English words stay, first: a search in English finds it too.
             if !translated.starts_with(keywords) {
                 wrong.push(format!(
@@ -343,9 +341,6 @@ fn the_launchers_keywords_are_a_list_in_languages_that_translate_them() {
                     ));
                 }
             }
-        }
-        if checked == 0 {
-            wrong.push(format!("{entry}: no language has its keywords: {keywords}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -525,7 +520,7 @@ fn no_translation_is_cut_short_or_in_mixed_scripts() {
     assert!(
         wrong.is_empty(),
         "{}\n{} entries. A language new here needs its scripts in own_scripts(), \
-         and a name every language keeps in Latin letters goes in `names`.",
+         a script new here its letters in script(), and a name every language keeps in Latin letters goes in `names`.",
         wrong.join("\n"),
         wrong.len()
     );

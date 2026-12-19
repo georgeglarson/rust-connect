@@ -1007,7 +1007,7 @@ msgstr "Ikoon süsteemi salves"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Idle timeout in seconds (0=disabled)"
-msgstr "Jõudeaja katkestus sekundites (0=keelatud)"
+msgstr "Jõudeaja katkestus sekundites (0=välja lülitatud)"
 
 #: src/api/ui/index.html
 msgid "Incoming call"

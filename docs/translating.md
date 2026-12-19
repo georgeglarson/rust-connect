@@ -66,7 +66,8 @@ half done: dots or a question the English does not have, letters of another
 script. For that the test has to know the scripts your language is written in:
 a language not written in Latin letters goes in `own_scripts` in
 `tests/translations.rs`, and a name it keeps in Latin letters (such as KDE) in
-`names` there. The test's message says so too.
+`names` there. A script the test does not know at all is first added to
+`script`. The test's message says so too.
 
 ## When you change a text in the source
 

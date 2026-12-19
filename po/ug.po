@@ -1016,7 +1016,7 @@ msgstr "باش تەڭشىكىنىڭ سۇناس تەبىگە خانىسىدىكى
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Idle timeout in seconds (0=disabled)"
-msgstr "بىكار تۇرۇش ۋاقتى، سېكۇنت ھېسابىدا (0=چەكلەنگەن)"
+msgstr "بىكار تۇرۇش ۋاقتى، سېكۇنت ھېسابىدا (0=تاقالغان)"
 
 # Machine translation.
 #: src/api/ui/index.html

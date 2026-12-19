@@ -1006,7 +1006,7 @@ msgstr "Ikona v lište pracovného prostredia"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Idle timeout in seconds (0=disabled)"
-msgstr "Časový limit nečinnosti v sekundách (0=zakázané)"
+msgstr "Časový limit nečinnosti v sekundách (0=vypnuté)"
 
 #: src/api/ui/index.html
 msgid "Incoming call"
