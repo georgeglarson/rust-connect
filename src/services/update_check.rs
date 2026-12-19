@@ -183,21 +183,25 @@ impl Checker {
             }
             self.save().await;
         }
-        // It may have been turned off while the answer was on its way.
         let Some(update) = self.show() else {
             return;
         };
+        // It may have been turned off while the answer was on its way.
+        if !self.is_wanted() {
+            return;
+        }
         if self.kept.told.as_ref() != Some(&update.version) && self.tell(&update).await {
             self.kept.told = Some(update.version);
             self.save().await;
         }
     }
 
-    /// Have the API say what there is, and give it back.
+    /// Have the API say what there is, as long as that is wanted, and give it
+    /// back.
     fn show(&self) -> Option<Update> {
         let latest = self.kept.latest.as_deref().and_then(Version::read);
         let update = latest
-            .filter(|latest| *latest > self.ours && self.is_wanted())
+            .filter(|latest| *latest > self.ours)
             .map(|latest| Update {
                 version: latest.to_string(),
                 url: format!("{RELEASE}{latest}"),
@@ -539,12 +543,23 @@ mod tests {
         let shown = computer(&rig.state).expect("computer").update;
         assert_eq!(shown.expect("shown").version, "1.3.0");
 
-        // Gone at once, not with the next look.
+        // Gone and back at once, not with the next look.
+        let shown = || computer(&rig.state).expect("computer").update;
         rig.turn(false).await;
-        assert_eq!(computer(&rig.state).expect("computer").update, None);
+        assert_eq!(shown(), None);
+        checker.look(at(1)).await;
+        rig.turn(true).await;
+        assert_eq!(shown().expect("back").version, "1.3.0");
+        rig.turn(false).await;
+        site.now_has("v1.4.0");
         checker.look(at(48)).await;
         assert_eq!(site.asked().len(), 1);
-        assert_eq!(rig.update(), None);
+        assert_eq!(shown(), None);
+
+        // Nor of one it knew of before it was turned off.
+        checker.kept.told = None;
+        checker.look(at(49)).await;
+        assert_eq!(rig.desktop.count(), 1);
     }
 
     #[tokio::test]
