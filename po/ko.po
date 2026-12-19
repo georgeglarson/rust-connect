@@ -301,6 +301,11 @@ msgstr "휴대폰에 요청 중…"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "하루에 한 번 GitHub에 물어봅니다. 장치에 관한 정보는 아무것도 보내지 않습니다."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr "첨부"
 
@@ -2266,6 +2271,11 @@ msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
 # Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Rust Connect {version} 버전이 나왔습니다"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr "SIM"
@@ -2325,6 +2335,16 @@ msgstr "{path} ({size}바이트)를 저장했습니다."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "새 버전이 있으면 알림"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "새 버전이 있으면 알림. 하루에 한 번 GitHub에 물어봅니다. 장치에 관한 정보는 아무것도 보내지 않습니다"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr "다시 검색"
 
@@ -2337,6 +2357,11 @@ msgstr "대화 검색"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "휴대전화의 알림을 보고 답장하며, 메시지를 읽고 씁니다"
+
+# Machine translation.
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "새로운 점 보기"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"

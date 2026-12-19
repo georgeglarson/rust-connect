@@ -301,6 +301,11 @@ msgstr "Telefondan soʻralmoqda…"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "Kuniga bir marta GitHub’dan soʻraydi. Qurilmalaringiz haqida hech narsa yuborilmaydi."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr "Biriktirish"
 
@@ -2283,6 +2288,11 @@ msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
 # Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Rust Connect {version} mavjud"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr "SIM"
@@ -2343,6 +2353,16 @@ msgstr "Saqlandi {path} ({size} bayt)."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "Yangi versiya chiqqanda xabar berish"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "Yangi versiya chiqqanda xabar berish. Kuniga bir marta GitHub’dan soʻraydi. Qurilmalaringiz haqida hech narsa yuborilmaydi"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr "Qayta qidirish"
 
@@ -2355,6 +2375,11 @@ msgstr "Suhbatlarni qidirish"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "Telefonning bildirishnomalarini koʻrish va ularga javob berish, hamda uning xabarlarini oʻqish va yozish"
+
+# Machine translation.
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "Yangiliklarni koʻrish"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"

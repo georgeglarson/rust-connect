@@ -1860,13 +1860,67 @@ fn test_encryption_shows_the_key_and_both_fingerprints() {
     }
 }
 
+fn newer() -> serde_json::Value {
+    serde_json::json!({ "version": "9.1.0", "url": "https://example.org/v9.1.0" })
+}
+
+#[test]
+fn test_status_tells_of_a_newer_version() {
+    let status = |update: serde_json::Value, json: bool| {
+        let server = MockServer::start(move |line, _| {
+            if line.starts_with("GET /api/v1/computer ") {
+                return match update.is_string() {
+                    true => (500, "{}".to_string()),
+                    false => (200, envelope(serde_json::json!({ "update": update }))),
+                };
+            }
+            if line.starts_with("GET /api/v1/health ") {
+                return (200, r#"{"uptime_seconds":5}"#.to_string());
+            }
+            let devices = serde_json::json!({ "total": 0, "devices": [] });
+            (200, envelope(devices))
+        });
+        let mut out = Vec::new();
+        execute(&server.client(), &Command::Status, json, &mut out).expect("status");
+        String::from_utf8(out).expect("utf8")
+    };
+    let line = "Rust Connect 9.1.0 is available: https://example.org/v9.1.0\n";
+    assert!(status(newer(), false).ends_with(line));
+    let json: serde_json::Value = serde_json::from_str(&status(newer(), true)).expect("JSON");
+    assert_eq!(json["update"], newer());
+    // None, or an answer that did not come: the rest is there.
+    for nothing in [serde_json::Value::Null, "fails".into()] {
+        let out = status(nothing, false);
+        assert!(out.contains("Devices: 0 known"), "{out}");
+        assert!(!out.contains("available"), "{out}");
+    }
+}
+
+#[test]
+fn test_an_https_address_is_an_error_where_nobody_answers() {
+    let client = ApiClient::new(ClientConfig {
+        base_url: "https://127.0.0.1:1".to_string(),
+        api_key: "k".to_string(),
+    });
+    let result = execute(&client, &Command::Status, false, &mut Vec::new());
+    let err = result.expect_err("nobody there");
+    assert!(matches!(err, CliError::Unreachable(_)), "{err:?}");
+}
+
+#[test]
+fn test_computer_turns_the_update_check_off() {
+    let (result, sent, _) = run_computer(&["--update-check", "off"]);
+    result.expect("changed");
+    assert_eq!(sent, [r#"PUT /api/v1/computer {"update_check":false}"#]);
+}
+
 fn computer(addresses: &[&str]) -> serde_json::Value {
     serde_json::json!({
         "id": "ours", "name": "desk", "device_type": "laptop",
         "visible": false, "lan": true, "bluetooth": true,
         "bluetooth_problem": "Bluetooth is not running on this computer.", "port": 1717, "addresses": addresses, "tray": true,
         "shortcuts": { "state": "on", "keys": [{ "does": "Ring S21", "keys": "Meta+R" }] },
-        "browser": false, "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
+        "browser": false, "update_check": true, "update": newer(), "alerts": { "ping": { "popup": false, "sound": true, "sound_file": "/a.ogg" } }
     })
 }
 
@@ -1949,6 +2003,8 @@ fn test_computer_shows_what_is_set() {
         "network    on",
         "Bluetooth is not running",
         "tray       on",
+        "updates    on",
+        "Rust Connect 9.1.0 is available: https://example.org/v9.1.0",
         "shortcuts  on",
         "Meta+R: Ring S21",
         "alert      ping=sound:/a.ogg",

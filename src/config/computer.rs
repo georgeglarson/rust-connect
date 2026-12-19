@@ -43,6 +43,8 @@ pub struct ComputerSettings {
     pub lan: bool,
     /// Whether devices also connect over Bluetooth.
     pub bluetooth: bool,
+    /// Whether GitHub is asked for a new version of this program.
+    pub update_check: bool,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
 }
@@ -57,6 +59,7 @@ impl Default for ComputerSettings {
             shortcuts: false,
             lan: true,
             bluetooth: false,
+            update_check: true,
             alerts: Alerts::new(),
         }
     }
@@ -121,6 +124,8 @@ impl ComputerStore {
             unusable: read.is_err(),
             settings: RwLock::new(read.unwrap_or_else(|_| ComputerSettings {
                 visible: false,
+                // It may say no to this, too.
+                update_check: false,
                 ..ComputerSettings::default()
             })),
             path,
@@ -219,6 +224,8 @@ mod tests {
         std::fs::write(&path, "{").expect("write");
         let store = ComputerStore::new(path.clone());
         assert!(!store.get().visible);
+        // Or not to ask GitHub.
+        assert!(!store.get().update_check);
         store
             .change(|s| s.visible = true)
             .await

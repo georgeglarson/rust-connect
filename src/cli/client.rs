@@ -1,7 +1,7 @@
 //! Blocking HTTP client for the daemon's REST API.
 //!
 //! The API is plain HTTP/1.1 on localhost with JSON bodies, so this is a
-//! thin wrapper over `ureq` (built without TLS features): every request
+//! thin wrapper over `ureq`: every request
 //! carries the `X-API-Key` header, transport failures classify as
 //! "daemon unreachable" (exit 2), and non-2xx responses surface the API
 //! error envelope (exit 1).
@@ -33,7 +33,14 @@ pub struct ApiClient {
 
 impl ApiClient {
     pub fn new(config: ClientConfig) -> Self {
+        // Not read for the usual plain HTTP: `ureq` has no list of its own of
+        // whom to trust, and would panic.
+        let tls = match config.base_url.get(..6) {
+            Some(scheme) if scheme.eq_ignore_ascii_case("https:") => crate::utils::https::tls(),
+            _ => ureq::tls::TlsConfig::default(),
+        };
         let agent = ureq::Agent::config_builder()
+            .tls_config(tls.clone())
             .timeout_connect(Some(Duration::from_secs(3)))
             // Overall timeout (covers send + receive of the whole call).
             .timeout_global(Some(REQUEST_TIMEOUT))
@@ -44,6 +51,7 @@ impl ApiClient {
         // The daemon answers an upload once the device has the file, which
         // takes as long as it takes.
         let file_agent = ureq::Agent::config_builder()
+            .tls_config(tls)
             .timeout_connect(Some(Duration::from_secs(3)))
             .http_status_as_error(false)
             .build()

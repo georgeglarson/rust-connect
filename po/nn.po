@@ -302,6 +302,11 @@ msgstr "Be telefonen om …"
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr "Spør GitHub éin gong om dagen. Ingenting om einingane dine blir sendt."
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr "Legg ved"
 
@@ -2278,6 +2283,11 @@ msgid "Rust Connect {version} ({commit})"
 msgstr "Rust Connect {version} ({commit})"
 
 # Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr "Rust Connect {version} er tilgjengeleg"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr "SIM"
@@ -2338,6 +2348,16 @@ msgstr "Lagret {path} ({size} byte)."
 
 # Machine translation.
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr "Sei frå når det finst ein ny versjon"
+
+# Machine translation.
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr "Sei frå når det finst ein ny versjon. Spør GitHub éin gong om dagen. Ingenting om einingane dine blir sendt"
+
+# Machine translation.
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr "Søk igjen"
 
@@ -2350,6 +2370,11 @@ msgstr "Søk i samtalar"
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr "Sjå og svar på telefonens varslingar, og les og skriv i meldingane hennar"
+
+# Machine translation.
+#: src/services/update_check.rs
+msgid "See what is new"
+msgstr "Sjå kva som er nytt"
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html
 msgid "Send"

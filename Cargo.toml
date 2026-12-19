@@ -72,10 +72,13 @@ thiserror = "2"
 # CLI
 clap = { version = "4", features = ["derive", "env"] }
 
-# CLI client mode: blocking HTTP for the localhost REST API. No TLS features
-# (the API is plain HTTP on loopback) — keeps native-tls/openssl out of
-# production deps.
-ureq = { version = "3", default-features = false }
+# CLI client mode: blocking HTTP for the localhost REST API, which is plain
+# HTTP on loopback. TLS is for the one thing asked of the internet, whether
+# there is a new version (src/services/update_check.rs), and for an API behind
+# an https address: with the rustls and
+# ring that are here already, and the system's own list of whom to trust.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider"] }
+rustls-native-certs = "0.8"
 
 # Utilities
 uuid = { version = "1", features = ["v4", "serde"] }

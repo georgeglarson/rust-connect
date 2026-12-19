@@ -29,6 +29,7 @@ use crate::protocol::udp_unicast::unicast_identity;
 use crate::protocol::PairState;
 use crate::services::device_settings::readable_file;
 use crate::services::shortcuts::Shortcuts;
+use crate::services::update_check::Update;
 use crate::utils::errors::{Error, Result};
 
 /// How often a paired device that is away is told we are here.
@@ -64,6 +65,9 @@ pub struct Finding {
     bluetooth: tokio::sync::watch::Sender<bool>,
     /// Why there is no Bluetooth although it is wanted.
     bluetooth_problem: std::sync::Mutex<Option<String>>,
+    update_check: tokio::sync::watch::Sender<bool>,
+    /// A newer version of this program, if there is one.
+    update: std::sync::Mutex<Option<Update>>,
     /// Told each time something set for this computer was changed.
     pub(crate) changed: tokio::sync::watch::Sender<()>,
 }
@@ -95,6 +99,12 @@ pub struct Computer {
     /// Whether the GSConnect extension of a browser sends pages with this
     /// daemon.
     pub browser: bool,
+    /// Whether GitHub is asked once a day for a new version of this program.
+    // A daemon from before an update does not say.
+    #[serde(default)]
+    pub update_check: bool,
+    /// The newer version there is.
+    pub update: Option<Update>,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
     /// The port devices connect to.
@@ -141,6 +151,10 @@ pub struct ComputerChange {
     /// this daemon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser: Option<bool>,
+    /// Ask GitHub once a day for a new version of this program, and say so
+    /// if there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_check: Option<bool>,
     /// What is left out, a kind or a part of one, stays as it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alerts: Option<AlertChanges>,
@@ -158,6 +172,8 @@ impl Finding {
             shortcuts: tokio::sync::watch::Sender::new(settings.get().shortcuts),
             bluetooth: tokio::sync::watch::Sender::new(settings.get().bluetooth),
             bluetooth_problem: std::sync::Mutex::default(),
+            update_check: tokio::sync::watch::Sender::new(settings.get().update_check),
+            update: std::sync::Mutex::default(),
             looking: tokio::sync::Notify::new(),
             changed: tokio::sync::watch::Sender::new(()),
             settings,
@@ -219,6 +235,23 @@ impl Finding {
             .clone()
     }
 
+    pub(crate) fn update_check(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.update_check.subscribe()
+    }
+
+    pub(crate) fn set_update(&self, update: Option<Update>) {
+        let mut now = self.update.lock().unwrap_or_else(|e| e.into_inner());
+        if *now != update {
+            *now = update;
+            self.changed.send_replace(());
+        }
+    }
+
+    pub(crate) fn update(&self) -> Option<Update> {
+        let update = self.update.lock().unwrap_or_else(|e| e.into_inner());
+        update.clone()
+    }
+
     pub(crate) fn tray(&self) -> tokio::sync::watch::Receiver<bool> {
         self.tray.subscribe()
     }
@@ -243,6 +276,8 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         bluetooth: settings.bluetooth,
         bluetooth_problem: state.finding.bluetooth_problem(),
         browser: super::browsers::is_on(&state.settings),
+        update_check: settings.update_check,
+        update: state.finding.update().filter(|_| settings.update_check),
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),
@@ -310,6 +345,9 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
                 if let Some(bluetooth) = change.bluetooth {
                     settings.bluetooth = bluetooth;
                 }
+                if let Some(update_check) = change.update_check {
+                    settings.update_check = update_check;
+                }
                 for (occasion, alert) in change.alerts.unwrap_or_default() {
                     settings.alerts.entry(occasion).or_default().change(alert);
                 }
@@ -325,6 +363,7 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
         };
         turn(&state.connection_manager.network, now.lan);
         turn(&state.finding.bluetooth, now.bluetooth);
+        turn(&state.finding.update_check, now.update_check);
         state.popups.set_alerts(now.alerts.clone());
         if let Some(name) = renamed {
             let name = name.unwrap_or_else(|| state.finding.default_name.clone());

@@ -1652,4 +1652,11 @@ async fn this_computer_is_renamed_hidden_and_searched_from() {
     assert_eq!(ask("GET", "/api/v1/computer", "").await.1["browser"], true);
     let off = ask("PUT", "/api/v1/computer", r#"{"browser":false}"#).await;
     assert_eq!(off.1["browser"], false);
+
+    assert_eq!(off.1["update_check"], true, "on unless it is turned off");
+    let off = ask("PUT", "/api/v1/computer", r#"{"update_check":false}"#).await;
+    assert_eq!(off.1["update_check"], false);
+    let kept = std::fs::read_to_string(state.settings.data_dir.join("computer.json")).unwrap();
+    let kept: serde_json::Value = serde_json::from_str(&kept).unwrap();
+    assert_eq!(kept["update_check"], false);
 }

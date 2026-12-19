@@ -13,7 +13,7 @@ const page = readFileSync(new URL('../../src/api/ui/index.html', import.meta.url
 const start = page.indexOf('// --- This computer ---');
 const section = page.slice(start, page.indexOf('// --- Pairing ---', start));
 
-const desk = { name: 'desk', visible: true, lan: true, bluetooth: true, tray: true, browser: false, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
+const desk = { name: 'desk', visible: true, lan: true, bluetooth: true, tray: true, browser: false, update_check: true, update: null, addresses: ['100.64.0.7'], alerts: {}, shortcuts: { state: 'off', keys: [] } };
 
 // What the daemon holds after a change, as `finding::change` makes it.
 function changed(held, { add_addresses: add = [], remove_addresses: remove = [], alerts = {}, ...rest } = {}) {
@@ -405,12 +405,43 @@ test('who looks for this computer is shown, and Stop ends it', async () => {
   assert.equal(p.el('ringing').style.display, 'none');
 });
 
+test('a newer version is shown with a link, until it is there', async () => {
+  let update = { version: '9.1.0', url: 'https://example.org/v9.1.0' };
+  const p = open(() => ({ ...desk, update }));
+  p.ctx.knownDevices = [];
+  await p.ctx.askRinging();
+  const [link] = p.el('update').children;
+  assert.equal(link.textContent, 'Rust Connect 9.1.0 is available');
+  assert.deepEqual([link.href, link.target, link.rel], [update.url, '_blank', 'noreferrer']);
+  // Asked again, the link with the focus stays.
+  await p.ctx.askRinging();
+  assert.equal(p.el('update').children[0], link);
+  update = { version: '9.2.0', url: 'https://example.org/v9.2.0' };
+  await p.ctx.askRinging();
+  assert.match(p.el('update').children[0].textContent, /9\.2\.0/);
+  update = null;
+  await p.ctx.askRinging();
+  assert.deepEqual(p.el('update').children, []);
+});
+
+test('turning the check off sends that alone, and the line goes', async () => {
+  const update = { version: '9.1.0', url: 'https://example.org/v9.1.0' };
+  const p = open((_, body) => ({ ...desk, update: body ? null : update, ...body }));
+  await p.ctx.saveComputer();
+  assert.ok(p.el('computer-update_check').checked);
+  assert.equal(p.el('update').children.length, 1);
+  await p.ctx.saveComputer({ update_check: false }, p.el('computer-update_check'));
+  assert.deepEqual(p.asked.at(-1), ['PUT', '/computer', { update_check: false }]);
+  assert.equal(p.el('computer-update_check').checked, false);
+  assert.equal(p.el('update').children.length, 0);
+});
+
 // ---- the review panel's fix wave: the alert rows keep the keyboard
 
 function alertsWorld(alert) {
   const w = world();
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
@@ -637,7 +668,7 @@ test('a saved sound file shows what the daemon answered, also where an element h
   w.doc.createElement = (tag) => Object.defineProperty(make(tag), 'part', { get: () => ({ value: '' }), set() {} });
   const alert = { popup: true, sound: true, sound_file: 'a.ogg' };
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerVisit = 0;', w.ctx);
   w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');

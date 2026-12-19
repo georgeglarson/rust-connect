@@ -240,6 +240,10 @@ msgid "Asking the phone…"
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Asks GitHub once a day. Nothing about your devices is sent."
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Attach"
 msgstr ""
 
@@ -1851,6 +1855,10 @@ msgstr ""
 msgid "Rust Connect {version} ({commit})"
 msgstr ""
 
+#: src/api/ui/index.html src/cli/commands.rs src/services/update_check.rs
+msgid "Rust Connect {version} is available"
+msgstr ""
+
 #: src/api/ui/index.html
 msgid "SIM"
 msgstr ""
@@ -1900,6 +1908,14 @@ msgid "Saved {path} ({size} bytes)."
 msgstr ""
 
 #: src/api/ui/index.html
+msgid "Say when there is a new version"
+msgstr ""
+
+#: src/cli/mod.rs
+msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
+msgstr ""
+
+#: src/api/ui/index.html
 msgid "Search again"
 msgstr ""
 
@@ -1909,6 +1925,10 @@ msgstr ""
 
 #: packaging/desktop/rust-connect.metainfo.xml
 msgid "See and answer the phone's notifications, and read and write its messages"
+msgstr ""
+
+#: src/services/update_check.rs
+msgid "See what is new"
 msgstr ""
 
 #: packaging/plasma/io.github.georgeglarson.RustConnect/contents/ui/NotificationItem.qml src/api/ui/index.html

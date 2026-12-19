@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Rust Connect says when there is a new version: once in a popup, and on the web page and in `rust-connect status` until you have it. For that it asks GitHub once a day for the number of the latest release. Nothing about you or your devices is sent, and nothing is downloaded or installed. To turn it off: "Say when there is a new version" under "This computer" on the web page, or `rust-connect computer --update-check off`.
+- `GET /computer` has `update_check` and `update`, the newer version there is; `PUT /computer` takes `update_check`. `rust-connect status --json` has `update`.
+- `--api-url` takes an `https` address.
+
 ## [0.6.1] - 2026-12-19
 
 On Debian 12 and on Ubuntu 22.04 and 24.04 the service of every earlier package did not start. If yours did not, install this one and run `systemctl --user enable --now rust-connect.service` again.

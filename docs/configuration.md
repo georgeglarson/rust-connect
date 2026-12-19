@@ -3,7 +3,8 @@
 Most of what there is to set belongs to a device, and is on the web page's
 Settings tab or in `rust-connect settings`. What belongs to this computer, such
 as its name, Bluetooth or what tells you of a call, is under "This computer" on
-the web page or in `rust-connect computer`. The config file is for how the
+the web page or in `rust-connect computer`; so is the daily check for a new
+version (`--update-check on|off`, on). The config file is for how the
 daemon runs, and for commands and plugins of every device at once.
 
 ## The config file
