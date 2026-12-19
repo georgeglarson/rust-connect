@@ -268,6 +268,8 @@ test('each option of this computer has a line of its own, its words beside the b
   assert.ok(boxes.length >= 6);
   assert.equal(labels.length, boxes.length);
   for (const label of labels) assert.ok(classesOf(label).includes('check'), label);
-  assert.match(css, /\.check\s*\{[^}]*display:\s*flex;/);
-  assert.doesNotMatch(css, /\.check\s*\{[^}]*flex-wrap/);
+  const check = declared('.check');
+  assert.equal(check.display, 'flex');
+  // A row that does not wrap, which is what flex does unless told otherwise.
+  for (const other of ['flex-direction', 'flex-wrap', 'flex-flow']) assert.equal(check[other], undefined, other);
 });
