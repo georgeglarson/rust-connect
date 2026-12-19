@@ -43,8 +43,10 @@ Run the daemon in the foreground while you work on it:
 cargo run
 ```
 
-It generates an API key on first run and logs it. `RUST_LOG=debug cargo run`
-turns up the volume.
+On first run it makes an API key and keeps it in
+`~/.local/share/rust-connect/api_key`; the key is never logged.
+`RUST_LOG=debug cargo run` logs more. Stop the installed service first
+(`systemctl --user stop rust-connect`): two daemons cannot share the ports.
 
 ## The four gates
 
@@ -81,7 +83,7 @@ Read `src/` top-level first; the module names carry the layering.
 | `src/app.rs` | `AppState`, the shared handle everything else takes. |
 | `src/protocol/` | The KDE Connect wire protocol: `discovery.rs` (UDP), `listener.rs` and `connection/` (TCP + TLS), `pairing/`, `crypto.rs` (certificates, TOFU pinning, SAS), `packet.rs`, `router.rs`, `payload_transfer.rs`. |
 | `src/device/` | Device registry, lifecycle, event broadcasting. |
-| `src/plugins/` | The 25 plugins, plus `loader.rs` (registration) and `registry.rs` (dispatch). |
+| `src/plugins/` | The plugins, plus `loader.rs` (registration) and `registry.rs` (dispatch). |
 | `src/api/` | axum REST API: `router.rs` (routes), `handlers/` (request processing), `auth.rs`, `middleware.rs`, `sse.rs` (the event stream), `openapi.rs`, `ui/` (the embedded troubleshooting page). |
 | `src/cli/` | clap definitions and the client-mode subcommands that drive a running daemon over its own REST API. |
 | `src/config/`, `src/services/`, `src/utils/` | Settings; service manager and connection orchestration; errors and logging. |
@@ -136,18 +138,21 @@ Two things to watch:
 
 ## Fuzzing
 
-The packet deserializer and the UDP identity decode path have cargo-fuzz
-targets. The fuzz crate is separate and needs nightly:
+The packet deserializer, the UDP identity decode path and the multipart share
+upload have cargo-fuzz targets. The fuzz crate is separate and needs nightly:
 
 ```bash
 cargo install cargo-fuzz
 cd fuzz
 cargo fuzz run packet_deserialize
 cargo fuzz run identity_packet
+cargo fuzz run share_multipart
 ```
 
+Seed inputs are in `fuzz/corpus/<target>/`.
+
 CI runs a 60-second smoke pass per target on any PR touching
-`src/protocol/`, plus a weekly ten-minute run. If you find a crash, the
+`src/protocol/`, the share upload or `fuzz/`, plus a weekly ten-minute run. If you find a crash, the
 reproducer lands in `fuzz/artifacts/`; attach it to the issue.
 
 ## Pull requests
@@ -158,8 +163,11 @@ diff. Treat their findings as hypotheses rather than instructions: some are
 right, some have not read enough context. Reply inline when one is wrong,
 push a fixup when it is right.
 
-A change that alters user-visible behavior should update `README.md` in the
-same PR, and add a line to `CHANGELOG.md` under `[Unreleased]`.
+A change that alters user-visible behavior should update the page in `docs/` that
+describes it in the same PR, and add a line to `CHANGELOG.md` under
+`[Unreleased]`. `README.md` is for someone who has not used rust-connect yet:
+what it does, how to install it, where to read on. A new command or setting goes
+in `docs/cli.md` or `docs/configuration.md`; a test fails if it is missing there.
 
 ## Getting help
 
@@ -169,9 +177,9 @@ Protocol questions are welcome as issues too; the answer often improves
 
 ## Credit
 
-Whoever takes part is named under "Thanks" in `README.md`, for a report or a
-correction as much as for code. Say so if you would rather not be, or want
-another name there.
+Whoever takes part is named once in `README.md`, for a report or a correction as
+much as for code. What each change was, and who made it, is in `CHANGELOG.md`.
+Say so if you would rather not be named, or want another name there.
 
 ## License
 
