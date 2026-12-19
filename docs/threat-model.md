@@ -101,9 +101,10 @@ Code running as the same user (or root) on the host.
   auto-generated, stored owner-only (mode 0600), and never logged.
 - Per-IP API rate limiting.
 - systemd hardening in `packaging/rust-connect.service`:
-  `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=strict`,
-  `ProtectKernel*`, `ProtectControlGroups`, `ProtectClock`,
-  `ProtectHostname`.
+  `NoNewPrivileges`, a system call filter, `PrivateTmp`,
+  `ProtectSystem=strict`, `ProtectKernelTunables`, `ProtectControlGroups`,
+  `ProtectHostname`. The last five need a namespace of the user's own. Where
+  the system does not allow that (Ubuntu 24.04), only the first two hold.
 
 **Residual risks.** A same-user process can read the API key and
 identity keys from disk — this is inherent to running unprivileged; the

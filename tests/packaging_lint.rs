@@ -119,6 +119,26 @@ fn test_the_unit_refuses_realtime_requests_without_killing() {
     assert_eq!(naming, ["SystemCallFilter=~@resources:EPERM"]);
 }
 
+/// These take capabilities away, which a user's systemd may not do before
+/// version 254 or under Ubuntu's AppArmor: the service of 0.6.0 did not start
+/// on Debian 12, Ubuntu 22.04 and 24.04 (218/CAPABILITIES).
+#[test]
+fn test_the_unit_has_nothing_that_needs_capabilities() {
+    let unit = read("packaging/rust-connect.service");
+    for setting in settings(&unit) {
+        let name = setting.split('=').next().unwrap_or_default();
+        let needs = [
+            "ProtectKernelModules",
+            "ProtectKernelLogs",
+            "ProtectClock",
+            "CapabilityBoundingSet",
+            "AmbientCapabilities",
+            "PrivateDevices",
+        ];
+        assert!(!needs.contains(&name), "{setting} keeps it from starting");
+    }
+}
+
 /// Mounting happens outside the sandbox (src/plugins/sftp/mounter.rs), so
 /// the unit must not carry exceptions for it: inside a user unit they never
 /// worked, and they only weaken it.
