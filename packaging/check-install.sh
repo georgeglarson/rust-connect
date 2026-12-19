@@ -76,17 +76,24 @@ if [ "$IMAGE" = this-machine ]; then
 else
     echo "==> $IMAGE: preparing a system with a user"
     name=rust-connect-install-$$
-    trap 'podman rm -f -t 0 "$name" >/dev/null 2>&1; podman rmi -f "$name" >/dev/null 2>&1 || true' EXIT
-    podman build -q -t "$name" - >/dev/null <<EOF
-FROM $IMAGE
-RUN <<'PREPARE' bash -e
+    setup=
+    trap 'podman rm -f -t 0 "$name" >/dev/null 2>&1; podman rmi -f "$name" >/dev/null 2>&1 || true; [ -z "$setup" ] || rm -r -- "$setup"' EXIT
+    # As files, since the podman of Ubuntu 24.04 knows no here-documents.
+    setup=$(mktemp -d)
+    cat > "$setup/prepare.sh" <<EOF
+set -e
 $prepare
 useradd -m -s /bin/bash newcomer
 echo 'newcomer ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/newcomer
 mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/newcomer
-PREPARE
+EOF
+    cat > "$setup/Containerfile" <<EOF
+FROM $IMAGE
+COPY prepare.sh /tmp/prepare.sh
+RUN bash /tmp/prepare.sh
 CMD ["/sbin/init"]
 EOF
+    podman build -q -t "$name" "$setup" >/dev/null
     # Privileged for the sandbox the service puts itself in.
     podman run -d --name "$name" --privileged --systemd=always "$name" >/dev/null
     exec_as_root() { podman exec -i "$name" "$@"; }
