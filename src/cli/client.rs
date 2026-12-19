@@ -40,6 +40,8 @@ impl ApiClient {
             _ => ureq::tls::TlsConfig::default(),
         };
         let agent = ureq::Agent::config_builder()
+            // The API has none. The key is not for whom one would name.
+            .max_redirects(0)
             .tls_config(tls.clone())
             .timeout_connect(Some(Duration::from_secs(3)))
             // Overall timeout (covers send + receive of the whole call).
@@ -51,6 +53,7 @@ impl ApiClient {
         // The daemon answers an upload once the device has the file, which
         // takes as long as it takes.
         let file_agent = ureq::Agent::config_builder()
+            .max_redirects(0)
             .tls_config(tls)
             .timeout_connect(Some(Duration::from_secs(3)))
             .http_status_as_error(false)

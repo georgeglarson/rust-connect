@@ -1965,6 +1965,37 @@ fn test_https_is_spoken_with_whom_the_system_trusts_only() {
     assert_eq!(refused.status.code(), Some(2), "{refused:?}");
 }
 
+/// The key is for the daemon, not for whom it or somebody in its place names.
+#[test]
+fn test_a_redirect_is_not_followed() {
+    let other = TcpListener::bind("127.0.0.1:0").expect("bind");
+    other.set_nonblocking(true).expect("nonblocking");
+    let elsewhere = other.local_addr().expect("address");
+    for scheme in ["http", "https"] {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base_url = format!("http://{}", listener.local_addr().expect("address"));
+        let daemon = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut request = [0; 4096];
+            let _ = stream.read(&mut request).expect("request");
+            let to = format!("{scheme}://{elsewhere}/");
+            write!(stream, "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").expect("answer");
+        });
+        let client = ApiClient::new(ClientConfig {
+            base_url,
+            api_key: "k".to_string(),
+        });
+        let result = execute(&client, &Command::Id, false, &mut Vec::new());
+        assert!(matches!(result, Err(CliError::Api(_))), "{result:?}");
+        daemon.join().expect("asked");
+        let asked = other.accept().map(|_| ());
+        assert_eq!(
+            asked.expect_err(scheme).kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+    }
+}
+
 #[test]
 fn test_computer_turns_the_update_check_off() {
     let (result, sent, _) = run_computer(&["--update-check", "off"]);

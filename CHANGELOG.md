@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /computer` has `update_check` and `update`, the newer version there is; `PUT /computer` takes `update_check`. `rust-connect status --json` has `update`.
 - `--api-url` takes an `https` address.
 
+### Fixed
+
+- The command line follows no redirect. Where `--api-url` led to a server that sent it on to another, that one got the API key too.
+
 ## [0.6.1] - 2026-12-19
 
 On Debian 12 and on Ubuntu 22.04 and 24.04 the service of every earlier package did not start. If yours did not, install this one and run `systemctl --user enable --now rust-connect.service` again.

@@ -278,11 +278,13 @@ fn redirected_to(address: &str) -> std::result::Result<String, String> {
         .build()
         .new_agent();
     let answer = agent.head(address).call().map_err(|e| e.to_string())?;
+    let status = answer.status();
     let location = answer.headers().get("location");
     location
+        .filter(|_| status.is_redirection())
         .and_then(|location| location.to_str().ok())
         .map(str::to_string)
-        .ok_or_else(|| format!("{} and no redirect", answer.status()))
+        .ok_or_else(|| format!("{status} and no redirect"))
 }
 
 #[cfg(test)]
@@ -501,6 +503,7 @@ mod tests {
             redirect("latest"),
             "HTTP/1.1 302 Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
             "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            redirect("v9.9.9").replace("302 Found", "200 OK"),
             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
             "nonsense\r\n\r\n".into(),
             String::new(),
