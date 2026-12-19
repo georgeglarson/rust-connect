@@ -307,7 +307,7 @@ v2.)
 
 ```
 GET    /api/v1/computer                         This computer's name, type, port, whether it can be found, extra addresses
-PUT    /api/v1/computer                         Change name, visible, addresses, or the ways to connect (lan, bluetooth); announced at once
+PUT    /api/v1/computer                         Change name, visible, addresses (all, or add_addresses and remove_addresses), or the ways to connect (lan, bluetooth); announced at once
 POST   /api/v1/computer/found                   Stop the ringing of this computer
 GET    /api/v1/report                           Whether a detailed log is being kept
 PUT    /api/v1/report                           {"recording": bool} starts a new one, or ends it

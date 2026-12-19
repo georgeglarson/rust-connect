@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use crate::app::AppState;
-use crate::config::alerts::{self, Alerts, Occasion};
+use crate::config::alerts::{self, AlertChanges, Alerts, Occasion};
 use crate::config::computer::{shown_name, usable_name, ComputerStore};
 use crate::config::settings::{AppSettings, DEFAULT_DEVICE_NAME};
 use crate::device::types::{DeviceEvent, DeviceId};
@@ -116,6 +116,13 @@ pub struct ComputerChange {
     /// the usual one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub addresses: Option<Vec<String>>,
+    /// Added to those there are. One that is there already is fine, and one
+    /// that is also in `remove_addresses` stays.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub add_addresses: Vec<String>,
+    /// Taken out of those there are. One that is not there is fine.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove_addresses: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tray: Option<bool>,
     /// Keys for what can be done with each device. Turned on, the desktop
@@ -134,9 +141,9 @@ pub struct ComputerChange {
     /// this daemon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser: Option<bool>,
-    /// The kinds that are left out stay as they are.
+    /// What is left out, a kind or a part of one, stays as it is.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub alerts: Option<Alerts>,
+    pub alerts: Option<AlertChanges>,
 }
 
 impl Finding {
@@ -257,9 +264,12 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
         None => None,
     };
     let addresses = change.addresses.map(checked_addresses).transpose()?;
-    for alert in change.alerts.iter_mut().flat_map(|a| a.values_mut()) {
-        if !alert.sound_file.is_empty() {
-            alert.sound_file = readable_file(&alert.sound_file).await?;
+    let added = checked_addresses(change.add_addresses)?;
+    let removed = change.remove_addresses;
+    let alerts = change.alerts.iter_mut().flat_map(|a| a.values_mut());
+    for file in alerts.filter_map(|alert| alert.sound_file.as_mut()) {
+        if !file.is_empty() {
+            *file = readable_file(file).await?;
         }
     }
     let state = Arc::clone(state);
@@ -281,6 +291,13 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
                 if let Some(addresses) = addresses {
                     settings.addresses = addresses;
                 }
+                let is_removed = |kept: &String| removed.iter().any(|a| a.trim() == kept);
+                settings.addresses.retain(|kept| !is_removed(kept));
+                for address in added {
+                    if !settings.addresses.contains(&address) {
+                        settings.addresses.push(address);
+                    }
+                }
                 if let Some(tray) = change.tray {
                     settings.tray = tray;
                 }
@@ -293,7 +310,9 @@ pub async fn change(state: &Arc<AppState>, mut change: ComputerChange) -> Result
                 if let Some(bluetooth) = change.bluetooth {
                     settings.bluetooth = bluetooth;
                 }
-                settings.alerts.extend(change.alerts.unwrap_or_default());
+                for (occasion, alert) in change.alerts.unwrap_or_default() {
+                    settings.alerts.entry(occasion).or_default().change(alert);
+                }
             })
             .await?;
         state.finding.tray.send_replace(now.tray);
@@ -710,6 +729,7 @@ mod tests {
     use crate::device::{Device, DeviceType};
     use crate::plugins::desktop_popup::fake::{until, Desktop};
     use crate::protocol::packet::PacketSerializer;
+    use serde_json::json;
 
     const AWAY: &str = "awayaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -821,12 +841,12 @@ mod tests {
         std::fs::write(&sound, "").expect("written");
         let sound = sound.display().to_string();
         let set = |kind, file: &str| ComputerChange {
-            alerts: Some(Alerts::from([(
+            alerts: Some(AlertChanges::from([(
                 kind,
-                alerts::Alert {
-                    popup: false,
-                    sound: true,
-                    sound_file: file.to_string(),
+                alerts::AlertChange {
+                    popup: Some(false),
+                    sound: Some(true),
+                    sound_file: Some(file.to_string()),
                 },
             )])),
             ..ComputerChange::default()
@@ -845,6 +865,94 @@ mod tests {
         assert!(!state.popups.alert(Occasion::Ping).popup);
         let settings = AppSettings::new_with_data_dir(dir.path().to_path_buf());
         assert_eq!(alerts::all(&Finding::new(&settings).alerts()), now.alerts);
+    }
+
+    /// As a client sends it.
+    fn sent(change: serde_json::Value) -> ComputerChange {
+        serde_json::from_value(change).expect("a change")
+    }
+
+    #[tokio::test]
+    async fn what_is_left_out_of_an_alert_stays() {
+        let (state, dir) = with_identity();
+        let file = dir.path().join("ring.ogg");
+        std::fs::write(&file, "").expect("written");
+        let all = json!({ "popup": false, "sound": true, "sound_file": file });
+        let parts = [
+            json!({ "popup": true }),
+            json!({ "sound": false }),
+            json!({ "sound_file": "" }),
+        ];
+        for part in parts {
+            let set = json!({ "alerts": { "ping": all } });
+            change(&state, sent(set)).await.expect("set");
+            let one = json!({ "alerts": { "ping": part } });
+            let now = change(&state, sent(one)).await.expect("changed");
+            let mut expected = all.clone();
+            for (name, value) in part.as_object().expect("an object") {
+                expected[name] = value.clone();
+            }
+            assert_eq!(json!(now.alerts[&Occasion::Ping]), expected);
+        }
+        // Of one never set, it is the default.
+        let call = sent(json!({ "alerts": { "call": { "sound": true } } }));
+        let now = change(&state, call).await.expect("changed");
+        let call = &now.alerts[&Occasion::Call];
+        assert!(call.popup && call.sound && call.sound_file.is_empty());
+    }
+
+    #[tokio::test]
+    async fn addresses_are_added_to_and_taken_out_of_those_held() {
+        let (state, dir) = with_identity();
+        let held = [
+            (json!({ "addresses": ["a", "b"] }), vec!["a", "b"]),
+            (
+                json!({ "add_addresses": [" c ", "c"] }),
+                vec!["a", "b", "c"],
+            ),
+            // Again, as after an answer that was lost.
+            (json!({ "add_addresses": ["c"] }), vec!["a", "b", "c"]),
+            (json!({ "remove_addresses": [" b "] }), vec!["a", "c"]),
+            (json!({ "remove_addresses": ["b"] }), vec!["a", "c"]),
+            (
+                json!({ "add_addresses": ["a", "d"], "remove_addresses": ["a"] }),
+                vec!["c", "a", "d"],
+            ),
+            (
+                json!({ "addresses": ["x", "y"], "add_addresses": ["z"], "remove_addresses": ["x"] }),
+                vec!["y", "z"],
+            ),
+        ];
+        for (asked, expected) in held {
+            let now = change(&state, sent(asked.clone())).await.expect("changed");
+            assert_eq!(now.addresses, expected, "{asked}");
+        }
+        // One that cannot be one refuses the rest as well.
+        let bad =
+            json!({ "name": "Desk", "add_addresses": ["w", "a b"], "remove_addresses": ["y"] });
+        change(&state, sent(bad)).await.expect_err("refused");
+        let now = super::computer(&state).expect("computer");
+        assert_eq!(now.addresses, ["y", "z"]);
+        assert_ne!(now.name, "Desk");
+        let settings = AppSettings::new_with_data_dir(dir.path().to_path_buf());
+        assert_eq!(Finding::new(&settings).settings.get().addresses, ["y", "z"]);
+    }
+
+    #[tokio::test]
+    async fn addresses_changed_at_the_same_time_all_count() {
+        let (state, _dir) = with_identity();
+        let first = sent(json!({ "addresses": ["old"] }));
+        change(&state, first).await.expect("set");
+        let adds = (0..10).map(|n| json!({ "add_addresses": [format!("box{n}")] }));
+        let all = adds.chain([json!({ "remove_addresses": ["old"] })]);
+        let all = all.map(|asked| change(&state, sent(asked)));
+        for done in futures::future::join_all(all).await {
+            done.expect("changed");
+        }
+        let mut now = super::computer(&state).expect("computer").addresses;
+        now.sort();
+        let expected: Vec<_> = (0..10).map(|n| format!("box{n}")).collect();
+        assert_eq!(now, expected);
     }
 
     #[tokio::test]

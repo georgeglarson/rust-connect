@@ -1999,12 +1999,12 @@ fn test_computer_changes_only_what_is_named() {
 
     let (result, sent, _) = run_computer(&["--add-address", "box"]);
     result.expect("changed");
-    let put = r#"PUT /api/v1/computer {"addresses":["192.0.2.7","box"]}"#;
-    assert_eq!(sent, ["GET /api/v1/computer ", put]);
+    assert_eq!(sent, [r#"PUT /api/v1/computer {"add_addresses":["box"]}"#]);
 
     let (result, sent, _) = run_computer(&["--remove-address", "192.0.2.7"]);
     result.expect("changed");
-    assert_eq!(sent[1], r#"PUT /api/v1/computer {"addresses":[]}"#);
+    let put = r#"PUT /api/v1/computer {"remove_addresses":["192.0.2.7"]}"#;
+    assert_eq!(sent, ["GET /api/v1/computer ", put]);
 
     let (result, sent, _) = run_computer(&["--remove-address", "box"]);
     result.expect_err("not there");
