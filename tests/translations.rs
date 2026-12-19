@@ -296,53 +296,58 @@ fn texts_are_found_where_they_are() {
     assert_eq!(found, expected);
 }
 
-/// The launcher's keywords, the English ones first, and as the desktop entry
-/// spec reads them: a list
-/// split by ASCII ';', which also ends it. Another language's semicolon
-/// (Persian '؛', Chinese '；') makes the whole list one keyword. Commas are
-/// house style: the spec allows them in a keyword, but here one is a
-/// separator gone wrong.
+/// The launchers' keywords, the English ones first, as the desktop entry spec
+/// reads them: a list split by ASCII ';', which also ends it. Another
+/// language's semicolon (Persian '؛', Chinese '；') makes the whole list one
+/// keyword. Commas are house style: the spec allows them in a keyword, but
+/// here one is a separator gone wrong.
 #[test]
 fn the_launchers_keywords_are_a_list_in_languages_that_translate_them() {
-    let entry = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/desktop/rust-connect.desktop"),
-    )
-    .unwrap();
-    let keywords = entry
-        .lines()
-        .find_map(|line| line.strip_prefix("Keywords="))
-        .expect("the entry has keywords");
     let others = ['؛', '；', '⁏', '\u{37e}', '︔', '﹔', ',', '，', '、', '،'];
+    let entries = files("packaging/desktop", "desktop");
+    let lists: Vec<_> = entries
+        .iter()
+        .flat_map(|(entry, source)| source.lines().map(move |line| (entry, line)))
+        .filter_map(|(entry, line)| Some((entry, line.strip_prefix("Keywords=")?)))
+        .collect();
+    assert!(!lists.is_empty(), "no launcher has keywords");
     let mut wrong = Vec::new();
-    let mut checked = 0;
-    for (file, source) in files("po", "po") {
-        let Some((_, translated)) = po::parse(&source)
-            .unwrap()
-            .into_iter()
-            .find(|(text, _)| text == keywords)
-        else {
-            continue;
-        };
-        checked += 1;
-        // The English words stay, first: a search in English finds it too.
-        if !translated.starts_with(keywords) {
-            wrong.push(format!(
-                "{file}: does not start with the English: {translated}"
-            ));
-        }
-        let Some(list) = translated.strip_suffix(';') else {
-            wrong.push(format!("{file}: does not end with ';': {translated}"));
-            continue;
-        };
-        for keyword in list.split(';') {
-            if keyword.trim().is_empty() || keyword.trim() != keyword || keyword.contains(others) {
+    for (entry, keywords) in lists {
+        let mut checked = 0;
+        for (file, source) in files("po", "po") {
+            let Some((_, translated)) = po::parse(&source)
+                .unwrap()
+                .into_iter()
+                .find(|(text, _)| text == keywords)
+            else {
+                continue;
+            };
+            checked += 1;
+            // The English words stay, first: a search in English finds it too.
+            if !translated.starts_with(keywords) {
                 wrong.push(format!(
-                    "{file}: not one keyword: {keyword:?} in {translated}"
+                    "{file}: does not start with the English: {translated}"
                 ));
             }
+            let Some(list) = translated.strip_suffix(';') else {
+                wrong.push(format!("{file}: does not end with ';': {translated}"));
+                continue;
+            };
+            for keyword in list.split(';') {
+                if keyword.trim().is_empty()
+                    || keyword.trim() != keyword
+                    || keyword.contains(others)
+                {
+                    wrong.push(format!(
+                        "{file}: not one keyword: {keyword:?} in {translated}"
+                    ));
+                }
+            }
+        }
+        if checked == 0 {
+            wrong.push(format!("{entry}: no language has its keywords: {keywords}"));
         }
     }
-    assert!(checked > 0, "no language has the keywords");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -404,12 +409,6 @@ fn foreign_letters(language: &str) -> &'static str {
     }
 }
 
-/// What a machine left half done, in entries marked "# Machine translation."
-/// (a person's translation is theirs to word): a translation that is only
-/// dots, has an ellipsis or a question mark the English does not have, mixes
-/// in another script or another language's letters, or, in a language not
-/// written in Latin letters, carries Latin words the English does not have
-/// (names such as PC and ID aside).
 /// The Latin words of a translation that are not whole words of its English,
 /// placeholders, markup and code aside.
 fn stray_latin(text: &str, translated: &str) -> Vec<String> {
@@ -466,6 +465,12 @@ fn only_entries_marked_as_machine_translated_are_held_to_its_checks() {
     assert_eq!(marked, ["Pairing", "Unknown"]);
 }
 
+/// What a machine left half done, in entries marked "# Machine translation."
+/// (a person's translation is theirs to word): a translation that is only
+/// dots, has an ellipsis or a question mark the English does not have, mixes
+/// in another script or another language's letters, or, in a language not
+/// written in Latin letters, carries Latin words the English does not have
+/// (names such as PC and ID aside).
 #[test]
 fn no_translation_is_cut_short_or_in_mixed_scripts() {
     let letters = |text: &str| -> BTreeSet<&'static str> {
