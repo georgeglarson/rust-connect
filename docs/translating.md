@@ -84,5 +84,7 @@ be removed or moved to the new one; the test names them.
 | The widget | `i18n("Sent to %1", name)` |
 | The file managers' menu | `_("Send to {device}")` |
 
+The page at `/docs` is in English, as is the description of the API that it shows.
+
 Write whole sentences, not pieces that are put together: the order of the words
 differs between languages.

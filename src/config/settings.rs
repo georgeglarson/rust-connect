@@ -3,7 +3,7 @@
 //! Single Responsibility: Load and provide configuration values.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::config::api_key;
 use crate::protocol::{DEFAULT_TCP_PORT, DEFAULT_UDP_PORT};
@@ -190,6 +190,10 @@ impl AppSettings {
         let content = std::fs::read_to_string(path)
             .map_err(|e| Error::ConfigError(format!("Failed to read config: {}", e)))?;
         let mut settings: AppSettings = toml::from_str(&content)?;
+        let given: toml::Table = toml::from_str(&content)?;
+        if given.contains_key("data_dir") && !given.contains_key("cert_dir") {
+            settings.cert_dir = cert_dir_for(&settings.data_dir, &settings.cert_dir);
+        }
 
         if settings.api_keys.is_empty() {
             if let Some(key) = api_key::read_valid(&settings.data_dir) {
@@ -274,6 +278,23 @@ impl AppSettings {
             )));
         }
         Ok(())
+    }
+}
+
+/// Where the certificates are when the config file moves the data directory
+/// and does not say. `default` is where earlier releases kept them even then.
+/// A data directory they used has no `certs`, and stays with those: a new
+/// certificate would mean pairing every device again. One made since has
+/// `certs` before anything that shows use (`ensure_dirs_exist`).
+fn cert_dir_for(data_dir: &Path, default: &Path) -> PathBuf {
+    let own = data_dir.join("certs");
+    let in_use = ["device_id", "devices.json"]
+        .iter()
+        .any(|file| data_dir.join(file).exists());
+    if in_use && !own.exists() && default.exists() {
+        default.to_path_buf()
+    } else {
+        own
     }
 }
 
@@ -889,6 +910,74 @@ disable = ["battery", "mousepad"]
             AppSettings::load_from_file(&config_path).expect("Value expected to be present");
         assert_eq!(settings.api_keys.len(), 1);
         assert_eq!(settings.api_keys[0], persisted_key);
+    }
+
+    /// What a config file with only these lines gives.
+    fn loaded(temp: &tempfile::TempDir, lines: &str) -> AppSettings {
+        let path = temp.path().join("config.toml");
+        std::fs::write(&path, lines).unwrap();
+        AppSettings::load_from_file(&path).unwrap()
+    }
+
+    #[test]
+    fn the_certificates_follow_the_data_directory() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let data = temp.path().join("data");
+        let settings = loaded(&temp, &format!("data_dir = {data:?}"));
+        assert_eq!(settings.cert_dir, data.join("certs"));
+    }
+
+    #[test]
+    fn a_certificate_directory_in_the_file_is_the_one_used() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let (data, certs) = (temp.path().join("data"), temp.path().join("elsewhere"));
+        let settings = loaded(&temp, &format!("data_dir = {data:?}\ncert_dir = {certs:?}"));
+        assert_eq!(settings.cert_dir, certs);
+    }
+
+    #[test]
+    fn without_either_in_the_file_both_stay_at_their_default() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let settings = loaded(&temp, "device_name = \"desk\"");
+        assert_eq!(settings.data_dir, AppSettings::default().data_dir);
+        assert_eq!(settings.cert_dir, AppSettings::default().cert_dir);
+    }
+
+    /// Earlier releases kept the certificates at the default then. Devices
+    /// paired with those would have to be paired again.
+    #[test]
+    fn a_data_directory_of_an_earlier_release_stays_with_its_certificates() {
+        // What is left of one: `device_id` can be gone, and is made again
+        // from the certificate.
+        for file in ["device_id", "devices.json"] {
+            let temp = tempfile::TempDir::new().unwrap();
+            let (data, old) = (temp.path().join("data"), temp.path().join("old"));
+            std::fs::create_dir_all(&data).unwrap();
+            let chosen = || cert_dir_for(&data, &old);
+            assert_eq!(chosen(), data.join("certs"), "never used");
+
+            std::fs::write(data.join(file), "").unwrap();
+            assert_eq!(chosen(), data.join("certs"), "nothing at the old place");
+
+            // Whatever is in it: `own.crt` was `<device id>.crt` once.
+            std::fs::create_dir_all(&old).unwrap();
+            assert_eq!(chosen(), old, "in use with {file}");
+
+            std::fs::create_dir_all(data.join("certs")).unwrap();
+            assert_eq!(chosen(), data.join("certs"), "has its own");
+        }
+    }
+
+    /// A start that was cut off must not turn to the certificates of
+    /// another daemon the next time.
+    #[test]
+    fn a_new_data_directory_gets_its_certificate_directory_first() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let data = temp.path().join("data");
+        let settings = loaded(&temp, &format!("data_dir = {data:?}"));
+        settings.ensure_dirs_exist().unwrap();
+        assert!(!data.join("device_id").exists());
+        assert!(data.join("certs").is_dir());
     }
 
     #[test]

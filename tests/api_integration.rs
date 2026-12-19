@@ -210,42 +210,47 @@ async fn test_unauthorized_response_uses_the_error_envelope() {
     assert!(json["metadata"].is_object(), "metadata missing: {json}");
 }
 
+/// The page of `/docs` opens in a browser, which sends no header. What the
+/// API has is still only for who has the key (security-audit-2026-08 API-1).
 #[tokio::test]
-async fn test_swagger_ui_and_openapi_require_auth() {
-    // security-audit-2026-08 API-1: /docs and /api-docs/openapi.json sit
-    // inside the auth layer — unauthenticated requests get 401, not the
-    // schema.
+async fn the_docs_page_opens_without_a_key_and_the_description_does_not() {
     let (state, _temp, api_key) = create_test_app().await;
-
-    for uri in ["/docs", "/api-docs/openapi.json"] {
+    let get = |uri: &'static str, key: Option<String>| {
         let app = build_router(state.clone());
-        let response = app
-            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(
-            response.status(),
-            StatusCode::UNAUTHORIZED,
-            "{uri} must reject keyless requests"
-        );
-
-        let app = build_router(state.clone());
-        let response = app
-            .oneshot(
-                Request::builder()
-                    .uri(uri)
-                    .header("X-API-Key", &api_key)
-                    .body(Body::empty())
-                    .unwrap(),
+        async move {
+            let mut request = Request::builder().uri(uri);
+            if let Some(key) = key {
+                request = request.header("X-API-Key", key);
+            }
+            let request = request.body(Body::empty()).unwrap();
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX);
+            (
+                status,
+                String::from_utf8_lossy(&body.await.unwrap()).into_owned(),
             )
-            .await
-            .unwrap();
-        assert_ne!(
-            response.status(),
-            StatusCode::UNAUTHORIZED,
-            "{uri} must serve authenticated requests"
-        );
+        }
+    };
+
+    let (status, _) = get("/docs", None).await;
+    assert!(status.is_redirection(), "/docs: {status}");
+    let (status, page) = get("/docs/", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("./swagger-initializer.js"), "{page}");
+    let (status, script) = get("/docs/swagger-initializer.js", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(script, include_str!("../src/api/ui/docs.js"));
+    for text in [page, script] {
+        assert!(!text.contains("/api/v1/"), "tells what the API has: {text}");
     }
+
+    let (status, _) = get("/api-docs/openapi.json", None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, description) = get("/api-docs/openapi.json", Some(api_key)).await;
+    assert_eq!(status, StatusCode::OK);
+    let description: serde_json::Value = serde_json::from_str(&description).unwrap();
+    assert!(description["paths"]["/api/v1/devices"].is_object());
 }
 
 #[tokio::test]

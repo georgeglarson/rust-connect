@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A phone's notification that is dismissed on the web page, or through the API, also goes from the desktop. Its popup stayed in the desktop's list of notifications before, and the count there with it.
 - The popup of a notification that went away on the phone while it was not connected is closed a minute after the phone, back again, begins to send those it has. It stayed before.
 - The popups of a phone's notifications are closed when it is unpaired, or when its notifications are turned off.
+- The description of the API at `/docs` opens in a browser. It uses the key of the web page, or asks for it, and "Try it out" works without giving the key again. It answered with an error before, since a browser does not send the key. The description itself is still only for who has the key.
+- With `data_dir` in the config file and no `cert_dir`, the certificates are in `certs` of that directory. They were in the default one, so two daemons with their own data directories shared a certificate. A data directory already in use stays with the certificates it has.
 
 ## [0.6.0] - 2026-12-18
 

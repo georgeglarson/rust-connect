@@ -5,10 +5,24 @@
 use axum::http::header;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse};
+use axum::Json;
+use utoipa::OpenApi;
 
+use crate::api::openapi::ApiDoc;
 use crate::l10n;
 
 const UI_HTML: &str = include_str!("../ui/index.html");
+const DOCS_JS: &str = include_str!("../ui/docs.js");
+
+/// What starts the page at `/docs`.
+pub async fn serve_docs_script() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/javascript")], DOCS_JS)
+}
+
+/// The description of the API, which that page shows.
+pub async fn get_description() -> Json<utoipa::openapi::OpenApi> {
+    Json(ApiDoc::openapi())
+}
 
 /// The page, with its texts in the language the browser asks for.
 pub async fn serve_ui(headers: HeaderMap) -> impl IntoResponse {

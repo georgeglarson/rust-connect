@@ -20,9 +20,9 @@ The daemon describes its own API in OpenAPI:
 api http://localhost:9090/api-docs/openapi.json > openapi.json
 ```
 
-Open that file in any OpenAPI viewer or client generator. The daemon has a
-Swagger page at `/docs` as well, but it wants the key in the header too, so a
-browser shows it only with an extension that adds headers.
+Open that file in any OpenAPI viewer or client generator. To read it and try
+calls in a browser, open <http://localhost:9090/docs>. It uses the key of the web
+page, or asks for it.
 
 These are the ones to start with:
 
@@ -49,8 +49,8 @@ otherwise. With `api_keys` in the config file, those are the keys and the file
 does not count. A key is never logged.
 
 Send it in the `X-API-Key` header. Every address needs it except
-`/api/v1/health`, the web page itself, and the call with which `rust-connect open`
-signs the page in. Only `/api/v1/events` also takes it as `?api_key=`, because a
+`/api/v1/health`, the web page itself, the empty viewer at `/docs`, and the call
+with which `rust-connect open` signs the page in. Only `/api/v1/events` also takes it as `?api_key=`, because a
 browser's `EventSource` cannot set headers.
 
 The API listens on 127.0.0.1. If you open it to the network with `api_bind`
