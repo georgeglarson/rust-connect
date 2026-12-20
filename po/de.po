@@ -1617,7 +1617,7 @@ msgstr "Es wurden keine Dateien gesendet oder empfangen."
 # Machine translation.
 #: src/cli/commands.rs
 msgid "No longer pairing with {device_id}."
-msgstr "Nicht mehr mit {device_id} gekoppelt."
+msgstr "Wird nicht mehr mit {device_id} gekoppelt."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -1837,7 +1837,7 @@ msgstr "Verknüpfung öffnen"
 # Machine translation.
 #: src/cli/mod.rs
 msgid "Open links from the device by themselves: never, those shared as links, or also one at the end of a text"
-msgstr "Links vom Gerät einzeln öffnen: nie, die als Links geteilt wurden, oder auch einen am Ende eines Textes"
+msgstr "Links vom Gerät von selbst öffnen: nie, die als Links geteilt wurden, oder auch einen am Ende eines Textes"
 
 # Machine translation.
 #: src/cli/mod.rs
