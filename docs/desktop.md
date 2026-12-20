@@ -8,8 +8,8 @@ are explained in [configuration.md](configuration.md#settings-per-device).
 The clipboard is shared in both directions, on Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
 through `xclip` or `xsel`. Between computers it also carries one copied file or
 a picture (not with `xsel`). GNOME tells only X11 programs what is copied, so
-it needs `xclip` or `xsel` there, on Wayland too. The clipboard needs `WAYLAND_DISPLAY` or `DISPLAY` when it
-starts, which most desktops hand to the user unit
+there it needs `xclip` or `xsel` on Wayland too. The clipboard needs
+`WAYLAND_DISPLAY` or `DISPLAY` when it starts, which most desktops hand to the user unit
 ([if yours does not](troubleshooting.md#clipboard-sync-does-nothing-on-the-desktop)).
 Without them it keeps what the phone sends for the REST API, and logs that.
 
@@ -40,8 +40,8 @@ the current keyboard layout: an `é` from the phone is lost on a US layout. Swit
 a layout that has it, or send the text with the clipboard.
 
 With `shareinputdevices` on for another computer, the pointer goes over to it at
-the edge of the screen. GNOME and KDE Plasma ask once whether they may capture the
-input. After a no, turn the plugin off and on to be asked again.
+the edge of the screen. The desktop asks first whether the input may be captured;
+GNOME remembers the answer. After a no, turn the plugin off and on to be asked again.
 
 ## The applications menu and file managers
 
