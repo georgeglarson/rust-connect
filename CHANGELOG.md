@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-19
+
 ### Added
 
 - "Check for updates" at the bottom of the web page's sidebar asks at once, also when the hourly check is off, and says "Up to date" or which version is available. On the command line: `rust-connect check-for-updates`. `POST /computer/check-for-updates` does the same, and `GET /computer` has `update_checked`, when GitHub last answered, while the hourly check is on.
@@ -891,7 +893,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/georgeglarson/rust-connect/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/georgeglarson/rust-connect/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/georgeglarson/rust-connect/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/georgeglarson/rust-connect/compare/v0.6.0...v0.6.1
