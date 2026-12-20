@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-19
+
 ### Fixed
 
 - Bluetooth could not be turned on: with BlueZ 5.64 or newer, which nearly every system has, `rust-connect computer` said "Bluetooth does not let this program in: UUID already registered".
@@ -881,7 +883,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/georgeglarson/rust-connect/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/georgeglarson/rust-connect/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/georgeglarson/rust-connect/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/georgeglarson/rust-connect/compare/v0.5.1...v0.6.0
