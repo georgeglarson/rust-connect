@@ -142,6 +142,7 @@ const SIGNAL_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(16).unw
 /// portal fixture (used by tests) can be probed with the same code
 /// path. The brief's probe gate (lines 129-136) is the only caller.
 pub async fn probe_portal_available(conn: &Connection) -> bool {
+    portal::introduce(conn).await;
     // 1. version >= 1.
     let version = match read_property_u32(
         conn,

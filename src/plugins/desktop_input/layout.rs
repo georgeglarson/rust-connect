@@ -12,6 +12,10 @@ use xkbcommon::xkb;
 /// X11 and Wayland count from here.
 const EVDEV_OFFSET: u32 = 8;
 
+/// `$` and `€` on keys of their own, which hardly any keyboard has and every
+/// layout knows. Programs for X11 hear nothing of them.
+pub(super) const MONEY: [KeyCode; 2] = [KeyCode(434), KeyCode(435)];
+
 const SHIFT: u32 = 1;
 /// The fifth modifier: the third level of a key, reached with AltGr.
 const THIRD_LEVEL: u32 = 1 << 7;
@@ -83,12 +87,8 @@ impl Layout {
         let codes: Vec<u32> = codes.filter(|c| *c > EVDEV_OFFSET).collect();
         // A key that types it on its own comes before one that needs help,
         // and one that not every keyboard has after all others.
-        let rare = u32::from(KeyCode::KEY_102ND.0) + EVDEV_OFFSET;
-        for (is_rare, level) in [false, true]
-            .into_iter()
-            .flat_map(|r| (0..4).map(move |l| (r, l)))
-        {
-            for &raw in codes.iter().filter(|raw| (**raw == rare) == is_rare) {
+        for (rarity, level) in (0..3).flat_map(|r| (0..4).map(move |l| (r, l))) {
+            for &raw in codes.iter().filter(|raw| self::rarity(**raw) == rarity) {
                 if level >= keymap.num_levels_for_key(raw.into(), group(raw)) {
                     continue;
                 }
@@ -132,6 +132,16 @@ impl Layout {
 
     pub fn key(&self, ch: char) -> Option<Key> {
         self.keys.get(&ch).copied()
+    }
+}
+
+/// How few keyboards have this key.
+fn rarity(raw: u32) -> u8 {
+    const RARE: u32 = KeyCode::KEY_102ND.0 as u32;
+    match raw - EVDEV_OFFSET {
+        RARE => 1,
+        1..=111 | 117..=127 => 0,
+        _ => 2,
     }
 }
 
@@ -310,12 +320,30 @@ mod tests {
         ] {
             assert_eq!(german.key(ch), key(code, held), "{ch:?}");
         }
+        // There are keys of their own for these, which no keyboard has.
+        for (ch, code) in [('$', K::KEY_4), ('(', K::KEY_9), (')', K::KEY_0)] {
+            assert_eq!(named("us").key(ch), key(code, "shift"), "{ch:?}");
+        }
+        assert_eq!(named("us").key('€'), key(MONEY[1], ""));
+        assert_eq!(german.key('€'), key(K::KEY_E, "altgr"));
         // AZERTY needs Shift for what others need none.
         assert_eq!(named("fr").key('1'), key(K::KEY_1, "shift"));
         let two = named("ru,us");
         assert!(two.one_of_several);
         assert_eq!(two.key('ф'), key(K::KEY_A, ""));
         assert!(Layout::parse("nonsense", None).is_none());
+    }
+
+    /// The kernel drops any other without a word.
+    #[test]
+    fn every_key_is_one_that_we_have() {
+        let ours: HashSet<KeyCode> = super::super::kernel::registered_keys().collect();
+        for name in ["us", "de", "fr", "ch", "gb", "es", "br", "jp", "ru", "gr"] {
+            let layout = named(name);
+            let lost = |(_, key): &(&char, &Key)| !ours.contains(&key.code);
+            let lost: Vec<_> = layout.keys.iter().filter(lost).collect();
+            assert!(lost.is_empty(), "{name}: {lost:?}");
+        }
     }
 
     #[test]

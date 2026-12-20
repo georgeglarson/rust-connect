@@ -52,7 +52,10 @@ impl Kernel {
 pub(super) fn registered_keys() -> impl Iterator<Item = KeyCode> {
     let keyboard = (1..=111).chain(117..=127).map(KeyCode);
     let buttons = [KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT, KeyCode::BTN_MIDDLE];
-    keyboard.chain(super::characters::SPARE_KEYS).chain(buttons)
+    keyboard
+        .chain(super::characters::SPARE_KEYS)
+        .chain(super::layout::MONEY)
+        .chain(buttons)
 }
 
 fn keyboard_and_mouse() -> Result<VirtualDevice> {

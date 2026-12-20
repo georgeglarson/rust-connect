@@ -6,6 +6,7 @@
 use std::ffi::OsString;
 use std::future::Future;
 use std::io::Result;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::time::Duration;
@@ -15,6 +16,7 @@ use tokio::process::{Child, Command};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
+use super::certificate::{self, Certificate};
 use crate::plugins::share::{UrlOpener, XdgOpenUrlOpener};
 use crate::utils::outside;
 use crate::utils::screens::{self, Screen};
@@ -71,7 +73,10 @@ pub(crate) trait Desktop: Send + Sync {
     ) -> Ended;
 }
 
-pub(crate) struct ThisDesktop;
+pub(crate) struct ThisDesktop {
+    /// Where the certificate of its monitors is kept.
+    pub(crate) folder: PathBuf,
+}
 
 #[async_trait::async_trait]
 impl Desktop for ThisDesktop {
@@ -120,11 +125,20 @@ impl Desktop for ThisDesktop {
     ) -> Ended {
         let desktop = std::env::var_os("XDG_CURRENT_DESKTOP");
         let is_plasma = desktop.is_some_and(|d| d.eq_ignore_ascii_case("KDE"));
-        let args = arguments(screen, port, password, is_plasma);
+        let certificate = match certificate::of(self.folder.clone()).await {
+            Ok(certificate) => certificate,
+            Err(e) => {
+                return Ended::Failed {
+                    crashed: false,
+                    why: format!("There is no certificate for KRDP: {e}"),
+                }
+            }
+        };
+        let args = arguments(screen, port, password, is_plasma, &certificate);
         let unit = outside::is_wanted().then(|| format!("rust-connect-monitor-{port}"));
         let command = match &unit {
-            Some(unit) => outside::unit(unit, "rust-connect makes a monitor", SERVER, &args),
-            None => outside::command(SERVER, &args),
+            Some(unit) => outside::unit(unit, "rust-connect makes a monitor", "env", &args),
+            None => outside::command("env", &args),
         };
         let is_ready = || is_taken(port);
         run(command.into(), unit.as_deref(), is_ready, ready, stop).await
@@ -139,16 +153,33 @@ async fn is_opened_by_default(scheme: &str) -> bool {
     answer.is_ok_and(|answer| !answer.stdout.trim_ascii().is_empty())
 }
 
-/// As virtualmonitorplugin.cpp:234-255. KRDP takes the password nowhere
-/// else, so other users of this computer can see it while it runs.
-fn arguments(screen: &str, port: u16, password: &str, is_plasma: bool) -> Vec<OsString> {
+/// What `env` is given. As virtualmonitorplugin.cpp:234-255, with a
+/// certificate, without which KRDP ends unless the user has set it up in
+/// Plasma. It takes the password nowhere else, so other users of this
+/// computer can see it while it runs.
+fn arguments(
+    screen: &str,
+    port: u16,
+    password: &str,
+    is_plasma: bool,
+    certificate: &Certificate,
+) -> Vec<OsString> {
     let port = port.to_string();
-    let mut arguments = vec!["--virtual-monitor", screen, "--username", USER];
+    // Otherwise it tells only the journal why it ends.
+    let mut arguments = vec!["QT_FORCE_STDERR_LOGGING=1", SERVER];
+    arguments.extend(["--virtual-monitor", screen, "--username", USER]);
     arguments.extend(["--password", password, "--port", &port]);
     if is_plasma {
         arguments.push("--plasma");
     }
-    arguments.into_iter().map(OsString::from).collect()
+    let mut arguments: Vec<_> = arguments.into_iter().map(OsString::from).collect();
+    for (name, file) in [
+        ("--certificate", &certificate.file),
+        ("--certificate-key", &certificate.key),
+    ] {
+        arguments.extend([name.into(), file.into()]);
+    }
+    arguments
 }
 
 /// `unit` is that of the program, where systemd runs it.
@@ -271,10 +302,14 @@ mod tests {
 
     #[test]
     fn it_is_asked_for_the_screen_of_the_device() {
-        let given = arguments("1920x1080@1.5", 5902, "secret", true);
-        let expected = "--virtual-monitor 1920x1080@1.5 --username user --password secret --port 5902 --plasma";
+        let certificate = Certificate {
+            file: "/c".into(),
+            key: "/k".into(),
+        };
+        let given = arguments("1920x1080@1.5", 5902, "secret", true, &certificate);
+        let expected = "QT_FORCE_STDERR_LOGGING=1 krdpserver --virtual-monitor 1920x1080@1.5 --username user --password secret --port 5902 --plasma --certificate /c --certificate-key /k";
         assert_eq!(given.join(" ".as_ref()), expected);
-        let given = arguments("1x1@1", 5902, "secret", false);
+        let given = arguments("1x1@1", 5902, "secret", false, &certificate);
         assert!(!given.contains(&"--plasma".into()));
     }
 
