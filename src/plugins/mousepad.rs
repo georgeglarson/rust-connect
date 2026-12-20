@@ -543,14 +543,15 @@ impl Plugin for MousepadPlugin {
                 }
             }
         }
-        // 0 is "no special key" (upstream's guard is 0 < code < 33), and
-        // another unknown code gives way to the text beside it, as upstream:
-        // `kdeconnect-cli --send-keys` sends -1. Without text it is unusable.
-        // A click or scroll comes first in the chain and leaves the keys
-        // unused, so it is not refused for them.
+        // 0 is "no special key" (upstream's guard is 0 < code < 33), and so
+        // is the -1 that `kdeconnect-cli --send-keys` puts beside its text.
+        // Any other code with no key behind it is unusable, not a
+        // fall-through to `key`. A click or scroll comes first in the chain
+        // and leaves the keys unused, so it is not refused for them.
         let has_text = req.key.as_deref().is_some_and(|text| !text.is_empty());
-        let keys_used = !clicks_or_scrolls(&req) && !has_text;
-        if let Some(code) = req.special_key.filter(|code| *code != 0 && keys_used) {
+        let is_none = |code| code == 0 || (code == -1 && has_text);
+        let keys_used = !clicks_or_scrolls(&req);
+        if let Some(code) = req.special_key.filter(|code| !is_none(*code) && keys_used) {
             if special_key_code(code).is_none() {
                 return Err(super::peer_value::refuse(
                     device_id,
@@ -903,7 +904,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_text_beside_an_unknown_special_key_is_typed() {
+    async fn test_text_beside_no_special_key_is_typed() {
         let handle = |body| async {
             let kind = "kdeconnect.mousepad.request".to_string();
             let plugin = MousepadPlugin::default();
@@ -912,16 +913,17 @@ mod tests {
                 .await
         };
         // `kdeconnect-cli --send-keys` sends -1 for none (kdeconnect-cli.cpp).
-        for code in [-1, 0, 33] {
+        for code in [-1, 0] {
             let body = serde_json::json!({ "specialKey": code, "key": "a" });
             let req: MousepadRequest = serde_json::from_value(body.clone()).unwrap();
             let mods = Modifiers::from_request(&req);
             assert_eq!(plan_actions(&req), [InputAction::Type { ch: 'a', mods }]);
             assert!(handle(body).await.is_ok(), "code {code}");
         }
-        // With no text there is nothing to type: refused (plugins::peer_value).
+        // Unusable (plugins::peer_value): the `key` beside it is not typed.
         for body in [
             serde_json::json!({ "specialKey": 33 }),
+            serde_json::json!({ "specialKey": 33, "key": "a" }),
             serde_json::json!({ "specialKey": -1, "key": "" }),
         ] {
             assert!(handle(body).await.is_err());
