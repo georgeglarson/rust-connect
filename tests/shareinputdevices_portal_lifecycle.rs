@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use rust_connect::plugins::shareinputdevices::portal::{ActivatedEvent, PortalSession};
+use rust_connect::plugins::shareinputdevices::portal::{ActivatedEvent, NotStarted, PortalSession};
 use rust_connect::plugins::shareinputdevices::Edge;
 use zbus::wire::OwnedVariant;
 
@@ -96,6 +96,12 @@ async fn wait_for_socket(path: &std::path::Path) {
 enum Call {
     CreateSession {
         capabilities: Option<u32>,
+    },
+    CreateSession2,
+    Start {
+        capabilities: Option<u32>,
+        persist_mode: Option<u32>,
+        restore_token: Option<String>,
     },
     ConnectToEIS {
         session_handle: String,
@@ -188,6 +194,12 @@ struct FakePortalState {
     /// `take_ei_fd()` receives a real EIS peer, not a dead handle.
     /// `take()`'d on the call → at most one ConnectToEIS per test.
     pub connect_to_eis_socketpair: Option<std::os::fd::OwnedFd>,
+    /// The user answers once this is told. `None` is at once.
+    pub user: Option<Arc<tokio::sync::Notify>>,
+    /// What the user answers.
+    pub answer: u32,
+    /// The desktop behind a newer portal is an older one.
+    pub without_session2: bool,
 }
 
 /// The fake portal. Interface methods record the call, return a
@@ -197,6 +209,27 @@ struct FakePortalState {
 /// object worker).
 struct FakePortal {
     state: Arc<Mutex<FakePortalState>>,
+}
+
+impl FakePortal {
+    async fn user_answers(
+        &self,
+        conn: zbus::Connection,
+        request: String,
+        results: HashMap<String, OwnedVariant>,
+    ) {
+        let (user, code) = {
+            let guard = self.state.lock().unwrap();
+            (guard.user.clone(), guard.answer)
+        };
+        let Some(user) = user else {
+            return emit_response_signal(&conn, &request, code, results).await;
+        };
+        tokio::spawn(async move {
+            user.notified().await;
+            emit_response_signal(&conn, &request, code, results).await;
+        });
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.portal.InputCapture")]
@@ -250,11 +283,54 @@ impl FakePortal {
             ))
             .expect("session_handle OwnedVariant"),
         );
-        emit_response_signal(&conn_for_signal, &request_path, 0, results).await;
+        self.user_answers(conn_for_signal, request_path.clone(), results)
+            .await;
 
         Ok(zbus::wire::OwnedObjectPath::from(
             zbus::wire::ObjectPath::from_string_unchecked(request_path),
         ))
+    }
+
+    async fn create_session2(
+        &self,
+        _options: HashMap<String, OwnedVariant>,
+    ) -> zbus::fdo::Result<HashMap<String, OwnedVariant>> {
+        let mut guard = self.state.lock().unwrap();
+        guard.calls.push(Call::CreateSession2);
+        if guard.without_session2 {
+            return Err(zbus::fdo::Error::NotSupported("too old".into()));
+        }
+        let handle = zbus::wire::ObjectPath::from_string_unchecked(guard.session_handle.clone());
+        let handle = OwnedVariant::try_from(zbus::wire::Variant::ObjectPath(handle));
+        Ok(HashMap::from([(
+            "session_handle".to_string(),
+            handle.expect("session_handle OwnedVariant"),
+        )]))
+    }
+
+    async fn start(
+        &self,
+        _session_handle: zbus::wire::OwnedObjectPath,
+        _parent_window: String,
+        options: HashMap<String, OwnedVariant>,
+    ) -> zbus::wire::OwnedObjectPath {
+        let number = |key: &str| u32::try_from(options.get(key)?.clone()).ok();
+        let token = options.get("restore_token").cloned();
+        let (path, conn) = {
+            let mut guard = self.state.lock().unwrap();
+            guard.calls.push(Call::Start {
+                capabilities: number("capabilities"),
+                persist_mode: number("persist_mode"),
+                restore_token: token.and_then(|token| String::try_from(token).ok()),
+            });
+            let id = guard.request_id.fetch_add(1, Ordering::SeqCst);
+            let path = format!("/org/freedesktop/portal/desktop/request/{id}");
+            (path, guard.conn.clone().expect("conn"))
+        };
+        let next = OwnedVariant::try_from(zbus::wire::Variant::from("next"));
+        let results = HashMap::from([("restore_token".to_string(), next.expect("a token"))]);
+        self.user_answers(conn, path.clone(), results).await;
+        zbus::wire::ObjectPath::from_string_unchecked(path).into()
     }
 
     #[zbus(name = "ConnectToEIS")]
@@ -609,6 +685,8 @@ fn call_kinds(calls: &[Call]) -> Vec<&'static str> {
         .iter()
         .map(|c| match c {
             Call::CreateSession { .. } => "CreateSession",
+            Call::CreateSession2 => "CreateSession2",
+            Call::Start { .. } => "Start",
             Call::ConnectToEIS { .. } => "ConnectToEIS",
             Call::GetZones { .. } => "GetZones",
             Call::SetPointerBarriers { .. } => "SetPointerBarriers",
@@ -663,6 +741,7 @@ async fn start_session(
             conn,
             [Edge::Left].into(),
             activated_tx,
+            None,
         ),
     )
     .await
@@ -845,6 +924,7 @@ async fn v1_session_records_call_sequence_in_spec_order() {
             conn,
             [Edge::Left].into(),
             activated_tx,
+            None,
         ),
     )
     .await
@@ -971,6 +1051,7 @@ async fn v1_session_aborts_on_empty_zones() {
             conn,
             [Edge::Left].into(),
             activated_tx,
+            None,
         ),
     )
     .await
@@ -1058,6 +1139,7 @@ async fn release_sends_cursor_position_as_dd_offset_from_barrier_origin() {
             conn,
             [Edge::Left].into(),
             activated_tx,
+            None,
         ),
     )
     .await
@@ -1544,7 +1626,7 @@ async fn session_on(
     let fake_conn = state.lock().unwrap().conn.clone().expect("setup() ran");
     let conn = zbus::Connection::session().await.unwrap();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let session = PortalSession::start(conn, edges.iter().copied().collect(), tx)
+    let session = PortalSession::start(conn, edges.iter().copied().collect(), tx, None)
         .await
         .expect("start");
     (session, fake_conn, rx)
@@ -1921,7 +2003,95 @@ async fn no_session_starts_with_every_edge_refused() {
     let conn = zbus::Connection::session().await.unwrap();
     let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
     let edges = [Edge::Left, Edge::Right].into();
-    let refused = PortalSession::start(conn, edges, tx).await;
+    let refused = PortalSession::start(conn, edges, tx, None).await;
     let error = refused.expect_err("refused").to_string();
     assert!(error.contains("failed_barriers=[2, 4]"), "{error}");
+}
+
+/// A desktop with this version of the portal, and what starts a session on
+/// it.
+async fn desktop(version: u32) -> (Arc<Mutex<FakePortalState>>, DaemonGuard) {
+    let state = Arc::new(Mutex::new(FakePortalState {
+        version,
+        supported_caps: 3,
+        session_handle: "/org/freedesktop/portal/desktop/session/asked".to_string(),
+        zones: vec![(1920, 1080, 0, 0)],
+        ..Default::default()
+    }));
+    let daemon = setup(state.clone()).await.expect("setup");
+    (state, daemon)
+}
+
+async fn started(permission: Option<&std::path::Path>) -> Result<PortalSession, NotStarted> {
+    let conn = zbus::Connection::session().await.unwrap();
+    let (tx, _) = tokio::sync::mpsc::unbounded_channel();
+    PortalSession::start(conn, [Edge::Left].into(), tx, permission).await
+}
+
+/// The desktop's question waits as long as the user lets it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_may_take_their_time() {
+    let _one = BUS.lock().await;
+    for version in [1, 2] {
+        let (state, _daemon) = desktop(version).await;
+        let user = Arc::new(tokio::sync::Notify::new());
+        state.lock().unwrap().user = Some(user.clone());
+        let starting = tokio::spawn(started(None));
+        tokio::time::sleep(Duration::from_millis(5500)).await;
+        assert!(!starting.is_finished(), "version {version}");
+        user.notify_one();
+        starting.await.unwrap().expect("they agreed");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_is_asked_once_where_the_desktop_remembers() {
+    let _one = BUS.lock().await;
+    let (state, _daemon) = desktop(2).await;
+    let folder = tempfile::tempdir().unwrap();
+    let permission = folder.path().join("permission");
+    for had in [None, Some("next")] {
+        started(Some(&permission)).await.expect("started");
+        let calls = {
+            let mut state = state.lock().unwrap();
+            state.enabled = false;
+            std::mem::take(&mut state.calls)
+        };
+        assert_eq!(call_kinds(&calls)[..2], ["CreateSession2", "Start"]);
+        let Call::Start {
+            capabilities,
+            persist_mode,
+            restore_token,
+        } = &calls[1]
+        else {
+            unreachable!()
+        };
+        assert_eq!((*capabilities, *persist_mode), (Some(3), Some(2)));
+        assert_eq!(restore_token.as_deref(), had);
+        assert_eq!(std::fs::read_to_string(&permission).unwrap(), "next");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_desktop_older_than_its_portal_is_asked_the_old_way() {
+    let _one = BUS.lock().await;
+    let (state, _daemon) = desktop(2).await;
+    state.lock().unwrap().without_session2 = true;
+    started(None).await.expect("started");
+    let calls = state.lock().unwrap().calls.clone();
+    assert_eq!(call_kinds(&calls)[..2], ["CreateSession2", "CreateSession"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_no_is_told_apart_from_a_failure() {
+    let _one = BUS.lock().await;
+    for version in [1, 2] {
+        let (state, _daemon) = desktop(version).await;
+        state.lock().unwrap().answer = 1;
+        let refused = started(None).await;
+        assert!(matches!(refused, Err(NotStarted::Refused)), "{refused:?}");
+        state.lock().unwrap().answer = 2;
+        let failed = started(None).await;
+        assert!(matches!(failed, Err(NotStarted::Failed(_))), "{failed:?}");
+    }
 }

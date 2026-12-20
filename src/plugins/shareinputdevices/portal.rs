@@ -28,15 +28,15 @@
 //! kdeconnect-kde `plugins/shareinputdevices/inputcapturesession.cpp`,
 //! pinned f5ed3ed8 in the M1 provenance. Spec citations are to
 //! `/usr/share/dbus-1/interfaces/org.freedesktop.portal.InputCapture.xml`
-//! (v1 of the interface, the only documented version on this host).
+//! (v1 of the interface; of v2 only `CreateSession2` and `Start` are used).
 //!
 //! **v1 sequence** (`inputcapturesession.cpp:91-263`):
 //!   1. CreateSession("", {handle_token, session_handle_token,
 //!      capabilities:3}) → reply is the Request object path; the
 //!      Response signal carries the actual results
-//!      (session_handle = `o`). We subscribe-then-wait so the same
-//!      code works against an old xdp that doesn't support
-//!      token-deterministic paths.
+//!      (session_handle = `o`), once the user has answered
+//!      (`utils::portal::ask`). On v2 of the interface it is
+//!      CreateSession2 and Start, which remembers the answer.
 //!   2. ConnectToEIS(session_handle, {}) → `h` (fd). MUST precede
 //!      Enable (spec InputCapture.xml:359-360). M2 stashes the fd
 //!      into `PortalSession::_ei_fd`; M3 will wrap it in a libei /
@@ -89,6 +89,7 @@
 //! EI death).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// Late-binding slot for the portal's `Disabled` signal callback
@@ -109,6 +110,7 @@ use crate::plugins::shareinputdevices::barrier::{self, Barrier, Zone};
 use crate::plugins::shareinputdevices::ei::EiReceiver;
 use crate::plugins::shareinputdevices::Edge;
 use crate::utils::errors::{Error, Result};
+use crate::utils::portal;
 
 fn internal(msg: impl Into<String>) -> Error {
     Error::Internal(msg.into())
@@ -122,6 +124,8 @@ pub(crate) const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 pub(crate) const INPUT_CAPTURE_IFACE: &str = "org.freedesktop.portal.InputCapture";
 pub(crate) const SESSION_IFACE: &str = "org.freedesktop.portal.Session";
 pub(crate) const REQUEST_IFACE: &str = "org.freedesktop.portal.Request";
+
+const KEYBOARD_AND_POINTER: u32 = 3;
 
 /// How many portal signals may wait to be read.
 const SIGNAL_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(16).unwrap();
@@ -704,13 +708,17 @@ impl std::fmt::Debug for PortalSession {
 }
 
 impl PortalSession {
-    /// Drive the v1 sequence end-to-end. Returns a session ready to
+    /// Drive the sequence end-to-end. Returns a session ready to
     /// release/teardown. The signal-handling task is spawned inside.
+    /// The user may take as long as they like to allow it; the question
+    /// goes away when this is dropped. `permission` is the file with what
+    /// spares them the question the next time.
     pub async fn start(
         conn: Connection,
         edges: BTreeSet<Edge>,
         activated_tx: mpsc::UnboundedSender<ActivatedEvent>,
-    ) -> Result<Self> {
+        permission: Option<&Path>,
+    ) -> std::result::Result<Self, NotStarted> {
         // Subscribe to ALL Response signals from the portal BEFORE
         // any method call. The match rule is path-less because the
         // Request path is unknown until the call returns its reply —
@@ -739,48 +747,9 @@ impl PortalSession {
             .await
             .map_err(|e| internal(format!("MessageStream::for_match_rule: {e}")))?;
 
-        // 1. CreateSession — capabilities = keyboard | pointer = 3.
-        let token = unique_token();
-        let create_opts = Options::new()
-            .insert_str("handle_token", &token)
-            .insert_str("session_handle_token", &token)
-            .insert_u32("capabilities", 3);
-        let create_body = ("" as &str, create_opts.into_body());
-        let request_handle: OwnedObjectPath =
-            call_input_capture(&conn, "CreateSession", &create_body)
-                .await
-                .map_err(|e| internal(format!("CreateSession call: {e}")))?;
-        let request_path = request_handle.as_str().to_string();
-
-        let (code, results) =
-            await_request_response(&mut stream, &request_path, Duration::from_secs(5))
-                .await
-                .map_err(|e| internal(format!("CreateSession Response: {e}")))?;
-        require_success(code, "CreateSession")?;
-        let session_handle_owned = results
-            .get("session_handle")
-            .ok_or_else(|| internal("CreateSession Response: missing session_handle"))?
-            .try_clone()
-            .map_err(|e| {
-                internal(format!(
-                    "CreateSession Response: session_handle try_clone: {e}"
-                ))
-            })?;
-        let session_handle: OwnedObjectPath = OwnedObjectPath::try_from(session_handle_owned)
-            .map_err(|e| {
-                internal(format!(
-                    "CreateSession Response: session_handle is not o: {e}"
-                ))
-            })?;
-
-        // From here on, every error return must not leak the portal
-        // session (panel 1a18cf7b) — the guard fires Session.Close
-        // best-effort unless `defuse()` runs on the success path.
-        let close_guard = SessionCloseGuard {
-            conn: conn.clone(),
-            session_handle: session_handle.clone(),
-            armed: true,
-        };
+        // 1. CreateSession. The user is asked here, where the desktop asks.
+        let close_guard = session_the_user_allows(&conn, permission).await?;
+        let session_handle = close_guard.session_handle.clone();
 
         // 2. ConnectToEIS — MUST precede Enable (spec InputCapture.xml:359-360).
         //    Inlined (not via `call_input_capture`) because the
@@ -827,9 +796,8 @@ impl PortalSession {
         require_success(code, "GetZones")?;
         let zones = decode_zones(&results)?;
         if zones.zones.is_empty() {
-            return Err(internal(
-                "GetZones returned empty zones (spec: 'no pointer barriers can be set')",
-            ));
+            let empty = "GetZones returned empty zones (spec: 'no pointer barriers can be set')";
+            return Err(internal(empty).into());
         }
 
         // 4. Barrier math (pure planner).
@@ -1276,6 +1244,115 @@ impl Drop for PortalSession {
             });
         }
     }
+}
+
+/// Why there is no session.
+#[derive(Debug, thiserror::Error)]
+pub enum NotStarted {
+    #[error("the user does not want it")]
+    Refused,
+    #[error(transparent)]
+    Failed(#[from] Error),
+}
+
+type Answered = std::result::Result<HashMap<String, OwnedVariant>, NotStarted>;
+
+/// Ask the user, who may take as long as they like.
+async fn allowed<B>(conn: &Connection, method: &str, body: &B) -> Answered
+where
+    B: serde::ser::Serialize + zbus::wire::DynamicType,
+{
+    let answer = portal::ask(conn, INPUT_CAPTURE_IFACE, method, body).await;
+    match answer.map_err(|e| internal(format!("{method}: {e}")))? {
+        (0, results) => Ok(results),
+        (1, _) => Err(NotStarted::Refused),
+        (code, _) => Err(internal(format!("{method} Response: {code}")).into()),
+    }
+}
+
+/// A session for keys and movements that the user has allowed.
+async fn session_the_user_allows(
+    conn: &Connection,
+    permission: Option<&Path>,
+) -> std::result::Result<SessionCloseGuard, NotStarted> {
+    let version = read_property_u32(
+        conn,
+        PORTAL_DESTINATION,
+        PORTAL_PATH,
+        INPUT_CAPTURE_IFACE,
+        "version",
+    );
+    if version.await? >= 2 {
+        match session_that_is_remembered(conn, permission).await? {
+            Some(session) => return Ok(session),
+            None => debug!(
+                event = "shareinputdevices_old_desktop",
+                "The desktop behind the portal has no sessions that are remembered"
+            ),
+        }
+    }
+    let token = unique_token();
+    let options = Options::new()
+        .insert_str("handle_token", &token)
+        .insert_str("session_handle_token", &token)
+        .insert_u32("capabilities", KEYBOARD_AND_POINTER);
+    let made = allowed(conn, "CreateSession", &("", options.into_body())).await?;
+    session_in(conn, made)
+}
+
+/// Where the portal can do this, the desktop asks once and remembers. `None`
+/// when the desktop behind it cannot.
+async fn session_that_is_remembered(
+    conn: &Connection,
+    permission: Option<&Path>,
+) -> std::result::Result<Option<SessionCloseGuard>, NotStarted> {
+    let options = Options::new().insert_str("session_handle_token", &unique_token());
+    let made = call_input_capture(conn, "CreateSession2", &(options.into_body(),)).await;
+    let made = match made {
+        Ok(made) => made,
+        Err(e) => {
+            debug!(error = %e, event = "shareinputdevices_no_session2", "CreateSession2 failed");
+            return Ok(None);
+        }
+    };
+    let session = session_in(conn, made)?;
+    let mut options = Options::new()
+        .insert_str("handle_token", &unique_token())
+        .insert_u32("capabilities", KEYBOARD_AND_POINTER)
+        // Until the user takes it back.
+        .insert_u32("persist_mode", 2);
+    if let Some(permission) = permission {
+        if let Ok(token) = tokio::fs::read_to_string(permission).await {
+            options = options.insert_str("restore_token", &token);
+        }
+    }
+    let start = (&session.session_handle, "", options.into_body());
+    let mut started = allowed(conn, "Start", &start).await?;
+    // Each is good for one time.
+    let token = started.remove("restore_token").map(String::try_from);
+    if let (Some(permission), Some(Ok(token))) = (permission, token) {
+        if let Err(e) = crate::utils::replace_file::replace_file(permission, &token) {
+            warn!(error = %e, event = "shareinputdevices_permission_not_kept", "The desktop will ask again after a restart");
+        }
+    }
+    Ok(Some(session))
+}
+
+/// The session in an answer. From here on it is closed unless it is used.
+fn session_in(
+    conn: &Connection,
+    mut made: HashMap<String, OwnedVariant>,
+) -> std::result::Result<SessionCloseGuard, NotStarted> {
+    let handle = made
+        .remove("session_handle")
+        .ok_or_else(|| internal("the portal names no session"))?;
+    let session_handle = OwnedObjectPath::try_from(handle)
+        .map_err(|e| internal(format!("session_handle is not o: {e}")))?;
+    Ok(SessionCloseGuard {
+        conn: conn.clone(),
+        session_handle,
+        armed: true,
+    })
 }
 
 /// Best-effort `Session.Close` guard for `PortalSession::start`'s

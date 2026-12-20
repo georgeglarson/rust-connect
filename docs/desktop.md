@@ -7,7 +7,8 @@ are explained in [configuration.md](configuration.md#settings-per-device).
 
 The clipboard is shared in both directions, on Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
 through `xclip` or `xsel`. Between computers it also carries one copied file or
-a picture (not with `xsel`). It needs `WAYLAND_DISPLAY` or `DISPLAY` when it
+a picture (not with `xsel`). GNOME tells only X11 programs what is copied, so
+it needs `xclip` or `xsel` there, on Wayland too. The clipboard needs `WAYLAND_DISPLAY` or `DISPLAY` when it
 starts, which most desktops hand to the user unit
 ([if yours does not](troubleshooting.md#clipboard-sync-does-nothing-on-the-desktop)).
 Without them it keeps what the phone sends for the REST API, and logs that.
@@ -33,6 +34,14 @@ They reach the desktop through the compositor where it allows that (sway and its
 relatives), else through `/dev/uinput`, else after the desktop's permission
 prompt (GNOME, KDE Plasma). The `.deb` sets up `/dev/uinput`; from source, see
 [troubleshooting](troubleshooting.md#the-phones-mouse-and-keyboard-do-nothing).
+
+Where the permission prompt is the way in, GNOME types only characters that are on
+the current keyboard layout: an `é` from the phone is lost on a US layout. Switch to
+a layout that has it, or send the text with the clipboard.
+
+With `shareinputdevices` on for another computer, the pointer goes over to it at
+the edge of the screen. GNOME and KDE Plasma ask once whether they may capture the
+input. After a no, turn the plugin off and on to be asked again.
 
 ## The applications menu and file managers
 

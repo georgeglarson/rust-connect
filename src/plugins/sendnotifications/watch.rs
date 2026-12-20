@@ -136,9 +136,7 @@ impl Watcher {
             format!("type='method_call',interface='{SERVER}',member='Notify'"),
             format!("type='method_return',sender='{SERVER}'"),
             format!("type='error',sender='{SERVER}'"),
-            format!(
-                "type='signal',sender='{SERVER}',interface='{SERVER}',member='NotificationClosed'"
-            ),
+            format!("type='signal',interface='{SERVER}',member='NotificationClosed'"),
             format!("type='signal',sender='{bus}',member='NameOwnerChanged',arg0='{SERVER}'"),
             format!("type='method_call',interface='{GTK}'"),
         ];
@@ -179,6 +177,9 @@ impl Watcher {
             // It is not shown.
             (Type::Error, ..) => drop(self.was_waiting(&header)),
             (Type::Signal, SERVER, "NotificationClosed") => {
+                if !self.is_of_the_server(&header) {
+                    return;
+                }
                 let Ok((id, reason)) = message.body().deserialize::<(u32, u32)>() else {
                     return;
                 };
@@ -220,6 +221,15 @@ impl Watcher {
     fn is_for_the_server(&self, header: &zbus::message::Header<'_>) -> bool {
         let to = header.destination().map(|to| to.as_str());
         to == Some(SERVER) || (to.is_some() && to == self.server.as_deref())
+    }
+
+    /// Whether the server says it, or is told it: GNOME's passes on what the
+    /// shell says only while the program that sent the notification runs.
+    fn is_of_the_server(&self, header: &zbus::message::Header<'_>) -> bool {
+        let from = header.sender().map(|from| from.as_str());
+        let to = header.destination().map(|to| to.as_str());
+        let server = self.server.as_deref();
+        server.is_some() && (from == server || to == server)
     }
 
     async fn asked(&mut self, message: &zbus::Message) {
@@ -609,6 +619,34 @@ mod tests {
         assert_ne!(again["id"], sent["id"]);
         s.desktop.withdraw(here).await;
         assert_eq!(s.at_both().await, cancel(&again["id"]));
+    }
+
+    /// GNOME's server passes on what the shell says only while the program
+    /// that sent it runs. What the shell tells the server is heard as well.
+    #[tokio::test]
+    async fn what_is_closed_after_its_program_has_ended_goes_too() {
+        let s = Setup::new().await;
+        let kept = s.notify("Script", 0, "kept", &[]).await;
+        let kept_id = s.at_both().await["id"].clone();
+        let here = s.notify("Script", 0, "done", &[]).await;
+        let id = s.at_both().await["id"].clone();
+        let shell = s.desktop.connect().await;
+        let closed = |to: &zbus::Connection, number: u32| {
+            let to = to.unique_name().unwrap().to_string();
+            let shell = shell.clone();
+            async move {
+                let body = (number, DISMISSED);
+                let to = Some(to.as_str());
+                let said = shell.emit_signal(to, PATH, SERVER, "NotificationClosed", &body);
+                said.await.unwrap();
+            }
+        };
+        // What is told to some other program says nothing of the server's.
+        closed(&s.program, kept).await;
+        closed(s.desktop.server(), here).await;
+        assert_eq!(s.at_both().await, cancel(&id));
+        s.desktop.dismiss(kept).await;
+        assert_eq!(s.at_both().await, cancel(&kept_id));
     }
 
     #[tokio::test]

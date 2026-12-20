@@ -247,9 +247,6 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // Same gate for the icon in its tray.
     crate::services::tray::watch(&state);
 
-    // Same gate for its keyboard shortcuts.
-    crate::services::shortcuts::watch(&state);
-
     // Same gate for asking whether there is a new version.
     crate::services::update_check::watch(&state);
 
@@ -307,7 +304,12 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     }
 
     state.initialize().await?;
-    load_persisted_data(&state).await;
+    let loaded = load_persisted_data(&state).await;
+
+    // Same gate for its keyboard shortcuts. GNOME forgets the keys of those
+    // that are not in the first list.
+    crate::services::shortcuts::watch(&state, &loaded);
+
     crate::services::browsers::keep_current(&state.settings);
 
     // At boot the service can be up before the login that grants access to
@@ -335,9 +337,12 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     Ok(state)
 }
 
+/// The devices of the last run are known. Only loading them makes one.
+pub(crate) struct Loaded(());
+
 /// Loads persisted device registry and pairing state from disk, then drops
 /// device records that no longer correspond to anything.
-async fn load_persisted_data(state: &Arc<AppState>) {
+async fn load_persisted_data(state: &Arc<AppState>) -> Loaded {
     match state.registry.load_from_disk().await {
         Ok(()) => {}
         Err(e) => {
@@ -367,6 +372,7 @@ async fn load_persisted_data(state: &Arc<AppState>) {
             "Pruned stale device records at startup"
         );
     }
+    Loaded(())
 }
 
 #[cfg(test)]

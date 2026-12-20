@@ -132,6 +132,10 @@ impl Connection {
         }
     }
 
+    pub fn has(&self, interface: &str) -> bool {
+        self.named(interface).next().is_some()
+    }
+
     /// Version 1 of the first global with this interface, as a new object.
     pub fn bind(&mut self, interface: &str) -> Result<u32> {
         let found = self.named(interface).next();

@@ -444,16 +444,7 @@ impl ClipboardPlugin {
             std::env::var_os("WAYLAND_DISPLAY").is_some(),
             std::env::var_os("DISPLAY").is_some(),
         );
-        let backend: Option<Arc<dyn ClipboardBackend>> = match display_server {
-            DisplayServer::Wayland => {
-                WaylandClipboard::detect().map(|b| Arc::new(b) as Arc<dyn ClipboardBackend>)
-            }
-            DisplayServer::X11 => {
-                X11Clipboard::detect().map(|b| Arc::new(b) as Arc<dyn ClipboardBackend>)
-            }
-            DisplayServer::None => None,
-        };
-        match backend {
+        match backend::of_session(display_server) {
             Some(backend) => {
                 info!(
                     event = "clipboard_backend_ready",

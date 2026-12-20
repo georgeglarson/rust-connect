@@ -192,6 +192,7 @@ pub fn load_default_plugins(
         // peer is a relay target for captured keystrokes / motion.
         shareinputdevices: Arc::new(
             super::ShareInputDevicesPlugin::new()
+                .with_permission(settings.data_dir.join("capture-permission"))
                 .with_connection_manager(connection_manager.clone())
                 .with_pairing_handler(pairing_handler.clone())
                 .with_event_broadcaster(device_broadcaster.clone())

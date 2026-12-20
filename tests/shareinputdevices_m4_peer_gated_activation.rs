@@ -151,6 +151,11 @@ struct FakePortalState {
     refuses: bool,
     /// The portal takes its time to answer that.
     slow: bool,
+    /// The user does not answer, and how many questions went away then.
+    undecided: bool,
+    withdrawn: usize,
+    /// What the user answers.
+    answer: u32,
     pub version: u32,
     pub supported_caps: u32,
     pub calls: Vec<Call>,
@@ -172,6 +177,15 @@ struct FakePortalState {
 
 struct FakePortal {
     state: Arc<Mutex<FakePortalState>>,
+}
+
+struct Question(Arc<Mutex<FakePortalState>>);
+
+#[zbus::interface(name = "org.freedesktop.portal.Request")]
+impl Question {
+    fn close(&self) {
+        self.0.lock().unwrap().withdrawn += 1;
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.portal.InputCapture")]
@@ -212,7 +226,16 @@ impl FakePortal {
             ))
             .expect("session_handle OwnedVariant"),
         );
-        emit_response_signal(&conn_for_signal, &request_path, 0, results).await;
+        let (undecided, answer) = {
+            let state = self.state.lock().unwrap();
+            (state.undecided, state.answer)
+        };
+        let question = Question(self.state.clone());
+        let objects = conn_for_signal.object_server();
+        let _ = objects.at(request_path.as_str(), question).await;
+        if !undecided {
+            emit_response_signal(&conn_for_signal, &request_path, answer, results).await;
+        }
 
         Ok(zbus::wire::OwnedObjectPath::from(
             zbus::wire::ObjectPath::from_string_unchecked(request_path),
@@ -1289,4 +1312,73 @@ async fn fan_out_filter_only_targets_capable_peers() {
         "passive peer must not be in the fan-out after disconnect; saw {:?}",
         final_fanout
     );
+}
+
+/// A device that may have the pointer, and how often the user was asked.
+async fn asking(session: &str) -> (Harness, Arc<PluginSwitches>) {
+    let h = build_harness(session, 1).await;
+    let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
+    h.cm.set_plugin_switches(switches.clone());
+    h.plugin.enable_session_backend().await;
+    make_capable_peer(&h.cm, "peer").await;
+    (h, switches)
+}
+
+impl Harness {
+    async fn turn(&self, switches: &PluginSwitches, enabled: bool) {
+        let plugin = "shareinputdevices";
+        switches.set("peer", plugin, enabled).await.expect("set");
+        self.broadcaster
+            .broadcast(DeviceEvent::PluginSettingsChanged {
+                device_id: "peer".to_string(),
+                plugin: plugin.to_string(),
+                enabled,
+            });
+    }
+
+    /// Wait until the user was asked so often, and not once more.
+    async fn asked(&self, times: usize) {
+        let asked = |calls: &[Call]| {
+            let is_it = |c: &&Call| matches!(c, Call::CreateSession { .. });
+            calls.iter().filter(is_it).count()
+        };
+        let enough = |calls: &[Call]| asked(calls) >= times;
+        wait_for_calls(&self.fake_state, enough, Duration::from_secs(10)).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(asked(&self.fake_state.lock().unwrap().calls), times);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_question_goes_away_when_it_is_turned_off() {
+    let _bus_lock = BUS.lock().await;
+    let (h, switches) = asking("/org/freedesktop/portal/desktop/session/undecided").await;
+    h.fake_state.lock().unwrap().undecided = true;
+    h.turn(&switches, true).await;
+    h.asked(1).await;
+    assert_eq!(h.fake_state.lock().unwrap().withdrawn, 0);
+    h.turn(&switches, false).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.fake_state.lock().unwrap().withdrawn == 0 {
+        assert!(Instant::now() < deadline, "the question is still there");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    h.fake_state.lock().unwrap().undecided = false;
+    h.turn(&switches, true).await;
+    h.asked(2).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_said_no_is_asked_again_once_it_is_turned_on_again() {
+    let _bus_lock = BUS.lock().await;
+    let (h, switches) = asking("/org/freedesktop/portal/desktop/session/refused").await;
+    h.fake_state.lock().unwrap().answer = 1;
+    h.turn(&switches, true).await;
+    h.asked(1).await;
+    broadcast_connected(&h.broadcaster, "peer");
+    h.asked(1).await;
+    h.fake_state.lock().unwrap().answer = 0;
+    h.turn(&switches, false).await;
+    h.turn(&switches, true).await;
+    h.asked(2).await;
 }

@@ -596,7 +596,20 @@ pub struct ShareInputDevicesPlugin {
     /// same bus connection, and the portal allows one session per
     /// handle. Reset on completion or failure so the next
     /// disconnect→reconnect cycle can re-activate.
-    activation_in_flight: Arc<AtomicBool>,
+    /// Beside it, what the desktop's question to the user needs.
+    asking: Arc<Asking>,
+}
+
+/// What the desktop asks its user before anything is captured.
+#[derive(Default)]
+struct Asking {
+    in_flight: AtomicBool,
+    /// The user said no. They are asked again once they turn this on again.
+    refused: AtomicBool,
+    /// The file with what spares them the question the next time.
+    permission: Option<std::path::PathBuf>,
+    /// Tells when there is nobody left to ask for.
+    events: std::sync::OnceLock<Arc<crate::device::EventBroadcaster>>,
 }
 
 impl Default for ShareInputDevicesPlugin {
@@ -618,12 +631,21 @@ impl ShareInputDevicesPlugin {
             portal_session: Arc::new(Mutex::new(None)),
             portal_conn: Arc::new(Mutex::new(None)),
             backend_available: Arc::new(AtomicBool::new(false)),
-            activation_in_flight: Arc::new(AtomicBool::new(false)),
+            asking: Arc::default(),
         }
     }
 
     pub fn with_device_settings(mut self, device_settings: Arc<DeviceSettingsStore>) -> Self {
         self.device_settings = device_settings;
+        self
+    }
+
+    /// Keep the user's permission to capture input in this file.
+    pub fn with_permission(mut self, file: std::path::PathBuf) -> Self {
+        self.asking = Arc::new(Asking {
+            permission: Some(file),
+            ..Asking::default()
+        });
         self
     }
 
@@ -707,7 +729,7 @@ impl ShareInputDevicesPlugin {
     /// distinguish "timeout fired" from "activation wedged".
     #[cfg(any(test, feature = "test-helpers"))]
     pub fn activation_in_flight_is_clear(&self) -> bool {
-        !self.activation_in_flight.load(Ordering::SeqCst)
+        !self.asking.in_flight.load(Ordering::SeqCst)
     }
 
     /// Test/inspection seam: whether the `portal_session` slot is
@@ -883,7 +905,7 @@ impl ShareInputDevicesPlugin {
         let portal_session = self.portal_session.clone();
         let portal_conn = self.portal_conn.clone();
         let release_callback = self.release_callback.clone();
-        let activation_in_flight = self.activation_in_flight.clone();
+        let asking = self.asking.clone();
         // Pairing handler (panel M4 round 3 fix — security
         // headline). The gate's activation/deactivation evaluator
         // and the wire consumer's fan-out filter both read it to
@@ -912,115 +934,47 @@ impl ShareInputDevicesPlugin {
         // pre-fix, but no events are lost in the gap between
         // subscribe and snapshot.
         let mut rx = broadcaster.subscribe();
-        let pairing_handler_for_loop = pairing_handler.clone();
+        let _ = asking.events.set(broadcaster);
         tokio::spawn(async move {
-            // Before any event, and in the same task: two at once could
-            // leave the older answer standing.
-            do_evaluate_after_event(
-                None,
-                &cm,
-                &portal_conn,
-                &portal_session,
-                &release_callback,
-                &backend_available,
-                &activation_in_flight,
-                pairing_handler_for_loop.as_ref(),
-                &device_settings,
-            )
-            .await;
+            use tokio::sync::broadcast::error::RecvError;
             loop {
-                match rx.recv().await {
-                    Ok(event) => {
-                        // Four event kinds drive the gate:
-                        // (1) `StateChanged` — `Connected` /
-                        // `Disconnected` transitions per peer;
-                        // the brief's lane-B design.
-                        // (2) `Paired` — connect-then-pair flow
-                        // finally makes the device trusted;
-                        // without this, the gate's earlier
-                        // `Connected` reaction rejected it as
-                        // unpaired and nothing re-evaluates
-                        // until a later disconnect/reconnect
-                        // (Task #1042 fix lane E —
-                        // pairing-event seam).
-                        // (3) `Unpaired` — a currently-trusted
-                        // peer is now untrusted; if it was the
-                        // last capable consumer, the gate's
-                        // deactivation arm should tear down the
-                        // session. Same seam, symmetric shape.
-                        // (4) `PluginSettingsChanged` — a
-                        // plugin's switch changed for the
-                        // device (the event names which). For
-                        // this plugin the consumer set changes
-                        // with no connect or disconnect to
-                        // signal it (`capable_consumer_ids`
-                        // reads the switch); the gate looks
-                        // again on every such event, whichever
-                        // plugin it names. The set decides
-                        // which arm runs —
-                        // `gate_re_evaluates` names all four.
-                        //
-                        // All four feed into the same
-                        // evaluator with `device_id=None` —
-                        // the activation / deactivation
-                        // decision is SET-based, not per-peer,
-                        // so the device_id from StateChanged
-                        // was always advisory; pairing events
-                        // deliberately drop it.
-                        if !gate_re_evaluates(&event) {
-                            continue;
+                // Before any event too, and in the same task: two at once
+                // could leave the older answer standing.
+                let had_refused = asking.refused.load(Ordering::SeqCst);
+                do_evaluate_after_event(
+                    &cm,
+                    &portal_conn,
+                    &portal_session,
+                    &release_callback,
+                    &backend_available,
+                    &asking,
+                    pairing_handler.as_ref(),
+                    &device_settings,
+                )
+                .await;
+                if !had_refused && asking.refused.load(Ordering::SeqCst) {
+                    // What came before the user's no does not ask again.
+                    rx = rx.resubscribe();
+                }
+                // The set of devices decides, not the one an event is
+                // about. After some were missed it is looked at as well.
+                loop {
+                    match rx.recv().await {
+                        Ok(event) if !gate_re_evaluates(&event) => {}
+                        Ok(event) => {
+                            if is_switched(&event) {
+                                asking.refused.store(false, Ordering::SeqCst);
+                            }
+                            break;
                         }
-                        do_evaluate_after_event(
-                            None,
-                            &cm,
-                            &portal_conn,
-                            &portal_session,
-                            &release_callback,
-                            &backend_available,
-                            &activation_in_flight,
-                            pairing_handler_for_loop.as_ref(),
-                            &device_settings,
-                        )
-                        .await;
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        // **Lagged re-evaluation (panel M4 round 2
-                        // fix — P3 part 1).** The pre-fix shape
-                        // only logged and continued — a missed
-                        // last-peer disconnect with no later
-                        // event left the session armed with no
-                        // consumer, and `do_activate` blocked the
-                        // subscriber for the whole v1 sequence
-                        // while the device channel (capacity 256,
-                        // all device events) overflowed. Re-run
-                        // the gate's evaluation against the
-                        // current snapshot; an empty consumer set
-                        // + a live session triggers the
-                        // deactivate path (which the Lagged arm
-                        // would have skipped). The `None`
-                        // device-id signals "full snapshot" so
-                        // `do_evaluate_after_event` does the same
-                        // Connected/disconnect logic without
-                        // filtering on a specific device.
-                        do_evaluate_after_event(
-                            None,
-                            &cm,
-                            &portal_conn,
-                            &portal_session,
-                            &release_callback,
-                            &backend_available,
-                            &activation_in_flight,
-                            pairing_handler_for_loop.as_ref(),
-                            &device_settings,
-                        )
-                        .await;
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => {
-                        info!(
-                            event = "shareinputdevices_gate_closed",
-                            "Capability gate exiting: broadcaster closed"
-                        );
-                        return;
+                        Err(RecvError::Lagged(_)) => break,
+                        Err(RecvError::Closed) => {
+                            info!(
+                                event = "shareinputdevices_gate_closed",
+                                "Capability gate exiting: broadcaster closed"
+                            );
+                            return;
+                        }
                     }
                 }
             }
@@ -1039,7 +993,7 @@ impl ShareInputDevicesPlugin {
             &self.portal_session,
             &self.release_callback,
             &self.backend_available,
-            &self.activation_in_flight,
+            &self.asking,
             self.pairing_handler.as_ref(),
             &self.device_settings,
         )
@@ -1098,17 +1052,15 @@ impl ShareInputDevicesPlugin {
 /// otherwise need.
 #[allow(clippy::too_many_arguments)]
 async fn do_evaluate_after_event(
-    event_device_id: Option<&str>,
     cm: &Arc<crate::protocol::ConnectionManager>,
     portal_conn: &Arc<std::sync::Mutex<Option<zbus::Connection>>>,
     portal_session: &Arc<std::sync::Mutex<Option<Arc<portal::PortalSession>>>>,
     release_callback: &Arc<std::sync::Mutex<Option<ReleaseCallback>>>,
     backend_available: &Arc<AtomicBool>,
-    activation_in_flight: &Arc<AtomicBool>,
+    asking: &Arc<Asking>,
     pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
     device_settings: &Arc<DeviceSettingsStore>,
 ) {
-    let _ = event_device_id;
     let consumers = consumer_edges(cm, pairing_handler, device_settings).await;
     let session_live = portal_session
         .lock()
@@ -1139,14 +1091,14 @@ async fn do_evaluate_after_event(
         // already consumed). When `event_device_id` is `None`
         // (eager boot eval) the rule is the same: any consumer
         // qualifies.
-        if !consumers.is_empty() {
+        if !consumers.is_empty() && !asking.refused.load(Ordering::SeqCst) {
             do_activate(
                 Some(cm),
                 portal_conn,
                 portal_session,
                 release_callback,
                 backend_available,
-                activation_in_flight,
+                asking,
                 pairing_handler,
                 device_settings,
             )
@@ -1187,7 +1139,43 @@ fn gate_re_evaluates(event: &crate::device::types::DeviceEvent) -> bool {
     )
 }
 
-/// RAII guard that resets `activation_in_flight` to false on
+/// Whether the user turned this plugin on or off for a device.
+fn is_switched(event: &crate::device::types::DeviceEvent) -> bool {
+    use crate::device::types::DeviceEvent;
+    matches!(event, DeviceEvent::PluginSettingsChanged { plugin, .. } if plugin == PLUGIN_NAME)
+}
+
+/// Waits until there is no device left to share with. Never over without a
+/// gate to hear it from.
+async fn nobody_is_left(
+    broadcaster: Option<&Arc<crate::device::EventBroadcaster>>,
+    cm: Option<&Arc<crate::protocol::ConnectionManager>>,
+    pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
+    device_settings: &DeviceSettingsStore,
+) {
+    use tokio::sync::broadcast::error::RecvError;
+    let (Some(broadcaster), Some(cm)) = (broadcaster, cm) else {
+        return std::future::pending().await;
+    };
+    let mut events = broadcaster.subscribe();
+    loop {
+        if consumer_edges(cm, pairing_handler, device_settings)
+            .await
+            .is_empty()
+        {
+            return;
+        }
+        loop {
+            match events.recv().await {
+                Ok(event) if !gate_re_evaluates(&event) => {}
+                Ok(_) | Err(RecvError::Lagged(_)) => break,
+                Err(RecvError::Closed) => return std::future::pending().await,
+            }
+        }
+    }
+}
+
+/// RAII guard that resets `Asking::in_flight` to false on
 /// drop. The guard is taken at the top of `do_activate` AFTER
 /// the in-flight swap succeeds, so a drop fires whether the
 /// function exits via early return, error path, or normal
@@ -1229,12 +1217,12 @@ async fn do_activate(
     portal_session: &Arc<std::sync::Mutex<Option<Arc<portal::PortalSession>>>>,
     release_callback: &Arc<std::sync::Mutex<Option<ReleaseCallback>>>,
     backend_available: &Arc<AtomicBool>,
-    activation_in_flight: &Arc<AtomicBool>,
+    asking: &Arc<Asking>,
     pairing_handler: Option<&Arc<crate::protocol::pairing::PairingHandler>>,
     device_settings: &Arc<DeviceSettingsStore>,
 ) {
     // Re-entry guard — two layers. (a) Cross-armed
-    // `activation_in_flight`: set TRUE for the duration of the
+    // `Asking::in_flight`: set TRUE for the duration of the
     // v1 sequence, reset on completion or failure. The gate
     // and `activate_portal_session` can both decide to activate
     // for the same peer-connect window; without
@@ -1255,7 +1243,7 @@ async fn do_activate(
     // this point (early return, error, completion) via Drop, which
     // is what closes the stuck-TRUE failure the pre-fix guard had
     // (an early-bail path that returned without resetting the flag).
-    if activation_in_flight.swap(true, Ordering::SeqCst) {
+    if asking.in_flight.swap(true, Ordering::SeqCst) {
         warn!(
             event = "shareinputdevices_activate_in_flight",
             "activate_portal_session called while a previous activation is still in flight; \
@@ -1263,7 +1251,7 @@ async fn do_activate(
         );
         return;
     }
-    let _guard = ActivationGuard::new(activation_in_flight);
+    let _guard = ActivationGuard::new(&asking.in_flight);
 
     let already_active = portal_session
         .lock()
@@ -1313,8 +1301,28 @@ async fn do_activate(
     // `Arc<PortalSession>` doesn't implement `DerefMut`). We
     // wrap into `Arc` only after the M4 wiring finishes taking
     // the fd and populating the receiver slot.
-    let mut session = match portal::PortalSession::start(conn, edges, activated_tx).await {
+    let permission = asking.permission.as_deref();
+    let started = tokio::select! {
+        started = portal::PortalSession::start(conn, edges, activated_tx, permission) => started,
+        () = nobody_is_left(asking.events.get(), cm, pairing_handler, device_settings) => {
+            info!(
+                event = "shareinputdevices_question_withdrawn",
+                "No device is left to share the mouse and keyboard with; the desktop need not ask"
+            );
+            return;
+        }
+    };
+    let mut session = match started {
         Ok(s) => s,
+        Err(portal::NotStarted::Refused) => {
+            asking.refused.store(true, Ordering::SeqCst);
+            info!(
+                event = "shareinputdevices_refused",
+                "The user does not want the mouse and keyboard captured; \
+                 turning the plugin off and on asks again"
+            );
+            return;
+        }
         Err(e) => {
             warn!(
                 error = %e,
