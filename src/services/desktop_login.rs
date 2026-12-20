@@ -364,6 +364,11 @@ mod tests {
 
     const NEVER: Duration = Duration::from_secs(3600);
 
+    async fn ended(follows: tokio::task::JoinHandle<zbus::Result<()>>) {
+        until(|| follows.is_finished()).await;
+        follows.await.unwrap().unwrap();
+    }
+
     #[tokio::test]
     async fn it_starts_anew_once_the_desktop_is_there() {
         let s = Setup::new(std::process::id()).await;
@@ -379,7 +384,7 @@ mod tests {
         s.looks_on().await;
         assert_eq!(s.restarts(), 0, "the rest of it is still to come");
         s.session_becomes("active").await;
-        follows.await.unwrap().unwrap();
+        ended(follows).await;
         let expected = ("ours.service".to_string(), "replace".to_string());
         assert_eq!(s.manager.0.lock().unwrap().restarted, [expected]);
 
@@ -398,7 +403,7 @@ mod tests {
         s.looks_on().await;
         assert_eq!(s.restarts(), 1);
         let _screen = s.compositor("wayland-1");
-        follows.await.unwrap().unwrap();
+        ended(follows).await;
         assert_eq!(s.restarts(), 2);
     }
 
@@ -410,7 +415,7 @@ mod tests {
         let follows = s.follow(None, s.desktop.connect().await, quiet);
         let _screen = s.compositor("wayland-0");
         s.says("wayland-0");
-        follows.await.unwrap().unwrap();
+        ended(follows).await;
         assert_eq!(s.restarts(), 1);
     }
 
@@ -422,7 +427,7 @@ mod tests {
         s.session_becomes("active").await;
         for _ in 0..3 {
             let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
-            follows.await.unwrap().unwrap();
+            ended(follows).await;
         }
         // The first time, and once more when it is started again later.
         assert_eq!(s.restarts(), 2);
@@ -435,7 +440,7 @@ mod tests {
         s.says("wayland-0");
         s.session_becomes("active").await;
         let follows = s.follow(None, s.desktop.connect().await, NEVER);
-        follows.await.unwrap().unwrap();
+        ended(follows).await;
         assert_eq!(s.restarts(), 0);
     }
 
