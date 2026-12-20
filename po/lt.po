@@ -3397,8 +3397,8 @@ msgstr "Naujausia versija: {version} yra naujausia versija"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Yra atnaujinimas: {version}"
+msgid "Update available"
+msgstr "Yra atnaujinimas"
 
 # Machine translation.
 #: src/l10n/help.rs

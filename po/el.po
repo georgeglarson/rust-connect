@@ -3410,8 +3410,8 @@ msgstr "Ενημερωμένο: η {version} είναι η πιο πρόσφατ
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Διαθέσιμη ενημέρωση: {version}"
+msgid "Update available"
+msgstr "Διαθέσιμη ενημέρωση"
 
 # Machine translation.
 #: src/l10n/help.rs

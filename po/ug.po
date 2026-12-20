@@ -3435,8 +3435,8 @@ msgstr "ئەڭ يېڭى نەشرى: {version} ئەڭ يېڭى نەشرى"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "يېڭىلانما بار: {version}"
+msgid "Update available"
+msgstr "يېڭىلانما بار"
 
 # Machine translation.
 #: src/l10n/help.rs

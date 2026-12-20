@@ -3448,8 +3448,8 @@ msgstr "Oppdatert: {version} er den nyeste versjonen"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Oppdatering tilgjengelig: {version}"
+msgid "Update available"
+msgstr "Oppdatering tilgjengelig"
 
 # Machine translation.
 #: src/l10n/help.rs

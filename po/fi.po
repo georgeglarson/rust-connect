@@ -3398,8 +3398,8 @@ msgstr "Ajan tasalla: {version} on uusin versio"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Päivitys saatavilla: {version}"
+msgid "Update available"
+msgstr "Päivitys saatavilla"
 
 # Machine translation.
 #: src/l10n/help.rs

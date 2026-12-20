@@ -2768,7 +2768,7 @@ msgid "Up to date: {version} is the latest version"
 msgstr ""
 
 #: src/api/ui/index.html
-msgid "Update available: {version}"
+msgid "Update available"
 msgstr ""
 
 #: src/l10n/help.rs

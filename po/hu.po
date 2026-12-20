@@ -3406,8 +3406,8 @@ msgstr "Naprakész: a(z) {version} a legújabb verzió"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Elérhető frissítés: {version}"
+msgid "Update available"
+msgstr "Elérhető frissítés"
 
 # Machine translation.
 #: src/l10n/help.rs

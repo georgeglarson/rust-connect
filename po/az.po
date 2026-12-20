@@ -3416,8 +3416,8 @@ msgstr "Ən son versiyadır: {version} ən son versiyadır"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Yeniləmə var: {version}"
+msgid "Update available"
+msgstr "Yeniləmə var"
 
 # Machine translation.
 #: src/l10n/help.rs

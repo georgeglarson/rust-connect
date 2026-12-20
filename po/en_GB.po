@@ -3423,8 +3423,8 @@ msgstr "Up to date: {version} is the latest version"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Update available: {version}"
+msgid "Update available"
+msgstr "Update available"
 
 # Machine translation.
 #: src/l10n/help.rs

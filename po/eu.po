@@ -3417,8 +3417,8 @@ msgstr "Eguneratuta: {version} da azken bertsioa"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Eguneraketa eskuragarri: {version}"
+msgid "Update available"
+msgstr "Eguneraketa eskuragarri"
 
 # Machine translation.
 #: src/l10n/help.rs

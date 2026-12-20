@@ -463,8 +463,8 @@ test('the button says whether there is a newer version, and when that was asked'
   const badge = () => state.children[0];
   await p.ctx.saveComputer();
   assert.equal(badge().textContent, 'Up to date', 'known from the hourly check');
-  const before = state.children[2].textContent;
-  assert.match(before, /^Checked at \d/);
+  const before = state.children[0].title;
+  assert.match(before, /^Checked at ./);
   const first = badge();
   await p.ctx.saveComputer();
   assert.equal(badge(), first, 'not told again');
@@ -472,7 +472,7 @@ test('the button says whether there is a newer version, and when that was asked'
   await p.ctx.checkForUpdates();
   assert.deepEqual(p.asked.at(-1), ['POST', '/computer/check-for-updates', null]);
   assert.equal(badge().textContent, 'Up to date');
-  assert.notEqual(state.children[2].textContent, before);
+  assert.notEqual(state.children[0].title, before);
 
   answer = { ...answer, update };
   const checking = p.ctx.checkForUpdates();
@@ -482,13 +482,16 @@ test('the button says whether there is a newer version, and when that was asked'
   await p.ctx.checkForUpdates();
   assert.equal(p.asked.length, asked);
   await checking;
-  assert.equal(badge().textContent, 'Update available: 9.1.0');
+  assert.equal(badge().textContent, 'Update available');
   assert.deepEqual([badge().href, badge().target, badge().rel], [update.url, '_blank', 'noreferrer']);
+
+  assert.match(badge().title, /^Rust Connect 9\.1\.0 is available\nChecked at ./);
 
   answer = new Error('no answer');
   await p.ctx.checkForUpdates();
   assert.equal(state.textContent, 'no answer');
-  answer = { version: '9.1.0', update: null, checked_at: '2026-12-19T21:00:00Z' };
+  // Also with a clock that was set back meanwhile.
+  answer = { version: '9.1.0', update: null, checked_at: '2026-12-19T18:00:00Z' };
   await p.ctx.checkForUpdates();
   assert.equal(badge().textContent, 'Up to date', 'and can be pressed again');
 });
@@ -509,7 +512,7 @@ test('an older answer does not replace a newer one, nor that a check failed', as
   await p.ctx.checkForUpdates();
   assert.equal(p.el('update').children.length, 1, 'the line on top says so too');
   await p.ctx.saveComputer();
-  assert.equal(said(), 'Update available: 9.1.0', 'that read was from before');
+  assert.equal(said(), 'Update available', 'that read was from before');
 
   // It was installed: the same check, seen from the new version.
   held = { update: null, update_checked: '2026-12-19T20:00:00Z' };
@@ -526,18 +529,18 @@ test('an older answer does not replace a newer one, nor that a check failed', as
   // The next hourly check, as the page asks now and then.
   held = { update, update_checked: '2026-12-19T21:00:00Z' };
   await p.ctx.askRinging();
-  assert.equal(said(), 'Update available: 9.1.0');
+  assert.equal(said(), 'Update available');
 });
 
 test('a check that was not today is shown with its date', async () => {
   let at = new Date();
   const p = open(() => ({ ...desk, update_checked: at.toISOString() }));
-  const when = () => p.el('update-state').children[2].textContent;
+  const when = () => p.el('update-state').children[0].title;
   await p.ctx.saveComputer();
   assert.doesNotMatch(when(), new RegExp(String(at.getFullYear())));
   const q = open(() => ({ ...desk, update_checked: '2025-03-04T12:00:00Z' }));
   await q.ctx.saveComputer();
-  assert.match(q.el('update-state').children[2].textContent, /2025/);
+  assert.match(q.el('update-state').children[0].title, /2025/);
 });
 
 test('with the hourly check off, the answer to the button stays', async () => {

@@ -116,6 +116,12 @@
         .ringing { padding: 1rem; background: var(--warn); color: var(--on-accent); }
         .update { padding: 0.75rem 2rem; border-bottom: 1px solid var(--border); }
         .update:empty { display: none; }
+        .sidebar, #sidebar-more { display: flex; flex-direction: column; }
+        .sidebar > *, #sidebar-more > * { flex-shrink: 0; }
+        .sidebar > #sidebar-more { flex: 1 0 auto; }
+        /* At the bottom, also when the rest is short. */
+        .update-check { align-items: center; margin-top: auto; padding-top: 1.5rem; }
+        .update-check button { padding: 0.3rem 0.6rem; font-size: 0.8rem; }
         .ringing .secondary { color: var(--on-accent); border-color: var(--on-accent); }
         .ringing :focus-visible { outline-color: var(--on-accent); }
         .ringing [role="status"].error { color: var(--on-accent); }
@@ -281,8 +287,6 @@
                             <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
                             <label class="check"><input type="checkbox" id="computer-update_check" onchange="saveComputer({ update_check: this.checked }, this)"> Say when there is a new version</label>
                             <p class="hint">Asks GitHub once an hour. Nothing about your devices is sent.</p>
-                            <p class="mt-sm"><button id="check-updates" class="secondary" onclick="checkForUpdates()">Check for updates</button></p>
-                            <p id="update-state" class="mt-sm" role="status"></p>
                             <label for="new-address" class="plain-row">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                             <div id="computer-addresses"></div>
                             <div class="row">
@@ -314,6 +318,10 @@
                         <p id="about" class="muted mt-md"></p>
                         <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
                     </details>
+                    <div class="btn-row update-check">
+                        <button id="check-updates" class="secondary" onclick="checkForUpdates()">Check for updates</button>
+                        <span id="update-state" role="status"></span>
+                    </div>
                 </div>
             </div>
             
@@ -2652,12 +2660,11 @@
             Object.assign(state, { shown, time, waits: false });
             const badge = document.createElement(update ? 'a' : 'span');
             badge.className = update ? 'badge connected' : 'badge paired';
-            badge.textContent = update ? tr('Update available: {version}', { version: update.version }) : tr('Up to date');
+            badge.textContent = update ? tr('Update available') : tr('Up to date');
             if (update) Object.assign(badge, { href: update.url, target: '_blank', rel: 'noreferrer' });
-            const when = document.createElement('span');
-            when.className = 'hint';
-            when.textContent = tr('Checked at {time}', { time: shortTime(time) });
-            state.replaceChildren(badge, ' ', when);
+            const checked = tr('Checked at {time}', { time: shortTime(time) });
+            badge.title = update ? `${tr('Rust Connect {version} is available', { version: update.version })}\n${checked}` : checked;
+            state.replaceChildren(badge);
         }
 
         // With the date, unless it is today's.
@@ -2676,7 +2683,8 @@
             sayOn(state, tr('Checking…'));
             try {
                 const { data } = await fetchAPI('POST', '/computer/check-for-updates');
-                Object.assign(state, { shown: null, waits: false });
+                // Shown whatever its time: the clock may have been set back.
+                Object.assign(state, { shown: null, time: null, waits: false });
                 showUpdateState(data.update, data.checked_at);
                 if (document.getElementById('computer-update_check').checked) showUpdate(data.update);
             } catch (e) {

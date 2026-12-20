@@ -3414,8 +3414,8 @@ msgstr "புதுப்பித்த நிலையில் உள்ள�
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "புதுப்பிப்பு உள்ளது: {version}"
+msgid "Update available"
+msgstr "புதுப்பிப்பு உள்ளது"
 
 # Machine translation.
 #: src/l10n/help.rs

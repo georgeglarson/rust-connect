@@ -182,14 +182,18 @@ impl Checker {
             tokio::select! {
                 () = shutdown.cancelled() => return,
                 Some(asking) = asked.recv() => {
-                    // One check for all who wait.
+                    // One check for all who wait, also for who asks meanwhile.
                     let mut waiting = vec![asking];
-                    while let Ok(asking) = asked.try_recv() {
-                        waiting.push(asking);
-                    }
-                    let found = tokio::select! {
-                        () = shutdown.cancelled() => return,
-                        found = self.check_for_the_user() => found,
+                    let found = {
+                        let check = self.check_for_the_user();
+                        tokio::pin!(check);
+                        loop {
+                            tokio::select! {
+                                () = shutdown.cancelled() => return,
+                                found = &mut check => break found,
+                                Some(asking) = asked.recv() => waiting.push(asking),
+                            }
+                        }
                     };
                     for asking in waiting {
                         let _ = asking.send(found.clone());
@@ -596,13 +600,26 @@ mod tests {
         let now = computer(&rig.state).expect("computer");
         assert_eq!((now.update, now.update_checked), (None, None), "off");
 
-        // One check for those who ask at the same time.
-        let together = tokio::join!(
-            check_now(&rig.state),
-            check_now(&rig.state),
-            check_now(&rig.state)
-        );
-        assert!(together.0.is_ok() && together.1.is_ok() && together.2.is_ok());
+        // One check for all, also for who asks while GitHub is still asked.
+        let (answer, checker) = (site.answer.clone(), &rig.state.finding.checker);
+        let checker = checker.get().expect("a checker");
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (holds, held) = oneshot::channel();
+        std::thread::spawn(move || {
+            let _silent = answer.lock().expect("lock");
+            let _ = holds.send(());
+            let _ = wait.recv();
+        });
+        held.await.expect("held");
+        let (first, (second, ())) = tokio::join!(check_now(&rig.state), async {
+            until(|| site.asked().len() == 4).await;
+            tokio::join!(check_now(&rig.state), async {
+                until(|| checker.capacity() == checker.max_capacity()).await;
+                go.send(()).expect("waits");
+            })
+        });
+        assert!(first.is_ok());
+        assert_eq!(first, second);
         assert_eq!(site.asked().len(), 4);
 
         // Nothing is made up when there is no answer, and nothing forgotten.

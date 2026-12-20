@@ -3412,8 +3412,8 @@ msgstr "Sudah terbaru: {version} adalah versi terbaru"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Pembaruan tersedia: {version}"
+msgid "Update available"
+msgstr "Pembaruan tersedia"
 
 # Machine translation.
 #: src/l10n/help.rs

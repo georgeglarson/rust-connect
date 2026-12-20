@@ -3415,8 +3415,8 @@ msgstr "Ĝisdata: {version} estas la plej nova versio"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Ĝisdatigo disponeblas: {version}"
+msgid "Update available"
+msgstr "Ĝisdatigo disponeblas"
 
 # Machine translation.
 #: src/l10n/help.rs

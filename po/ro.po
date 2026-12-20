@@ -3397,8 +3397,8 @@ msgstr "La zi: {version} este cea mai recentă versiune"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available: {version}"
-msgstr "Actualizare disponibilă: {version}"
+msgid "Update available"
+msgstr "Actualizare disponibilă"
 
 # Machine translation.
 #: src/l10n/help.rs
