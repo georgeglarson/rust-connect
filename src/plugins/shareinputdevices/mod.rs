@@ -1327,7 +1327,13 @@ async fn do_activate(
     let mut session = match started {
         Ok(s) => s,
         Err(portal::NotStarted::Refused) => {
-            asking.refused().extend(consumers.into_keys());
+            // Also for those that came while they were asked.
+            let now = match cm {
+                Some(cm) => consumer_edges(cm, pairing_handler, device_settings).await,
+                None => BTreeMap::new(),
+            };
+            let refused = consumers.into_keys().chain(now.into_keys());
+            asking.refused().extend(refused);
             info!(
                 event = "shareinputdevices_refused",
                 "The user does not want the mouse and keyboard captured; \

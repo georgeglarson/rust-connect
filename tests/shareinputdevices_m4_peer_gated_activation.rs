@@ -1408,3 +1408,25 @@ async fn who_said_no_is_asked_again_once_it_is_turned_on_again() {
     broadcast_connected(&h.broadcaster, "second");
     h.asked(3).await;
 }
+
+/// One question was for all that were there when it was answered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_no_is_also_for_a_device_that_came_meanwhile() {
+    let _bus_lock = BUS.lock().await;
+    let (h, switches) = asking("/org/freedesktop/portal/desktop/session/meanwhile").await;
+    h.fake_state.lock().unwrap().undecided = true;
+    h.turn(&switches, true).await;
+    h.asked(1).await;
+    make_capable_peer(&h.cm, "second").await;
+    let second = switches.set("second", "shareinputdevices", true);
+    second.await.expect("set");
+    broadcast_connected(&h.broadcaster, "second");
+    let (conn, id) = {
+        let state = h.fake_state.lock().unwrap();
+        let id = state.request_id.load(Ordering::SeqCst) - 1;
+        (state.conn.clone().expect("conn"), id)
+    };
+    let request = format!("/org/freedesktop/portal/desktop/request/{id}");
+    emit_response_signal(&conn, &request, 1, HashMap::new()).await;
+    h.asked(1).await;
+}

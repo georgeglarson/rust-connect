@@ -142,7 +142,7 @@ while the monitor is in use. It is another one each time.
 ## Clipboard sync does nothing on the desktop
 
 ```bash
-journalctl --user -u rust-connect EVENT=clipboard_backend_ready EVENT=clipboard_backend_unavailable -n 1
+journalctl --user -u rust-connect EVENT=clipboard_backend_ready EVENT=clipboard_backend_unavailable EVENT=clipboard_watcher_unavailable -n 2
 ```
 
 This shows how the last start went. "No usable session clipboard" means the

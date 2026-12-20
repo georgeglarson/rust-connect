@@ -130,41 +130,9 @@ fn on_wayland(
     wayland: Option<WaylandClipboard>,
     x11: Option<X11Clipboard>,
 ) -> Option<Arc<dyn ClipboardBackend>> {
-    match (x11, wayland) {
-        (Some(x11), Some(wayland)) if !tells && x11.tool == X11Tool::Xsel => {
-            Some(Arc::new(XselOnWayland { xsel: x11, wayland }))
-        }
-        (Some(x11), _) if !tells => Some(Arc::new(x11)),
-        (_, wayland) => wayland.map(|wayland| Arc::new(wayland) as _),
-    }
-}
-
-/// `xsel` hears what is copied, and cannot put a file on the clipboard.
-struct XselOnWayland {
-    xsel: X11Clipboard,
-    wayland: WaylandClipboard,
-}
-
-#[async_trait::async_trait]
-impl ClipboardBackend for XselOnWayland {
-    fn name(&self) -> &str {
-        "x11-xsel, wayland"
-    }
-
-    fn set(&self, content: &str) -> Result<()> {
-        self.xsel.set(content)
-    }
-
-    fn set_file(&self, path: &Path) -> Result<()> {
-        self.wayland.set_file(path)
-    }
-
-    async fn read(&self) -> Result<Option<Copied>> {
-        self.xsel.read().await
-    }
-
-    fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
-        self.xsel.spawn_watcher(tx)
+    match x11 {
+        Some(x11) if !tells => Some(Arc::new(x11)),
+        _ => wayland.map(|wayland| Arc::new(wayland) as _),
     }
 }
 
@@ -794,12 +762,6 @@ mod tests {
         assert_eq!(name(false, true, false).as_deref(), Some("wayland"));
         // The X11 clipboard may not be the desktop's.
         assert_eq!(name(true, false, true), None);
-        let xsel = X11Clipboard {
-            tool: X11Tool::Xsel,
-        };
-        let both = on_wayland(false, Some(WaylandClipboard { tells: false }), Some(xsel));
-        let both = both.expect("a clipboard");
-        assert_eq!(both.name(), "x11-xsel, wayland", "xsel takes no files");
     }
 
     /// Nothing is started again and again that cannot work.
