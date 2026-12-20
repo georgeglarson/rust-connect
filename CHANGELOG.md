@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The popup about a new version, the web page and `rust-connect check-for-updates` lead to the page of the latest release. They led to the one of the version that was found, also when a newer one had come out since.
+- The popup about a new version, the web page and `rust-connect check-for-updates` lead to the page of the latest release. They led to the page of the version that was found, even when a newer one had come out since.
 
 ## [0.8.0] - 2026-12-19
 
