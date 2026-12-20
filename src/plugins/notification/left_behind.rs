@@ -123,10 +123,11 @@ impl NotificationPlugin {
         self.list_over(device_id);
         drop_from_history(&self.history, &self.plugin_events, device_id, |_| true);
         self.icons.clear_device(device_id);
+        self.to_show.withdraw(device_id, |_| true);
         let popups = self.shown.take_where(device_id, |_, _| true);
         self.shown.save_logged();
         for popup_id in popups {
-            self.close_popup(popup_id).await;
+            self.close_popup(popup_id);
         }
     }
 }

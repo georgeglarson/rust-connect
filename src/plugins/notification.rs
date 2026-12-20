@@ -8,6 +8,7 @@ mod desktop_close;
 mod icons;
 mod left_behind;
 mod popup;
+mod showing;
 mod shown_memory;
 mod shown_store;
 
@@ -21,11 +22,11 @@ use std::sync::RwLock;
 
 use tracing::{debug, info, warn};
 
-use crate::config::alerts::Occasion;
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
 use crate::services::web_page::WebPage;
 use crate::utils::errors::Result;
+use crate::utils::in_order::InOrder;
 
 use super::plugin::Plugin;
 use super::tool::Tool;
@@ -140,7 +141,10 @@ pub struct NotificationPlugin {
     icons: IconCache,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     /// Rate limiter for the "desktop notification failed" log line.
-    desktop_failures: DesktopFailureLog,
+    desktop_failures: Arc<DesktopFailureLog>,
+    /// The popups to be shown and closed.
+    popup_work: InOrder,
+    to_show: showing::Waiting,
     /// Whether the desktop dismissal watch was started (see
     /// `desktop_close`); it starts at most once.
     desktop_watch_started: AtomicBool,
@@ -329,9 +333,11 @@ impl NotificationPlugin {
             ),
             connection_manager: None,
             desktop_watch_started: AtomicBool::new(false),
-            desktop_failures: DesktopFailureLog {
+            desktop_failures: Arc::new(DesktopFailureLog {
                 warned: AtomicBool::new(false),
-            },
+            }),
+            popup_work: InOrder::default(),
+            to_show: showing::Waiting::default(),
             bus: Bus::default(),
             listing: left_behind::Listing::default(),
             list_takes: left_behind::LIST_TAKES,
@@ -343,8 +349,23 @@ impl NotificationPlugin {
         }
     }
 
-    async fn close_popup(&self, popup_id: u32) {
-        close_popup_on(&self.bus, popup_id).await;
+    /// After the popups that are still to be shown.
+    fn close_popup(&self, popup_id: u32) {
+        let bus = self.bus.clone();
+        self.popup_work
+            .add(async move { close_popup_on(&bus, popup_id).await });
+    }
+
+    /// What it takes to show a popup.
+    fn desktop(&self) -> showing::Desktop {
+        showing::Desktop {
+            is_wanted: self.show_desktop,
+            history: self.history.clone(),
+            shown: self.shown.clone(),
+            failures: self.desktop_failures.clone(),
+            bus: self.bus.clone(),
+            popups: self.popups.clone(),
+        }
     }
 
     /// Creates a notification plugin that records and broadcasts notifications
@@ -560,38 +581,18 @@ impl NotificationPlugin {
     /// server id. Shadow restoration always re-populates the live map so
     /// subsequent re-sends hit the live path; expired entries are pruned
     /// when encountered.
+    #[cfg(test)]
     fn dedupe_track(&self, device_id: &str, id: &str, signature: u64) -> DesktopAction {
         self.shown.track(device_id, id, signature)
     }
 
-    /// Fill in the server id and the on-screen content after a successful
-    /// post/replace.
-    ///
-    /// The memory is saved at once, so a daemon that dies without a
-    /// shutdown (a crash, a SIGKILL) still knows what it showed. The file
-    /// is on tmpfs and posts come at human pace, so this is one small
-    /// write per popup.
-    ///
-    /// `epoch` is the memory's popup-id epoch read before the server was
-    /// asked (see `ShownMemory::record_shown_since`).
-    fn dedupe_record_shown_since(
-        &self,
-        device_id: &str,
-        id: &str,
-        replaces_id: u32,
-        signature: u64,
-        epoch: u64,
-    ) {
+    /// For tests that record a popup without asking a server.
+    #[cfg(test)]
+    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
+        let epoch = self.shown.epoch();
         self.shown
             .record_shown_since(device_id, id, replaces_id, signature, epoch);
         self.shown.save_logged();
-    }
-
-    /// `dedupe_record_shown_since` in the current epoch: for tests that
-    /// record a popup without asking a server.
-    #[cfg(test)]
-    fn dedupe_record_shown(&self, device_id: &str, id: &str, replaces_id: u32, signature: u64) {
-        self.dedupe_record_shown_since(device_id, id, replaces_id, signature, self.shown.epoch());
     }
 
     /// The dismissal watch learned which server owns the notification
@@ -710,7 +711,7 @@ impl NotificationPlugin {
     pub async fn dismiss(&self, device_id: &str, notification_id: &str) -> bool {
         let (removed, popup_id) = self.take_out(device_id, notification_id);
         if let Some(popup_id) = popup_id {
-            self.close_popup(popup_id).await;
+            self.close_popup(popup_id);
         }
         removed
     }
@@ -728,6 +729,8 @@ impl NotificationPlugin {
         // A future identical notification must post fresh, not suppress.
         // Saved at once, so a daemon that dies before the next save does
         // not restore it as shown.
+        self.to_show
+            .withdraw(device_id, |one| one == notification_id);
         let popup_id = self.dedupe_take(device_id, notification_id);
 
         tell_gone(&self.plugin_events, device_id, notification_id);
@@ -876,6 +879,7 @@ impl Plugin for NotificationPlugin {
                     history.retain(|entry| !(entry.device_id == device_id && entry.id == id));
                     history.len() != before
                 };
+                self.to_show.withdraw(device_id, |one| one == id);
                 let desktop_id = self.dedupe_take(device_id, id);
 
                 if removed_from_history {
@@ -912,7 +916,7 @@ impl Plugin for NotificationPlugin {
                     icon_url: None,
                 });
                 if let Some(replaces_id) = desktop_id.filter(|id| *id != 0) {
-                    self.close_popup(replaces_id).await;
+                    self.close_popup(replaces_id);
                 }
                 return Ok(None);
             }
@@ -945,99 +949,20 @@ impl Plugin for NotificationPlugin {
                 received_at: jiff::Timestamp::now(),
             };
             let words = popup::Words::of(&note, ticker);
-
-            // Dedupe (see the field docs): an id we've already posted with
-            // unchanged content is suppressed; changed content replaces the
-            // existing popup via replaces_id; a new id posts fresh. A
-            // notification with no id can't be deduped and always posts.
-            let signature = content_signature(app_name, &words.title, &words.plain());
-            // Read before the action is chosen: a forget after this point
-            // (the server changed) marks whatever this post records as
-            // having no id, including a replace chosen from an old id.
-            let epoch = self.shown.epoch();
-            let action = if id.is_empty() {
-                DesktopAction::Post
-            } else {
-                self.dedupe_track(device_id, id, signature)
+            // Known from now on; what becomes of it is decided when its turn
+            // comes.
+            if !id.is_empty() {
+                let signature = content_signature(app_name, &words.title, &words.plain());
+                self.shown.track(device_id, id, signature);
+            }
+            let showing = showing::Showing {
+                words,
+                note: note.clone(),
+                icon: icon_path,
+                page: self.page.is_some(),
+                gone: self.to_show.add(device_id, id),
+                desktop: self.desktop(),
             };
-            // The same words, but the buttons of the popup would not do what
-            // they say any more.
-            let buttons = popup::buttons_signature(&note);
-            let outdated = match action {
-                DesktopAction::Suppress => self.shown.other_buttons(device_id, id, buttons),
-                _ => None,
-            };
-            let action = outdated.map_or(action, DesktopAction::Replace);
-            if matches!(action, DesktopAction::Suppress) {
-                // INFO, not debug: suppression is the observable oracle for
-                // the re-dump shadow — the journal must be readable at the
-                // unit's default level (2026-09-04 soak-read follow-up).
-                info!(
-                    device_id = %device_id,
-                    notification_id = id,
-                    event = "notification_represent_suppressed",
-                    "Identical re-send suppressed (already posted)"
-                );
-            }
-            let wanted = should_show(self.show_desktop, action, silent);
-            if wanted && !silent && outdated.is_none() {
-                self.popups.sound(device_id, Occasion::Notification).await;
-            }
-            if wanted && self.popups.alert(Occasion::Notification).popup {
-                let device = self.popups.device_name(device_id).await;
-                let bus = bus_of(&self.bus).await;
-                let watched = matches!(bus, Ok((_, true)));
-                let popup = popup::Popup {
-                    note: &note,
-                    words: &words,
-                    icon: icon_path.as_ref().and_then(|path| path.to_str()),
-                    device: device.as_deref(),
-                    replaces: match action {
-                        DesktopAction::Replace(popup_id) => popup_id,
-                        _ => 0,
-                    },
-                    page: self.page.is_some(),
-                    answerable: watched && !id.is_empty(),
-                    quiet: silent || outdated.is_some(),
-                };
-                let shown = match bus {
-                    Ok((bus, _)) => popup.show(&bus).await,
-                    Err(e) => Err(e),
-                };
-                // The popup ids may be forgotten while the server answers
-                // (the server changed); the id it hands back is then kept
-                // out of the memory (`epoch`, read above).
-                match shown {
-                    Ok(popup_id) => {
-                        self.desktop_failures.on_success();
-                        if !id.is_empty() {
-                            self.dedupe_record_shown_since(
-                                device_id, id, popup_id, signature, epoch,
-                            );
-                            // Without any, it gets them when it is sent again.
-                            if watched {
-                                self.shown.record_buttons(device_id, id, popup_id, buttons);
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        let level = self.desktop_failures.on_failure();
-                        if level == tracing::Level::WARN {
-                            warn!(
-                                error = %e,
-                                event = "desktop_notification_failed",
-                                "Failed to show desktop notification"
-                            );
-                        } else {
-                            debug!(
-                                error = %e,
-                                event = "desktop_notification_failed",
-                                "Failed to show desktop notification"
-                            );
-                        }
-                    }
-                }
-            }
 
             self.plugin_events.broadcast(PluginEvent::Notification {
                 device_id: device_id.to_string(),
@@ -1093,6 +1018,9 @@ impl Plugin for NotificationPlugin {
                     self.shown.shelve_live_keys(&evicted_keys);
                 }
             }
+            // Last, and not waited for: the desktop may not be there yet,
+            // and the device has more to say.
+            self.popup_work.add(showing.show());
         }
         Ok(None)
     }
