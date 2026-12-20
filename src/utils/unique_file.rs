@@ -108,7 +108,7 @@ mod tests {
 
         let (mut file, selected) = create_unique_destination(&desired).await.unwrap();
         file.write_all(b"second").await.unwrap();
-        drop(file);
+        file.shutdown().await.unwrap();
 
         assert_eq!(selected, temp.path().join("report (1).pdf"));
         assert_eq!(tokio::fs::read(&desired).await.unwrap(), b"original");
@@ -200,7 +200,7 @@ mod tests {
 
         let (mut file, selected) = create_unique_destination(&desired).await.unwrap();
         file.write_all(b"second").await.unwrap();
-        drop(file);
+        file.shutdown().await.unwrap();
 
         assert_eq!(
             selected,
@@ -222,7 +222,7 @@ mod tests {
 
         let (mut file, selected) = create_unique_destination(&desired).await.unwrap();
         file.write_all(b"safe copy").await.unwrap();
-        drop(file);
+        file.shutdown().await.unwrap();
 
         assert_eq!(selected, temp.path().join("report (1).pdf"));
         assert_eq!(tokio::fs::read(&target).await.unwrap(), b"original");
