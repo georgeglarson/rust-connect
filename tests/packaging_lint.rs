@@ -228,3 +228,30 @@ fn settings_by_section(unit: &str) -> Vec<(&str, &str)> {
     }
     out
 }
+
+/// A file the user sends may be in /tmp (KDE's share window, a player's
+/// picture, a copied file). A private /tmp hides those from the daemon,
+/// and the send fails (found on Plasma, 2026-12-20). The daemon's own
+/// temporary files go to a folder of its own instead, owner-only, on disk
+/// (an upload can be large), made before the sandbox forms.
+#[test]
+fn test_the_daemon_sees_the_users_tmp_and_keeps_its_own_files_apart() {
+    let unit = read("packaging/rust-connect.service");
+    let settings = settings_by_section(&unit);
+    let service: Vec<&str> = settings
+        .iter()
+        .filter(|(section, _)| *section == "[Service]")
+        .map(|(_, line)| *line)
+        .collect();
+    assert!(
+        !service.iter().any(|l| l.starts_with("PrivateTmp=")),
+        "no private /tmp: {service:?}"
+    );
+    assert!(service.contains(&"Environment=TMPDIR=%C/rust-connect"));
+    assert!(service.contains(&"ExecStartPre=+/usr/bin/install -d -m 0700 %C/rust-connect"));
+    let writable = service
+        .iter()
+        .find_map(|l| l.strip_prefix("ReadWritePaths="))
+        .expect("ReadWritePaths");
+    assert!(writable.split_whitespace().any(|p| p == "%C/rust-connect"));
+}

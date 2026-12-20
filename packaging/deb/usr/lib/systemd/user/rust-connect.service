@@ -68,8 +68,13 @@ Environment=RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX=1
 # user. Newer ones do it unasked; where it is not allowed they go without.
 PrivateUsers=yes
 NoNewPrivileges=yes
-PrivateTmp=yes
 ProtectSystem=strict
+# No PrivateTmp: a file the user sends may be in /tmp (KDE's share window,
+# a player's picture, a copied file), and a private /tmp hid it, so the
+# send failed (2026-12-20). ProtectSystem=strict keeps /tmp read-only in
+# here; the daemon's own temporary files go to a folder of its own,
+# owner-only and on disk, as an upload may be large.
+Environment=TMPDIR=%C/rust-connect
 # The ReadWritePaths targets must exist BEFORE the mount namespace is set
 # up, or the unit dies with status=226/NAMESPACE — on a fresh install the
 # data dir doesn't exist yet, and ProtectSystem=strict stops the daemon from
@@ -80,7 +85,8 @@ ExecStartPre=+/usr/bin/mkdir -p %h/.local/share/rust-connect %h/Downloads
 # The shown-notification memory lives in the runtime directory. The
 # `install -d -m 0700` creates it owner-only before the sandbox forms.
 ExecStartPre=+/usr/bin/install -d -m 0700 %t/rust-connect
-ReadWritePaths=%h/.local/share/rust-connect %h/Downloads %t/rust-connect
+ExecStartPre=+/usr/bin/install -d -m 0700 %C/rust-connect
+ReadWritePaths=%h/.local/share/rust-connect %h/Downloads %t/rust-connect %C/rust-connect
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 ProtectHostname=yes
