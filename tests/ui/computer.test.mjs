@@ -484,7 +484,9 @@ test('one button checks for updates, says the answer, and opens what is new', as
 
   answer = new Error('no answer');
   await p.ctx.checkForUpdates();
-  assert.deepEqual([button.textContent, failed()], ['Up to date', 'no answer']);
+  assert.deepEqual([button.textContent, button.dataset.state, failed()], ['Check for updates', '', 'no answer']);
+  await p.ctx.saveComputer();
+  assert.equal(button.textContent, 'Check for updates', 'not up to date after all');
 
   // Also with a clock that was set back meanwhile.
   answer = { version: '9.0.0', update: newer, checked_at: '2026-12-19T18:00:00Z' };

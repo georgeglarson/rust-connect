@@ -2689,7 +2689,6 @@
             // Not disabled: that would take the focus away.
             if (button.busy) return;
             button.busy = true;
-            const before = button.textContent;
             button.textContent = tr('Checking…');
             sayIn('check-updates-failed', '');
             try {
@@ -2697,7 +2696,10 @@
                 showUpdateState(data.update, data.checked_at, true);
                 if (document.getElementById('computer-update_check').checked) showUpdate(data.update);
             } catch (e) {
-                button.textContent = before;
+                // An earlier "Up to date" is no answer to this.
+                button.wasAsked = false;
+                button.dataset.state = '';
+                button.textContent = tr('Check for updates');
                 sayIn('check-updates-failed', tr(e.message), true);
             } finally {
                 button.busy = false;
