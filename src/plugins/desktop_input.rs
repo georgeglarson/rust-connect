@@ -11,6 +11,7 @@ mod compositor;
 mod kernel;
 mod layout;
 mod portal;
+mod sender;
 
 use std::io::Result;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,7 +21,7 @@ use std::time::Duration;
 use evdev::KeyCode;
 use tracing::{info, warn};
 
-use characters::Characters;
+pub(crate) use characters::Characters;
 use layout::Key;
 pub(crate) use portal::Portal;
 

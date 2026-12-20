@@ -24,6 +24,12 @@ pub(super) struct Kernel {
 }
 
 impl Kernel {
+    /// The way that takes everything, while there is one.
+    fn connection(&self) -> Option<Portal> {
+        let portal = self.portal.get()?;
+        portal.has_connection().then(|| portal.clone())
+    }
+
     /// `None` while `/dev/uinput` may not be opened.
     pub fn open(characters: Characters, portal: Arc<OnceLock<Portal>>) -> Option<Self> {
         Some(Self {
@@ -97,11 +103,21 @@ impl Desktop for Kernel {
         let event = |(key, pressed): &(KeyCode, bool)| {
             InputEvent::new(EventType::KEY.0, key.0, i32::from(*pressed))
         };
+        if let Some(mut connection) = self.connection() {
+            // One can have been pressed before there was a connection. The
+            // kernel leaves out those that were not.
+            let released = keys.iter().filter(|(_, pressed)| !pressed);
+            let released = self.device.emit(&released.map(event).collect::<Vec<_>>());
+            return connection.keys(keys).and(released);
+        }
         self.device
             .emit(&keys.iter().map(event).collect::<Vec<_>>())
     }
 
     fn wheel(&mut self, horizontal: bool, clicks: i32) -> Result<()> {
+        if let Some(mut connection) = self.connection() {
+            return connection.wheel(horizontal, clicks);
+        }
         let axis = if horizontal {
             RelativeAxisCode::REL_HWHEEL
         } else {
@@ -112,6 +128,9 @@ impl Desktop for Kernel {
     }
 
     fn move_by(&mut self, dx: i32, dy: i32) -> Result<()> {
+        if let Some(mut connection) = self.connection() {
+            return connection.move_by(dx, dy);
+        }
         self.device.emit(&[
             InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, dx),
             InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, dy),
@@ -119,6 +138,9 @@ impl Desktop for Kernel {
     }
 
     fn move_to(&mut self, x: i32, y: i32) -> Result<()> {
+        if let Some(mut connection) = self.connection() {
+            return connection.move_to(x, y);
+        }
         if self.tablet.is_none() {
             self.tablet = Some(tablet()?);
         }
@@ -130,7 +152,12 @@ impl Desktop for Kernel {
     }
 
     fn character(&mut self, ch: char, held: Modifiers) -> Result<bool> {
-        let (key, is_sure) = self.characters.find(ch);
+        if let Some(mut connection) = self.connection() {
+            return connection.character(ch, held);
+        }
+        let (key, is_sure) = self
+            .characters
+            .find(ch, || self.portal.get()?.active_layout());
         if let (Some(key), true) = (key, is_sure) {
             return self.keys(&press(key, held)).map(|()| true);
         }

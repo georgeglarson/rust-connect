@@ -45,7 +45,7 @@ pub(super) enum Place {
     Unknown,
 }
 
-pub(super) struct Characters {
+pub(crate) struct Characters {
     place: Place,
     layout: Option<Layout>,
     used: Option<Instant>,
@@ -54,7 +54,7 @@ pub(super) struct Characters {
 }
 
 impl Characters {
-    pub fn of(place: Place) -> Self {
+    pub(super) fn of(place: Place) -> Self {
         Self {
             place,
             layout: None,
@@ -73,10 +73,15 @@ impl Characters {
         })
     }
 
-    /// The key, and whether that is sure to be it.
-    pub fn find(&mut self, ch: char) -> (Option<Key>, bool) {
+    /// The key, and whether that is sure to be it. `active` says which of
+    /// several layouts is in use, where somebody knows.
+    pub(super) fn find(
+        &mut self,
+        ch: char,
+        active: impl Fn() -> Option<u32>,
+    ) -> (Option<Key>, bool) {
         if self.used.is_none_or(|at| at.elapsed() > READ_AGAIN_AFTER) {
-            self.layout = self.place.layout();
+            self.layout = self.place.layout(active);
         }
         self.used = Some(Instant::now());
         // Without a word from the desktop the US one is as good a guess as
@@ -111,16 +116,20 @@ impl Characters {
         if !given.is_ok_and(|status| status.success()) {
             return None;
         }
-        self.layout = self.place.layout();
+        self.layout = self.place.layout(|| None);
         self.layout.as_ref()?.key(ch)
     }
 }
 
 impl Place {
-    fn layout(&self) -> Option<Layout> {
+    fn layout(&self, active: impl Fn() -> Option<u32>) -> Option<Layout> {
         let (keymap, active) = match self {
-            // Only the program that is typed in is told which one is active.
-            Self::Wayland(socket) => (Connection::to(socket).and_then(of_wayland).ok()?, None),
+            // The compositor tells only the program that is typed in which
+            // one is active.
+            Self::Wayland(socket) => {
+                let keymap = Connection::to(socket).and_then(of_wayland).ok()?;
+                (keymap, active())
+            }
             Self::X11(display) => (of_x11(display)?, x11::active_layout(display).ok()),
             Self::Unknown => return None,
         };

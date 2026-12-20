@@ -9,7 +9,7 @@ use std::time::Duration;
 use tracing::debug;
 
 use crate::app::AppState;
-use crate::plugins::desktop_input::Portal;
+use crate::plugins::desktop_input::{Characters, Portal};
 use crate::plugins::Plugin;
 
 /// How long to wait between tries.
@@ -60,7 +60,7 @@ async fn find_portal(state: &AppState) -> bool {
         return false;
     };
     let token = state.settings.data_dir.join("input-permission");
-    if let Some(portal) = Portal::find(bus, token).await {
+    if let Some(portal) = Portal::find(bus, token, Characters::here()).await {
         state.plugins.desktop_input.set_portal(portal);
     }
     state.plugins.desktop_input.has_portal()
