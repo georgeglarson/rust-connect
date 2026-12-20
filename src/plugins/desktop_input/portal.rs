@@ -13,10 +13,12 @@
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use evdev::KeyCode;
+use futures::StreamExt;
 use tracing::{debug, info, warn};
 use xkbcommon::xkb;
 use zbus::export::serde::Serialize;
@@ -25,7 +27,7 @@ use zbus::wire::{DynamicType, ObjectPath, OwnedVariant, Variant};
 use super::characters::Characters;
 use super::compositor::is_button;
 use super::layout::Layout;
-use super::sender::Sender;
+use super::sender::{Listener, Sender};
 use super::{press, Desktop, Modifiers};
 use crate::utils::portal::{ask, end, PATH, PORTAL};
 use crate::utils::screens::Screen;
@@ -38,6 +40,13 @@ const STUCK: Duration = Duration::from_secs(2);
 pub(super) const KEYBOARD: u32 = 1;
 pub(super) const POINTER: u32 = 2;
 const KEYBOARD_AND_POINTER: u32 = KEYBOARD | POINTER;
+
+const SESSION: &str = "org.freedesktop.portal.Session";
+
+const KEYBOARD_LAYOUTS: &str = "org.kde.KeyboardLayouts";
+const KEYBOARD_SERVICE: &str = "org.kde.keyboard";
+/// The layout in use is not known.
+const UNKNOWN: u64 = u64::MAX;
 
 /// Somebody who said no is not asked again at the next movement.
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60);
@@ -52,6 +61,8 @@ pub(crate) struct Portal {
     answered: Arc<Condvar>,
     /// Which key types what, for where the desktop does not look.
     characters: Arc<Mutex<Characters>>,
+    /// Which of the layouts of the keyboard is in use, where Plasma says.
+    layout: Arc<AtomicU64>,
 }
 
 enum State {
@@ -59,8 +70,15 @@ enum State {
         since: Option<Instant>,
     },
     Asking,
-    /// With what the user allows of it.
-    Open(Session, u32),
+    /// With what the user allows of it, and the portal's session.
+    Open(Session, u32, ObjectPath<'static>),
+}
+
+struct Opened {
+    session: Session,
+    allowed: u32,
+    path: ObjectPath<'static>,
+    listener: Option<Listener>,
 }
 
 #[derive(Clone)]
@@ -83,13 +101,19 @@ impl Portal {
         let kinds = properties.await.ok()?;
         let kinds = kinds.get(interface, "AvailableDeviceTypes").await.ok()?;
         let kinds = u32::try_from(kinds).ok()?;
-        (kinds & KEYBOARD_AND_POINTER == KEYBOARD_AND_POINTER).then(|| Self {
+        if kinds & KEYBOARD_AND_POINTER != KEYBOARD_AND_POINTER {
+            return None;
+        }
+        let layout = Arc::new(AtomicU64::new(UNKNOWN));
+        tokio::spawn(follow_layout(bus.clone(), layout.clone()));
+        Some(Self {
             bus,
             runtime: tokio::runtime::Handle::current(),
             token,
             state: Arc::new(Mutex::new(State::Closed { since: None })),
             answered: Arc::default(),
             characters: Arc::new(Mutex::new(characters)),
+            layout,
         })
     }
 
@@ -120,7 +144,7 @@ impl Portal {
     fn session(&self, kind: u32) -> Option<Session> {
         let mut state = self.lock();
         match &*state {
-            State::Open(session, allowed) => {
+            State::Open(session, allowed, _) => {
                 return (allowed & kind != 0).then(|| session.clone());
             }
             State::Asking => return None,
@@ -135,16 +159,29 @@ impl Portal {
         self.runtime.spawn(async move {
             let opened = this.open().await;
             let since = Some(Instant::now());
-            *this.lock() = match opened {
-                Ok((session, allowed)) => {
+            match opened {
+                Ok(Opened {
+                    session,
+                    allowed,
+                    path,
+                    listener,
+                }) => {
                     info!(event = "input_allowed", "The desktop takes input from devices");
-                    State::Open(session, allowed)
+                    let heard = match &session {
+                        Session::Connection(sender) => Some(Arc::downgrade(sender)),
+                        Session::Calls(_) => None,
+                    };
+                    *this.lock() = State::Open(session, allowed, path);
+                    // Once it is there: an end it hears is the end of this one.
+                    if let (Some(listener), Some(heard)) = (listener, heard) {
+                        this.listen(listener, heard);
+                    }
                 }
                 Err(e) => {
                     warn!(error = %e, event = "input_not_allowed", "The desktop takes no input from devices");
-                    State::Closed { since }
+                    *this.lock() = State::Closed { since };
                 }
-            };
+            }
             this.answered.notify_all();
         });
         if self.token.exists() {
@@ -154,7 +191,7 @@ impl Portal {
             state = wait.unwrap_or_else(PoisonError::into_inner).0;
         }
         match &*state {
-            State::Open(session, allowed) if allowed & kind != 0 => Some(session.clone()),
+            State::Open(session, allowed, _) if allowed & kind != 0 => Some(session.clone()),
             _ => None,
         }
     }
@@ -163,29 +200,36 @@ impl Portal {
     /// way at the same time would overtake it, or be overtaken.
     pub(super) fn has_connection(&self, kind: u32) -> bool {
         match &*self.lock() {
-            State::Open(Session::Connection(_), allowed) => allowed & kind != 0,
+            State::Open(Session::Connection(_), allowed, _) => allowed & kind != 0,
             _ => false,
         }
     }
 
-    async fn open(&self) -> zbus::Result<(Session, u32)> {
-        let (session, allowed) = self.start().await?;
+    async fn open(&self) -> zbus::Result<Opened> {
+        let (path, allowed) = self.start().await?;
+        let calls = |path: ObjectPath<'static>, allowed| Opened {
+            session: Session::Calls(path.clone()),
+            allowed,
+            path,
+            listener: None,
+        };
         if !self.is_plasma().await {
-            return Ok((Session::Calls(session), allowed));
+            return Ok(calls(path, allowed));
         }
-        match self.connect(&session).await {
-            Ok(Some(sender)) => Ok((Session::Connection(sender), allowed)),
-            Ok(None) => Ok((Session::Calls(session), allowed)),
+        match self.connect(&path).await {
+            Ok(Some((sender, listener))) => Ok(Opened {
+                session: Session::Connection(Arc::new(Mutex::new(sender))),
+                allowed,
+                path,
+                listener: Some(listener),
+            }),
+            Ok(None) => Ok(calls(path, allowed)),
             Err(e) => {
                 warn!(error = %e, event = "input_connection_failed", "The connection for input does not work; using calls");
                 // This one takes no calls any more.
-                let interface = "org.freedesktop.portal.Session";
-                let ended = end(&self.bus, &session, interface, "Close", &()).await;
-                if let Err(e) = ended {
-                    debug!(error = %e, event = "input_session_stays", "Cannot close the session for input");
-                }
-                let (session, allowed) = self.start().await?;
-                Ok((Session::Calls(session), allowed))
+                end_session(&self.bus, &path).await;
+                let (path, allowed) = self.start().await?;
+                Ok(calls(path, allowed))
             }
         }
     }
@@ -230,7 +274,7 @@ impl Portal {
     async fn connect(
         &self,
         session: &ObjectPath<'static>,
-    ) -> zbus::Result<Option<Arc<Mutex<Sender>>>> {
+    ) -> zbus::Result<Option<(Sender, Listener)>> {
         let body = (session, Options::new());
         let connect = self
             .bus
@@ -251,27 +295,38 @@ impl Portal {
             }
         };
         let opened = Sender::over(socket.into()).await;
-        let (sender, listener) = opened.map_err(|e| failure(&e.to_string()))?;
-        let sender = Arc::new(Mutex::new(sender));
-        let (this, heard) = (self.clone(), Arc::downgrade(&sender));
+        opened.map(Some).map_err(|e| failure(&e.to_string()))
+    }
+
+    fn listen(&self, listener: Listener, heard: Weak<Mutex<Sender>>) {
+        let this = self.clone();
         tokio::spawn(async move {
             if let Err(e) = listener.listen(heard.clone()).await {
                 this.has_ended(&heard, &e);
             }
         });
-        Ok(Some(sender))
     }
 
     fn has_ended(&self, sender: &Weak<Mutex<Sender>>, why: &Error) {
         let mut state = self.lock();
         let is_it = match &*state {
-            State::Open(Session::Connection(ours), _) => sender.ptr_eq(&Arc::downgrade(ours)),
+            State::Open(Session::Connection(ours), ..) => sender.ptr_eq(&Arc::downgrade(ours)),
             _ => false,
         };
         if is_it {
             info!(error = %why, event = "input_ended", "The desktop takes no more input from devices");
-            let since = Some(Instant::now());
-            *state = State::Closed { since };
+            self.close(&mut state);
+        }
+    }
+
+    /// Not to be asked again at once. The portal's session goes too: it
+    /// would stay open as long as this program runs.
+    fn close(&self, state: &mut State) {
+        let since = Some(Instant::now());
+        if let State::Open(.., path) = std::mem::replace(state, State::Closed { since }) {
+            let bus = self.bus.clone();
+            self.runtime
+                .spawn(async move { end_session(&bus, &path).await });
         }
     }
 
@@ -285,17 +340,10 @@ impl Portal {
         names.name_has_owner(kwin).await.unwrap_or(false)
     }
 
-    /// Which of the layouts of the keyboard is in use, where Plasma knows.
+    /// Which of the layouts of the keyboard is in use, where Plasma says.
+    /// Typing waits for nobody to say it.
     pub(super) fn active_layout(&self) -> Option<u32> {
-        let name = Some("org.kde.keyboard");
-        let interface = Some("org.kde.KeyboardLayouts");
-        let call = self
-            .bus
-            .call_method(name, "/Layouts", interface, "getLayout", &());
-        // Typing does not wait for a desktop that is stuck.
-        let call = async { tokio::time::timeout(STUCK, call).await };
-        let reply = self.runtime.block_on(call).ok()?.ok()?;
-        reply.body().deserialize().ok()
+        u32::try_from(self.layout.load(Ordering::SeqCst)).ok()
     }
 
     async fn agreed<B>(
@@ -328,8 +376,7 @@ impl Portal {
     /// likely.
     fn unless_over<T>(&self, done: Result<T>) -> Result<T> {
         if done.is_err() {
-            let since = Some(Instant::now());
-            *self.lock() = State::Closed { since };
+            self.close(&mut self.lock());
         }
         done
     }
@@ -401,6 +448,76 @@ impl Portal {
         );
         self.notify(method, &event)
     }
+}
+
+async fn end_session(bus: &zbus::Connection, path: &ObjectPath<'_>) {
+    if let Err(e) = end(bus, path, SESSION, "Close", &()).await {
+        debug!(error = %e, event = "input_session_stays", "Cannot close the session for input");
+    }
+}
+
+/// Keeps `active` to the layout in use, as Plasma says when it changes.
+async fn follow_layout(bus: zbus::Connection, active: Arc<AtomicU64>) {
+    let Ok(names) = zbus::fdo::DBusProxy::new(&bus).await else {
+        return;
+    };
+    let rules = [
+        zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender(KEYBOARD_SERVICE)
+            .interface(KEYBOARD_LAYOUTS)
+            .member("layoutChanged")
+            .build(),
+        zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender("org.freedesktop.DBus")
+            .member("NameOwnerChanged")
+            .arg(0, KEYBOARD_SERVICE)
+            .build(),
+    ];
+    let mut messages = zbus::MessageStream::from(&bus);
+    for rule in rules {
+        let added = match rule {
+            Ok(rule) => names.add_match_rule(rule).await,
+            Err(e) => Err(e.into()),
+        };
+        if let Err(e) = added {
+            debug!(error = %e, event = "layout_not_followed", "Cannot follow the keyboard layout in use");
+            return;
+        }
+    }
+    active.store(layout_in_use(&bus).await, Ordering::SeqCst);
+    while let Some(Ok(message)) = messages.next().await {
+        let header = message.header();
+        let member = header.member().map(|member| member.as_str());
+        match (header.interface().map(|i| i.as_str()), member) {
+            (Some(KEYBOARD_LAYOUTS), Some("layoutChanged")) => {
+                if let Ok(index) = message.body().deserialize::<u32>() {
+                    active.store(index.into(), Ordering::SeqCst);
+                }
+            }
+            (Some("org.freedesktop.DBus"), Some("NameOwnerChanged")) => {
+                active.store(UNKNOWN, Ordering::SeqCst);
+                active.store(layout_in_use(&bus).await, Ordering::SeqCst);
+            }
+            _ => {}
+        }
+    }
+}
+
+async fn layout_in_use(bus: &zbus::Connection) -> u64 {
+    let call = bus.call_method(
+        Some(KEYBOARD_SERVICE),
+        "/Layouts",
+        Some(KEYBOARD_LAYOUTS),
+        "getLayout",
+        &(),
+    );
+    // A desktop that is stuck says nothing.
+    let Ok(Ok(reply)) = tokio::time::timeout(STUCK, call).await else {
+        return UNKNOWN;
+    };
+    reply.body().deserialize::<u32>().map_or(UNKNOWN, u64::from)
 }
 
 pub(super) fn kind_of(key: KeyCode) -> u32 {

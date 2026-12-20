@@ -19,6 +19,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
+use super::popup;
+
 mod persist;
 
 #[cfg(test)]
@@ -206,6 +208,30 @@ impl ShownMemory {
             entry.replaces_id = if current { replaces_id } else { 0 };
             entry.restored = !current;
         }
+    }
+
+    /// Who takes the close of a popup shown in `epoch`: the server that
+    /// showed it, by its own name, so that one which takes over the
+    /// common name meanwhile is not told to close one of its own. `None`
+    /// when the server may have changed since.
+    pub(super) fn closer(&self, epoch: u64) -> Option<String> {
+        let server = self.server.lock().unwrap_or_else(|e| e.into_inner());
+        if self.epoch() != epoch {
+            return None;
+        }
+        Some(
+            match server.key.as_deref().and_then(|key| key.split_once(' ')) {
+                Some((_, owner)) => owner.to_string(),
+                // Nobody follows the name: whoever has it.
+                None => popup::SERVER.to_string(),
+            },
+        )
+    }
+
+    /// As if the popup ids came from `key`, without forgetting them.
+    #[cfg(test)]
+    pub(super) fn pretend_server(&self, key: Option<&str>) {
+        self.server.lock().unwrap_or_else(|e| e.into_inner()).key = key.map(str::to_string);
     }
 
     /// Set where the memory is persisted. Set once, before the first load
@@ -1120,6 +1146,17 @@ mod tests {
                 shadow_count_for(&memory, DEV)
             );
         }
+    }
+
+    #[test]
+    fn a_popup_is_closed_by_the_server_that_showed_it() {
+        let memory = ShownMemory::new();
+        assert_eq!(memory.closer(0).as_deref(), Some(popup::SERVER));
+        memory.verify_server(Some("guid :1.20"));
+        let epoch = memory.epoch();
+        assert_eq!(memory.closer(epoch).as_deref(), Some(":1.20"));
+        memory.suspend_popups();
+        assert_eq!(memory.closer(epoch), None);
     }
 
     /// A restored entry hands a cancel no popup id: its saved id waits

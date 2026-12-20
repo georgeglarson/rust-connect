@@ -509,9 +509,26 @@ mod tests {
     async fn a_popup_is_closed_however_much_waits() {
         let s = Setup::new(&[], true).await;
         s.arrives(chat()).await;
+        // More than the queue takes (`in_order::MOST`, 1000). The test's
+        // runtime has one thread, so none of it is done before the close is
+        // added.
         for _ in 0..2000 {
             s.plugin.popup_work.add(async {});
         }
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_close_goes_only_to_the_server_that_showed_the_popup() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        s.plugin.shown.pretend_server(Some("guid :1.9999"));
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [0; 0], "that one is not there");
+        s.plugin.shown.pretend_server(None);
         s.plugin.close_popup(1);
         s.plugin.popup_work.settled().await;
         assert_eq!(s.desktop.closed(), [1]);

@@ -484,6 +484,8 @@ struct RemoteDesktop {
     without: Arc<std::sync::atomic::AtomicU32>,
     /// The connection ends before anything is said.
     is_broken: Arc<std::sync::atomic::AtomicBool>,
+    /// The connection ends as soon as its devices are ready.
+    ends_at_once: Arc<std::sync::atomic::AtomicBool>,
     /// The other end of the last connection.
     connected: Arc<std::sync::Mutex<Option<std::os::unix::net::UnixStream>>>,
 }
@@ -525,6 +527,7 @@ impl RemoteDesktop {
         let mut handshake = EisHandshaker::new(&context, 1);
         let mut requests: Option<EisRequestConverter> = None;
         let mut told = Vec::new();
+        let (mut added, mut ready) = (0, 0);
         loop {
             let mut wait = [rustix::event::PollFd::new(
                 &wait,
@@ -563,14 +566,28 @@ impl RemoteDesktop {
                     self.say(match request {
                         EisRequest::Bind(bind) => {
                             assert!(!bind.capabilities.contains(Can::Touch));
-                            for can in bind.capabilities {
-                                let kind = eis::device::DeviceType::Virtual;
-                                bind.seat.add_device(None, kind, can.into(), |_| {});
+                            let kind = eis::device::DeviceType::Virtual;
+                            if self.ends_at_once.load(Ordering::SeqCst) {
+                                // One that can do all of it, and is ready
+                                // first and last.
+                                bind.seat.add_device(None, kind, bind.capabilities, |_| {});
+                                added += 1;
+                            } else {
+                                for can in bind.capabilities {
+                                    bind.seat.add_device(None, kind, can.into(), |_| {});
+                                    added += 1;
+                                }
                             }
                             continue;
                         }
                         EisRequest::Ready(it) => {
                             it.device.resumed();
+                            ready += 1;
+                            if ready == added && self.ends_at_once.load(Ordering::SeqCst) {
+                                let _ = context.flush();
+                                self.connected.lock().unwrap().take();
+                                return;
+                            }
                             continue;
                         }
                         EisRequest::PointerMotion(by) => format!("move {} {}", by.dx, by.dy),
@@ -602,6 +619,34 @@ impl Layouts {
     fn get_layout(&self) -> u32 {
         self.0.load(Ordering::SeqCst)
     }
+
+    #[zbus(signal, name = "layoutChanged")]
+    async fn layout_changed(
+        to: &zbus::object_server::SignalEmitter<'_>,
+        index: u32,
+    ) -> zbus::Result<()>;
+}
+
+/// One that is stuck.
+struct Stuck;
+
+#[zbus::interface(name = "org.kde.KeyboardLayouts")]
+impl Stuck {
+    #[zbus(name = "getLayout")]
+    async fn get_layout(&self) -> u32 {
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        0
+    }
+}
+
+/// The portal's session, which says when it is closed.
+struct PortalSession(RemoteDesktop);
+
+#[zbus::interface(name = "org.freedesktop.portal.Session")]
+impl PortalSession {
+    fn close(&self) {
+        self.0.say("session closed".to_string());
+    }
 }
 
 type Given = HashMap<String, OwnedVariant>;
@@ -618,6 +663,8 @@ impl RemoteDesktop {
         _options: Given,
         #[zbus(connection)] bus: &zbus::Connection,
     ) -> OwnedObjectPath {
+        let session = PortalSession(self.clone());
+        let _ = bus.object_server().at(SESSION, session).await;
         let session = HashMap::from([("session_handle", SESSION.into())]);
         self.answer(bus, 0, session).await
     }
@@ -799,8 +846,18 @@ async fn the_user_is_asked_once_and_what_comes_then_is_done() {
         mods: ctrl,
     };
     assert!(!act(vec![refused]).await.unwrap());
-    // No key stays down.
-    assert_eq!(portal.said(), ["key 29 1", "key 29 0"]);
+    // No key stays down, and the session is closed.
+    let closed = || {
+        portal
+            .seen
+            .lock()
+            .unwrap()
+            .contains(&"session closed".to_string())
+    };
+    fake_bus::until(closed).await;
+    let said = portal.said();
+    let keys = said.iter().filter(|said| *said != "session closed");
+    assert_eq!(keys.collect::<Vec<_>>(), ["key 29 1", "key 29 0"]);
     assert!(act(vec![InputAction::Move { dx: 1, dy: 1 }]).await.unwrap());
     assert!(!found.is_asking());
     found.a_minute_later();
@@ -850,6 +907,7 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
     let layout = Arc::new(std::sync::atomic::AtomicU32::new(1));
     let layouts_known = Layouts(layout.clone());
     objects.at("/Layouts", layouts_known).await.unwrap();
+    let kde_layouts = objects.interface::<_, Layouts>("/Layouts").await.unwrap();
     let name = crate::utils::portal::PORTAL;
     server.request_name(name).await.unwrap();
     server.request_name("org.kde.KWin").await.unwrap();
@@ -869,6 +927,9 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
         let token = folder.path().join(format!("token-{is_known}"));
         let found = Portal::find(desktop.connect().await, token, characters);
         let found = found.await.unwrap();
+        if is_known {
+            fake_bus::until(|| found.active_layout() == Some(1)).await;
+        }
         let act = |actions: Vec<InputAction>| {
             let mut way = found.clone();
             tokio::task::spawn_blocking(move || {
@@ -930,7 +991,11 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
             // The user switches to the other one, and goes on at once.
             for (active, code) in [(0, KeyCode::KEY_Z), (1, KeyCode::KEY_Y)] {
                 layout.store(active, Ordering::SeqCst);
-                assert!(act(vec![typed('z', none)]).await.unwrap().is_ok());
+                let said = kde_layouts.signal_emitter();
+                Layouts::layout_changed(said, active).await.unwrap();
+                fake_bus::until(|| found.active_layout() == Some(active)).await;
+                let typed = act(vec![typed('z', none)]).await.unwrap();
+                assert_eq!(typed.unwrap(), [true]);
                 let mut want = Vec::new();
                 key(code.0, &mut want);
                 fake_bus::until(|| portal.seen.lock().unwrap().len() >= 2).await;
@@ -942,6 +1007,14 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
         let connection = portal.connected.lock().unwrap().take().unwrap();
         connection.shutdown(std::net::Shutdown::Both).unwrap();
         fake_bus::until(|| !found.is_open()).await;
+        let closed = || {
+            portal
+                .seen
+                .lock()
+                .unwrap()
+                .contains(&"session closed".to_string())
+        };
+        fake_bus::until(closed).await;
         portal.said();
 
         // Somebody who has agreed is not asked: nothing is left out then.
@@ -995,4 +1068,64 @@ async fn what_plasma_lets_through_goes_its_way() {
     let typed = tokio::task::spawn_blocking(move || found.character('b', Modifiers::default()));
     assert!(typed.await.unwrap().unwrap());
     assert_eq!(portal.said(), ["sym 0x62 1", "sym 0x62 0"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_that_ends_at_once_is_not_kept() {
+    let desktop = fake_bus::Desktop::start().await;
+    let folder = tempfile::tempdir().unwrap();
+    let portal = RemoteDesktop::default();
+    portal.ends_at_once.store(true, Ordering::SeqCst);
+    let server = desktop.server();
+    let path = crate::utils::portal::PATH;
+    let objects = server.object_server();
+    objects.at(path, portal.clone()).await.unwrap();
+    server
+        .request_name(crate::utils::portal::PORTAL)
+        .await
+        .unwrap();
+    server.request_name("org.kde.KWin").await.unwrap();
+    let token = folder.path().join("token");
+    let found = Portal::find(desktop.connect().await, token, nobody()).await;
+    let found = found.unwrap();
+    let mut way = found.clone();
+    let first = tokio::task::spawn_blocking(move || way.character('a', Modifiers::default()));
+    first.await.unwrap().unwrap();
+    fake_bus::until(|| {
+        portal
+            .seen
+            .lock()
+            .unwrap()
+            .contains(&"session closed".to_string())
+    })
+    .await;
+    assert!(!found.is_open());
+}
+
+/// A keyboard service that does not answer does not hold up typing.
+#[tokio::test(flavor = "multi_thread")]
+async fn typing_does_not_wait_for_a_stuck_keyboard_service() {
+    let desktop = fake_bus::Desktop::start().await;
+    let folder = tempfile::tempdir().unwrap();
+    let server = desktop.server();
+    let objects = server.object_server();
+    objects
+        .at(crate::utils::portal::PATH, RemoteDesktop::default())
+        .await
+        .unwrap();
+    objects.at("/Layouts", Stuck).await.unwrap();
+    server
+        .request_name(crate::utils::portal::PORTAL)
+        .await
+        .unwrap();
+    server.request_name("org.kde.keyboard").await.unwrap();
+    let token = folder.path().join("token");
+    let found = Portal::find(desktop.connect().await, token, nobody()).await;
+    let found = found.unwrap();
+    let asked = Instant::now();
+    let read = tokio::task::spawn_blocking(move || {
+        (0..5).map(|_| found.active_layout()).collect::<Vec<_>>()
+    });
+    assert_eq!(read.await.unwrap(), [None; 5]);
+    assert!(asked.elapsed() < std::time::Duration::from_secs(1));
 }

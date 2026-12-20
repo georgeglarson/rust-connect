@@ -307,9 +307,14 @@ async fn bus_of(bus: &Bus) -> zbus::Result<(zbus::Connection, bool)> {
     }
 }
 
-async fn close_popup_on(bus: &Bus, popup_id: u32) {
+/// One shown in `epoch` (see `ShownMemory::closer`).
+async fn close_popup_on(bus: &Bus, shown: &ShownMemory, epoch: u64, popup_id: u32) {
+    // Another server has another one by that number.
+    let Some(server) = shown.closer(epoch) else {
+        return;
+    };
     let closed = match bus_of(bus).await {
-        Ok((bus, _)) => popup::close(&bus, popup_id).await,
+        Ok((bus, _)) => popup::close(&bus, &server, popup_id).await,
         Err(e) => Err(e),
     };
     if let Err(e) = closed {
@@ -353,12 +358,8 @@ impl NotificationPlugin {
     fn close_popup(&self, popup_id: u32) {
         let (bus, shown) = (self.bus.clone(), self.shown.clone());
         let epoch = shown.epoch();
-        self.popup_work.add_always(async move {
-            // Another server has another one by that number.
-            if shown.epoch() == epoch {
-                close_popup_on(&bus, popup_id).await;
-            }
-        });
+        self.popup_work
+            .add_always(async move { close_popup_on(&bus, &shown, epoch, popup_id).await });
     }
 
     /// What it takes to show a popup.

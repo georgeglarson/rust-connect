@@ -164,10 +164,7 @@ impl Showing {
         // It went while the server answered: nobody else knows this popup.
         if self.gone.load(Ordering::SeqCst) {
             shown.take(device_id, id);
-            // Another server has another one by that number.
-            if shown.epoch() == epoch {
-                close_popup_on(&self.desktop.bus, popup_id).await;
-            }
+            close_popup_on(&self.desktop.bus, shown, epoch, popup_id).await;
         }
         if id.is_empty() {
             return;

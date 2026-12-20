@@ -35,6 +35,21 @@ const LOOK: Duration = Duration::from_secs(3);
 /// A screen comes before the rest of its desktop, which says when it is
 /// ready. One that has said nothing for so long never does.
 const QUIET: Duration = Duration::from_secs(20);
+/// What systemd or the bus says when there is no unit of this program.
+const NO_UNIT: [&str; 3] = [
+    "org.freedesktop.DBus.Error.ServiceUnknown",
+    "org.freedesktop.DBus.Error.NameHasNoOwner",
+    "org.freedesktop.systemd1.NoUnitForPID",
+];
+fn is_no_unit(error: &zbus::Error) -> bool {
+    use zbus::DBusError;
+    match error {
+        zbus::Error::MethodError(name, ..) => NO_UNIT.contains(&name.as_str()),
+        zbus::Error::FDO(error) => NO_UNIT.contains(&error.name().as_str()),
+        _ => false,
+    }
+}
+
 /// How long to leave systemd or the bus alone after a failure.
 const PAUSE: Duration = Duration::from_secs(60);
 
@@ -157,9 +172,12 @@ impl Login {
     /// it is part of something else, the terminal or even the whole desktop.
     async fn service(&self) -> zbus::Result<Option<String>> {
         let pid = std::process::id();
-        // Without systemd there is nothing that could start it anew.
-        let Ok(unit) = self.ask("GetUnitByPID", &pid).await else {
-            return Ok(None);
+        let unit = match self.ask("GetUnitByPID", &pid).await {
+            Ok(unit) => unit,
+            // Without systemd, or outside of it, nothing could start it
+            // anew. Anything else may pass.
+            Err(e) if is_no_unit(&e) => return Ok(None),
+            Err(e) => return Err(e),
         };
         let unit: OwnedObjectPath = unit.body().deserialize()?;
         let main = self.get(unit.as_str(), SERVICE, "ExecMainPID").await;
@@ -270,14 +288,18 @@ mod tests {
         looks: usize,
         restarted: Vec<(String, String)>,
         refuses: bool,
+        lookup_fails: bool,
     }
 
     #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
     impl Manager {
         #[zbus(name = "GetUnitByPID")]
-        fn get_unit_by_pid(&self, pid: u32) -> OwnedObjectPath {
+        fn get_unit_by_pid(&self, pid: u32) -> zbus::fdo::Result<OwnedObjectPath> {
             assert_eq!(pid, std::process::id());
-            OwnedObjectPath::try_from(OURS).unwrap()
+            if self.0.lock().unwrap().lookup_fails {
+                return Err(zbus::fdo::Error::Failed("busy".to_string()));
+            }
+            Ok(OwnedObjectPath::try_from(OURS).unwrap())
         }
 
         fn restart_unit(&self, name: String, mode: String) -> zbus::fdo::Result<OwnedObjectPath> {
@@ -498,6 +520,17 @@ mod tests {
         ended(follows).await;
         assert!(changed.elapsed() >= quiet);
         assert_eq!(s.restarts(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_lookup_is_tried_again_but_no_systemd_is_no_failure() {
+        let s = Setup::new(std::process::id()).await;
+        s.manager.0.lock().unwrap().lookup_fails = true;
+        let follows = s.follow(None, s.desktop.connect().await, NEVER);
+        assert!(follows.await.unwrap().is_err());
+        let elsewhere = Desktop::start().await;
+        let follows = s.follow(None, elsewhere.connect().await, NEVER);
+        assert!(follows.await.unwrap().is_ok());
     }
 
     #[tokio::test]

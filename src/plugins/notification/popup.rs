@@ -9,7 +9,7 @@ use zbus::wire::Variant;
 
 use super::{escape_markup, NotificationEntry};
 
-const SERVER: &str = "org.freedesktop.Notifications";
+pub(super) const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 
 /// How long a popup is on screen, and one with something to press.
@@ -297,10 +297,11 @@ impl Popup<'_> {
     }
 }
 
-/// Take a popup off the desktop. One that is gone already is no error.
-pub(super) async fn close(bus: &zbus::Connection, popup_id: u32) -> zbus::Result<()> {
+/// Have `server` take a popup off the desktop. One that is gone already is
+/// no error.
+pub(super) async fn close(bus: &zbus::Connection, server: &str, popup_id: u32) -> zbus::Result<()> {
     bus.call_method(
-        Some(SERVER),
+        Some(server),
         PATH,
         Some(SERVER),
         "CloseNotification",

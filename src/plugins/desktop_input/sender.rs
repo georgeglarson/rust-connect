@@ -63,6 +63,7 @@ impl Listener {
     /// has ended it.
     pub async fn listen(mut self, sender: Weak<Mutex<Sender>>) -> Result<()> {
         loop {
+            // An end read while it opened still counts as readable.
             tokio::select! {
                 _ = &mut self.unused => return Ok(()),
                 readable = self.socket.readable() => readable?,
