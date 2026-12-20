@@ -522,6 +522,7 @@ impl RemoteDesktop {
         let context = eis::Context::new(socket).unwrap();
         let mut handshake = EisHandshaker::new(&context, 1);
         let mut requests: Option<EisRequestConverter> = None;
+        let mut told = Vec::new();
         loop {
             let mut wait = [rustix::event::PollFd::new(
                 &wait,
@@ -549,6 +550,12 @@ impl RemoteDesktop {
                 };
                 requests.handle_request(request).unwrap();
                 while let Some(request) = requests.next_request() {
+                    if let EisRequest::DeviceStartEmulating(it) = &request {
+                        told.push(it.device.clone());
+                    } else if let Some(device) = request.device() {
+                        // A desktop takes nothing it was not told of.
+                        assert!(told.contains(device), "{request:?}");
+                    }
                     self.say(match request {
                         EisRequest::Bind(bind) => {
                             assert!(!bind.capabilities.contains(Can::Touch));

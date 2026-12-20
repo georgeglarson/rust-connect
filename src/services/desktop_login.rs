@@ -397,7 +397,10 @@ mod tests {
         let (connection, _) = tokio::task::spawn_blocking(move || screen.accept().unwrap())
             .await
             .unwrap();
-        assert_eq!(s.restarts(), 1, "this is its desktop");
+        let looks = s.manager.0.lock().unwrap().looks;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let seen = s.manager.0.lock().unwrap().looks;
+        assert_eq!((seen, s.restarts()), (looks, 1), "this is its desktop");
         std::fs::remove_file(s.runtime.path().join("wayland-1")).unwrap();
         drop(connection);
         s.looks_on().await;
