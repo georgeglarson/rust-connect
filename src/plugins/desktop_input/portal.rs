@@ -13,12 +13,10 @@
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use evdev::KeyCode;
-use futures::StreamExt;
 use tracing::{debug, info, warn};
 use xkbcommon::xkb;
 use zbus::export::serde::Serialize;
@@ -43,11 +41,6 @@ const KEYBOARD_AND_POINTER: u32 = KEYBOARD | POINTER;
 
 const SESSION: &str = "org.freedesktop.portal.Session";
 
-const KEYBOARD_LAYOUTS: &str = "org.kde.KeyboardLayouts";
-const KEYBOARD_SERVICE: &str = "org.kde.keyboard";
-/// The layout in use is not known.
-const UNKNOWN: u64 = u64::MAX;
-
 /// Somebody who said no is not asked again at the next movement.
 const ASK_AGAIN_AFTER: Duration = Duration::from_secs(60);
 
@@ -61,8 +54,6 @@ pub(crate) struct Portal {
     answered: Arc<Condvar>,
     /// Which key types what, for where the desktop does not look.
     characters: Arc<Mutex<Characters>>,
-    /// Which of the layouts of the keyboard is in use, where Plasma says.
-    layout: Arc<AtomicU64>,
 }
 
 enum State {
@@ -104,8 +95,6 @@ impl Portal {
         if kinds & KEYBOARD_AND_POINTER != KEYBOARD_AND_POINTER {
             return None;
         }
-        let layout = Arc::new(AtomicU64::new(UNKNOWN));
-        tokio::spawn(follow_layout(bus.clone(), layout.clone()));
         Some(Self {
             bus,
             runtime: tokio::runtime::Handle::current(),
@@ -113,7 +102,6 @@ impl Portal {
             state: Arc::new(Mutex::new(State::Closed { since: None })),
             answered: Arc::default(),
             characters: Arc::new(Mutex::new(characters)),
-            layout,
         })
     }
 
@@ -340,10 +328,17 @@ impl Portal {
         names.name_has_owner(kwin).await.unwrap_or(false)
     }
 
-    /// Which of the layouts of the keyboard is in use, where Plasma says.
-    /// Typing waits for nobody to say it.
+    /// Which of the layouts of the keyboard is in use, where Plasma knows.
     pub(super) fn active_layout(&self) -> Option<u32> {
-        u32::try_from(self.layout.load(Ordering::SeqCst)).ok()
+        let name = Some("org.kde.keyboard");
+        let interface = Some("org.kde.KeyboardLayouts");
+        let call = self
+            .bus
+            .call_method(name, "/Layouts", interface, "getLayout", &());
+        // Typing does not wait for a desktop that is stuck.
+        let call = async { tokio::time::timeout(STUCK, call).await };
+        let reply = self.runtime.block_on(call).ok()?.ok()?;
+        reply.body().deserialize().ok()
     }
 
     async fn agreed<B>(
@@ -454,70 +449,6 @@ async fn end_session(bus: &zbus::Connection, path: &ObjectPath<'_>) {
     if let Err(e) = end(bus, path, SESSION, "Close", &()).await {
         debug!(error = %e, event = "input_session_stays", "Cannot close the session for input");
     }
-}
-
-/// Keeps `active` to the layout in use, as Plasma says when it changes.
-async fn follow_layout(bus: zbus::Connection, active: Arc<AtomicU64>) {
-    let Ok(names) = zbus::fdo::DBusProxy::new(&bus).await else {
-        return;
-    };
-    let rules = [
-        zbus::MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender(KEYBOARD_SERVICE)
-            .interface(KEYBOARD_LAYOUTS)
-            .member("layoutChanged")
-            .build(),
-        zbus::MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .sender("org.freedesktop.DBus")
-            .member("NameOwnerChanged")
-            .arg(0, KEYBOARD_SERVICE)
-            .build(),
-    ];
-    let mut messages = zbus::MessageStream::from(&bus);
-    for rule in rules {
-        let added = match rule {
-            Ok(rule) => names.add_match_rule(rule).await,
-            Err(e) => Err(e.into()),
-        };
-        if let Err(e) = added {
-            debug!(error = %e, event = "layout_not_followed", "Cannot follow the keyboard layout in use");
-            return;
-        }
-    }
-    active.store(layout_in_use(&bus).await, Ordering::SeqCst);
-    while let Some(Ok(message)) = messages.next().await {
-        let header = message.header();
-        let member = header.member().map(|member| member.as_str());
-        match (header.interface().map(|i| i.as_str()), member) {
-            (Some(KEYBOARD_LAYOUTS), Some("layoutChanged")) => {
-                if let Ok(index) = message.body().deserialize::<u32>() {
-                    active.store(index.into(), Ordering::SeqCst);
-                }
-            }
-            (Some("org.freedesktop.DBus"), Some("NameOwnerChanged")) => {
-                active.store(UNKNOWN, Ordering::SeqCst);
-                active.store(layout_in_use(&bus).await, Ordering::SeqCst);
-            }
-            _ => {}
-        }
-    }
-}
-
-async fn layout_in_use(bus: &zbus::Connection) -> u64 {
-    let call = bus.call_method(
-        Some(KEYBOARD_SERVICE),
-        "/Layouts",
-        Some(KEYBOARD_LAYOUTS),
-        "getLayout",
-        &(),
-    );
-    // A desktop that is stuck says nothing.
-    let Ok(Ok(reply)) = tokio::time::timeout(STUCK, call).await else {
-        return UNKNOWN;
-    };
-    reply.body().deserialize::<u32>().map_or(UNKNOWN, u64::from)
 }
 
 pub(super) fn kind_of(key: KeyCode) -> u32 {

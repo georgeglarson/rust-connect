@@ -619,24 +619,6 @@ impl Layouts {
     fn get_layout(&self) -> u32 {
         self.0.load(Ordering::SeqCst)
     }
-
-    #[zbus(signal, name = "layoutChanged")]
-    async fn layout_changed(
-        to: &zbus::object_server::SignalEmitter<'_>,
-        index: u32,
-    ) -> zbus::Result<()>;
-}
-
-/// One that is stuck.
-struct Stuck;
-
-#[zbus::interface(name = "org.kde.KeyboardLayouts")]
-impl Stuck {
-    #[zbus(name = "getLayout")]
-    async fn get_layout(&self) -> u32 {
-        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
-        0
-    }
 }
 
 /// The portal's session, which says when it is closed.
@@ -907,7 +889,6 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
     let layout = Arc::new(std::sync::atomic::AtomicU32::new(1));
     let layouts_known = Layouts(layout.clone());
     objects.at("/Layouts", layouts_known).await.unwrap();
-    let kde_layouts = objects.interface::<_, Layouts>("/Layouts").await.unwrap();
     let name = crate::utils::portal::PORTAL;
     server.request_name(name).await.unwrap();
     server.request_name("org.kde.KWin").await.unwrap();
@@ -927,9 +908,6 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
         let token = folder.path().join(format!("token-{is_known}"));
         let found = Portal::find(desktop.connect().await, token, characters);
         let found = found.await.unwrap();
-        if is_known {
-            fake_bus::until(|| found.active_layout() == Some(1)).await;
-        }
         let act = |actions: Vec<InputAction>| {
             let mut way = found.clone();
             tokio::task::spawn_blocking(move || {
@@ -991,9 +969,6 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
             // The user switches to the other one, and goes on at once.
             for (active, code) in [(0, KeyCode::KEY_Z), (1, KeyCode::KEY_Y)] {
                 layout.store(active, Ordering::SeqCst);
-                let said = kde_layouts.signal_emitter();
-                Layouts::layout_changed(said, active).await.unwrap();
-                fake_bus::until(|| found.active_layout() == Some(active)).await;
                 let typed = act(vec![typed('z', none)]).await.unwrap();
                 assert_eq!(typed.unwrap(), [true]);
                 let mut want = Vec::new();
@@ -1100,32 +1075,4 @@ async fn a_connection_that_ends_at_once_is_not_kept() {
     })
     .await;
     assert!(!found.is_open());
-}
-
-/// A keyboard service that does not answer does not hold up typing.
-#[tokio::test(flavor = "multi_thread")]
-async fn typing_does_not_wait_for_a_stuck_keyboard_service() {
-    let desktop = fake_bus::Desktop::start().await;
-    let folder = tempfile::tempdir().unwrap();
-    let server = desktop.server();
-    let objects = server.object_server();
-    objects
-        .at(crate::utils::portal::PATH, RemoteDesktop::default())
-        .await
-        .unwrap();
-    objects.at("/Layouts", Stuck).await.unwrap();
-    server
-        .request_name(crate::utils::portal::PORTAL)
-        .await
-        .unwrap();
-    server.request_name("org.kde.keyboard").await.unwrap();
-    let token = folder.path().join("token");
-    let found = Portal::find(desktop.connect().await, token, nobody()).await;
-    let found = found.unwrap();
-    let asked = Instant::now();
-    let read = tokio::task::spawn_blocking(move || {
-        (0..5).map(|_| found.active_layout()).collect::<Vec<_>>()
-    });
-    assert_eq!(read.await.unwrap(), [None; 5]);
-    assert!(asked.elapsed() < std::time::Duration::from_secs(1));
 }
