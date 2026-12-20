@@ -88,7 +88,7 @@ default is in brackets.
 - `--receive-folder <path>`: where the device's files go, `""` for
   Downloads again. `%1` in it stands for the device's name. If the folder cannot be written to later (a drive that is
   not plugged in), files go to Downloads. The packaged service may only write
-  in the home directory, and its `/tmp` is its own. To allow a folder
+  in the home directory, and it cannot write to `/tmp`. To allow a folder
   elsewhere, such as on a USB drive, create it, run
   `systemctl --user edit rust-connect`, add this and restart the service:
 

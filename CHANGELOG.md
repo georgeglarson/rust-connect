@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Files in `/tmp` can be sent, from KDE's share window too. The service had a
   `/tmp` of its own and could not see them. Its own temporary files are now in
-  `~/.cache/rust-connect`.
+  `~/.cache/rust-connect/tmp`, emptied each time it starts.
 - The clipboard and everything else on the desktop work after each login. The
   service often started before the desktop did and never noticed it, and at the
   second login it was not started at all.

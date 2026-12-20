@@ -73,8 +73,10 @@ ProtectSystem=strict
 # a player's picture, a copied file), and a private /tmp hid it, so the
 # send failed (2026-12-20). ProtectSystem=strict keeps /tmp read-only in
 # here; the daemon's own temporary files go to a folder of its own,
-# owner-only and on disk, as an upload may be large.
-Environment=TMPDIR=%C/rust-connect
+# owner-only and on disk, as an upload may be large. It is emptied before
+# each start, as a private /tmp was: what an interrupted upload left there
+# does not pile up.
+Environment=TMPDIR=%C/rust-connect/tmp
 # The ReadWritePaths targets must exist BEFORE the mount namespace is set
 # up, or the unit dies with status=226/NAMESPACE — on a fresh install the
 # data dir doesn't exist yet, and ProtectSystem=strict stops the daemon from
@@ -85,7 +87,8 @@ ExecStartPre=+/usr/bin/mkdir -p %h/.local/share/rust-connect %h/Downloads
 # The shown-notification memory lives in the runtime directory. The
 # `install -d -m 0700` creates it owner-only before the sandbox forms.
 ExecStartPre=+/usr/bin/install -d -m 0700 %t/rust-connect
-ExecStartPre=+/usr/bin/install -d -m 0700 %C/rust-connect
+ExecStartPre=+/usr/bin/rm -rf %C/rust-connect/tmp
+ExecStartPre=+/usr/bin/install -d -m 0700 %C/rust-connect %C/rust-connect/tmp
 ReadWritePaths=%h/.local/share/rust-connect %h/Downloads %t/rust-connect %C/rust-connect
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
