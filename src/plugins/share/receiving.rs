@@ -381,7 +381,8 @@ impl Receiver {
             popup.buttons = opening::buttons(&files);
             if popup.body.is_empty() && transfer.state == TransferState::Done {
                 let folder = files.last().and_then(|file| file.parent());
-                popup.body = folder.map_or_else(String::new, |f| format!("in {}", f.display()));
+                popup.body =
+                    folder.map_or_else(String::new, |f| tr!("in {folder}", folder = f.display()));
             }
             let Some(mut shown) = popups.post(&device_id, popup).await else {
                 return;

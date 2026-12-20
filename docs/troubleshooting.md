@@ -119,7 +119,8 @@ daemon looks for it again every 3 s, so nothing has to be started again.
 
 The daemon types with the keyboard layout that is set. On X11 it gives a
 character without a key one (needs `xmodmap` and `xkbcomp`). With `/dev/uinput`
-on Wayland it asks the desktop's prompt for those. `input_untypable` in
+on Wayland it asks the desktop's prompt for those: Plasma types all of them,
+GNOME those of the current layout. `input_untypable` in
 the log means that neither was there.
 
 ## Another computer does not become a monitor
@@ -154,14 +155,14 @@ causes:
   `wl-clipboard` package). X11 needs `xclip` or `xsel`. GNOME on Wayland
   needs one of these too: with `wl-clipboard` alone the clipboard only goes from
   the phone to the desktop, and the log has `clipboard_watcher_unavailable`.
-- **The service started before the desktop did.** This happens with linger on,
-  and with window managers that do not tell systemd about the session. The
-  daemon looks for `WAYLAND_DISPLAY` or `DISPLAY` once, at startup (and for
-  `XDG_RUNTIME_DIR` on Wayland, which systemd sets for every user service).
-  Restart it from the desktop's own startup, for example in sway's config:
+- **The window manager does not tell systemd where the screen is.** The service
+  looks for `WAYLAND_DISPLAY` or `DISPLAY` in systemd's user environment
+  (`systemctl --user show-environment`), and starts anew once there is a
+  desktop. GNOME, Plasma and most others put them there. Where they are missing,
+  do it in the desktop's own startup, for example in sway's config:
 
   ```
-  exec systemctl --user import-environment WAYLAND_DISPLAY DISPLAY && systemctl --user restart rust-connect
+  exec systemctl --user import-environment WAYLAND_DISPLAY DISPLAY
   ```
 
 A machine without a graphical session has no clipboard to sync.

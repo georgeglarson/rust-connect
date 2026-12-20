@@ -4,7 +4,7 @@
         "Authors": [{ "Name": "George Larson" }],
         "Category": "System Information",
         "Description": "Use your phone, tablet and other computers from this one",
-        "EnabledByDefault": true,
+        "EnabledByDefault": false,
         "Icon": "rust-connect",
         "Id": "io.github.georgeglarson.RustConnect",
         "License": "GPL-2.0-or-later",
