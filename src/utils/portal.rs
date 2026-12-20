@@ -111,6 +111,27 @@ where
     Err(zbus::Error::Failure("the dialog is gone".to_string()))
 }
 
+/// Have the portal end something of ours. One that is gone has nothing left
+/// to end, and called for that it would come back: at the end of a session
+/// it then holds on to what is left of it.
+pub(crate) async fn end<B>(
+    bus: &zbus::Connection,
+    path: &str,
+    interface: &str,
+    method: &str,
+    body: &B,
+) -> zbus::Result<()>
+where
+    B: Serialize + DynamicType,
+{
+    let portal = zbus::proxy::Proxy::new(bus, PORTAL, path, interface).await?;
+    let flags = zbus::proxy::MethodFlags::NO_AUTO_START;
+    portal
+        .call_with_flags::<_, _, ()>(method, flags, body)
+        .await
+        .map(|_| ())
+}
+
 /// Goes away when nobody waits for its answer any more.
 struct Question {
     request: OwnedObjectPath,
@@ -125,10 +146,7 @@ impl Drop for Question {
         }
         let (bus, request) = (self.bus.clone(), self.request.clone());
         tokio::spawn(async move {
-            let request = request.as_str();
-            let _ = bus
-                .call_method(Some(PORTAL), request, Some(REQUEST), "Close", &())
-                .await;
+            let _ = end(&bus, request.as_str(), REQUEST, "Close", &()).await;
         });
     }
 }

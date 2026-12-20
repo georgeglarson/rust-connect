@@ -457,10 +457,8 @@ impl Portal {
 
     async fn close(&self, session: &OwnedObjectPath) {
         let session = session.as_str();
-        let call = self
-            .bus
-            .call_method(Some(PORTAL), session, Some(SESSION), "Close", &());
-        if let Err(error) = call.await {
+        let ended = portal::end(&self.bus, session, SESSION, "Close", &()).await;
+        if let Err(error) = ended {
             debug!(error = %error, event = "shortcuts_not_closed", "The session was gone already");
         }
     }

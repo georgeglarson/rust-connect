@@ -288,6 +288,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
         .enable_session_backend()
         .await;
 
+    // Same gate for the desktop that starts after this program.
+    crate::services::desktop_login::watch();
+
     info!(
         device_name = %state.settings.device_name,
         tcp_port = state.settings.tcp_port,

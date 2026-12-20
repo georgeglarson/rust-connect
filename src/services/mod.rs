@@ -8,6 +8,7 @@ pub mod broadcast_fallback;
 pub(crate) mod browsers;
 pub mod computer_type;
 pub mod connection_orchestrator;
+pub(crate) mod desktop_login;
 pub(crate) mod device_popups;
 pub mod device_removal;
 pub mod device_settings;
