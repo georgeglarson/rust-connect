@@ -246,6 +246,11 @@ msgid "Arguments"
 msgstr "Argumentos"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Preguntar ahora a GitHub si hay una versión más nueva. No se descarga ni se instala nada"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Preguntar de nuevo"
@@ -302,8 +307,8 @@ msgstr "Preguntando al teléfono…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Pregunta a GitHub una vez al día. No se envía nada sobre sus dispositivos."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Pregunta a GitHub una vez cada hora. No se envía nada sobre sus dispositivos."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -454,6 +459,21 @@ msgstr "Cámbielas en el dispositivo"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Cargando ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Hora de la comprobación: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Comprobando…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2341,8 +2361,8 @@ msgstr "Avisar cuando haya una versión nueva"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Avisar cuando haya una versión nueva. Pregunta a GitHub una vez al día. No se envía nada sobre sus dispositivos"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Avisar cuando haya una versión nueva. Pregunta a GitHub una vez cada hora. No se envía nada sobre sus dispositivos"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3366,6 +3386,21 @@ msgstr "Desvincular un dispositivo"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Se desvinculó {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Actualizado"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Actualizado: {version} es la última versión"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} está disponible"
 
 # Machine translation.
 #: src/l10n/help.rs

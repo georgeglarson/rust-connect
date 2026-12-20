@@ -249,6 +249,11 @@ msgid "Arguments"
 msgstr "Аргументы"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Спросить GitHub сейчас, есть ли более новая версия. Ничего не загружается и не устанавливается"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Спросить ещё раз"
@@ -305,8 +310,8 @@ msgstr "Запрос телефону…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Спрашивает GitHub раз в день. О ваших устройствах ничего не отправляется."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Спрашивает GitHub раз в час. О ваших устройствах ничего не отправляется."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -457,6 +462,21 @@ msgstr "Изменить их на устройстве"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Зарядка ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Проверить обновления"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Проверено в {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Проверка…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2344,8 +2364,8 @@ msgstr "Сообщать о новой версии"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Сообщать о новой версии. Спрашивает GitHub раз в день. О ваших устройствах ничего не отправляется"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Сообщать о новой версии. Спрашивает GitHub раз в час. О ваших устройствах ничего не отправляется"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3369,6 +3389,21 @@ msgstr "Разорвать сопряжение с устройством"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Сопряжение с {device_id} разорвано."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Обновлений нет"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Обновлений нет: {version} — последняя версия"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "Доступна версия {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

@@ -246,6 +246,11 @@ msgid "Arguments"
 msgstr "ארגומנטים"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "לשאול את GitHub עכשיו אם יש גרסה חדשה יותר. שום דבר לא יורד ולא מותקן"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "בקש שוב"
@@ -302,8 +307,8 @@ msgstr "מבקש מהטלפון…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "שואל את GitHub פעם ביום. לא נשלח דבר על המכשירים שלך."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "שואל את GitHub פעם בשעה. לא נשלח דבר על המכשירים שלך."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -454,6 +459,21 @@ msgstr "לשנות את המקשים במכשיר"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "בטעינה ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "חיפוש עדכונים"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "נבדק בשעה {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "בבדיקה…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2341,8 +2361,8 @@ msgstr "להודיע כשיש גרסה חדשה"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "להודיע כשיש גרסה חדשה. שואל את GitHub פעם ביום. לא נשלח דבר על המכשירים שלך"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "להודיע כשיש גרסה חדשה. שואל את GitHub פעם בשעה. לא נשלח דבר על המכשירים שלך"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3366,6 +3386,21 @@ msgstr "ניתוק צימוד ממכשיר"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "ניתק את הצימוד של {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "מעודכן"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "מעודכן: {version} היא הגרסה האחרונה"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} זמין"
 
 # Machine translation.
 #: src/l10n/help.rs

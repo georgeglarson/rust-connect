@@ -172,7 +172,7 @@ translated KDE Connect and GSConnect. Corrections are welcome, also of one entry
 - The API listens on this computer only unless you change that, and needs a key.
   The key is made on first run, kept in a file only you can read, and never
   logged.
-- Once a day it asks GitHub for the number of the latest version, and tells you
+- Once an hour it asks GitHub for the number of the latest version, and tells you
   if that is newer than yours. Nothing about your devices is sent, and
   nothing is downloaded or installed. To turn it off:
   `rust-connect computer --update-check off`, or "This computer" on the web page.

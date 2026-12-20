@@ -116,6 +116,15 @@
         .ringing { padding: 1rem; background: var(--warn); color: var(--on-accent); }
         .update { padding: 0.75rem 2rem; border-bottom: 1px solid var(--border); }
         .update:empty { display: none; }
+        .sidebar, #sidebar-more { display: flex; flex-direction: column; }
+        .sidebar > *, #sidebar-more > * { flex-shrink: 0; }
+        .sidebar > #sidebar-more { flex: 1 0 auto; }
+        /* At the bottom, also when the rest is short. */
+        .update-check { margin-top: auto; padding-top: 1.5rem; }
+        .update-check button { padding: 0.3rem 0.6rem; font-size: 0.8rem; }
+        .update-check [data-state=current] { background: var(--ok-wash); color: var(--ok); }
+        .update-check [data-state=newer] { background: var(--accent-wash); color: var(--accent); }
+        .update-check .hint:not(:empty) { margin-top: 0.5rem; }
         .ringing .secondary { color: var(--on-accent); border-color: var(--on-accent); }
         .ringing :focus-visible { outline-color: var(--on-accent); }
         .ringing [role="status"].error { color: var(--on-accent); }
@@ -280,7 +289,7 @@
                             <label class="check"><input type="checkbox" id="computer-browser" onchange="saveComputer({ browser: this.checked }, this)"> Send pages and links from the browser</label>
                             <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
                             <label class="check"><input type="checkbox" id="computer-update_check" onchange="saveComputer({ update_check: this.checked }, this)"> Say when there is a new version</label>
-                            <p class="hint">Asks GitHub once a day. Nothing about your devices is sent.</p>
+                            <p class="hint">Asks GitHub once an hour. Nothing about your devices is sent.</p>
                             <label for="new-address" class="plain-row">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                             <div id="computer-addresses"></div>
                             <div class="row">
@@ -312,6 +321,10 @@
                         <p id="about" class="muted mt-md"></p>
                         <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
                     </details>
+                    <div class="update-check">
+                        <span role="status"><button id="check-updates" class="secondary" onclick="checkForUpdates()">Check for updates</button></span>
+                        <p id="check-updates-failed" class="hint" role="status"></p>
+                    </div>
                 </div>
             </div>
             
@@ -2397,6 +2410,7 @@
             showShortcuts(computer.shortcuts);
             showWays(computer);
             showUpdate(computer.update);
+            showUpdateState(computer.update, computer.update_checked);
             const alerts = document.getElementById('computer-alerts');
             const rows = [...alerts.children];
             for (const row of rows) if (!(row.kind in computer.alerts)) row.remove();
@@ -2613,7 +2627,9 @@
             const { data } = await fetchAPI('GET', '/computer');
             // An event since then knows better.
             if (turn === ringingSeq) showRinging(data.ringing_for);
-            if (updateTurn === updateSeq) showUpdate(data.update);
+            if (updateTurn !== updateSeq) return;
+            showUpdate(data.update);
+            showUpdateState(data.update, data.update_checked);
         }
 
         // Counts what was shown: an answer from before it is old.
@@ -2632,6 +2648,62 @@
             link.rel = 'noreferrer';
             link.textContent = tr('Rust Connect {version} is available', { version: update.version });
             line.replaceChildren(link);
+        }
+
+        // One button says all there is to say: "Check for updates", the answer
+        // to that, or which newer version there is. `asked`: this is the
+        // answer to a press, not a read of what the daemon knows.
+        function showUpdateState(update, at, asked = false) {
+            const button = document.getElementById('check-updates');
+            const time = new Date(at);
+            // Nothing in place of "Checking…" but its answer, and never an
+            // older answer. A press is answered whatever the time: the clock
+            // may have been set back.
+            if (!at || (!asked && (button.busy || time < button.time))) return;
+            button.wasAsked ||= asked;
+            Object.assign(button, { time, update });
+            let text = tr('Check for updates');
+            if (update) text = tr('{version} available', { version: update.version });
+            else if (button.wasAsked) text = tr('Up to date');
+            // Told once, not with each read of the same.
+            if (button.textContent !== text) button.textContent = text;
+            button.dataset.state = update ? 'newer' : button.wasAsked ? 'current' : '';
+            const checked = tr('Checked at {time}', { time: shortTime(time) });
+            const press = update ? tr('See what is new') : tr('Check for updates');
+            button.title = press === text ? checked : `${press}\n${checked}`;
+            sayIn('check-updates-failed', '');
+        }
+
+        // With the date, unless it is today's.
+        function shortTime(time) {
+            const isToday = time.toDateString() === new Date().toDateString();
+            return time.toLocaleString([], { timeStyle: 'short', ...(isToday ? {} : { dateStyle: 'medium' }) });
+        }
+
+        async function checkForUpdates() {
+            const button = document.getElementById('check-updates');
+            if (button.update) {
+                window.open(button.update.url, '_blank', 'noreferrer');
+                return;
+            }
+            // Not disabled: that would take the focus away.
+            if (button.busy) return;
+            button.busy = true;
+            button.textContent = tr('Checking…');
+            sayIn('check-updates-failed', '');
+            try {
+                const { data } = await fetchAPI('POST', '/computer/check-for-updates');
+                showUpdateState(data.update, data.checked_at, true);
+                if (document.getElementById('computer-update_check').checked) showUpdate(data.update);
+            } catch (e) {
+                // An earlier "Up to date" is no answer to this.
+                button.wasAsked = false;
+                button.dataset.state = '';
+                button.textContent = tr('Check for updates');
+                sayIn('check-updates-failed', tr(e.message), true);
+            } finally {
+                button.busy = false;
+            }
         }
 
         async function found() {

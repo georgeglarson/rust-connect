@@ -246,6 +246,11 @@ msgid "Arguments"
 msgstr "ਆਰਗੂਮੈਂਟ"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "GitHub ਤੋਂ ਹੁਣੇ ਪੁੱਛੋ ਕਿ ਕੀ ਕੋਈ ਨਵਾਂ ਵਰਜਨ ਹੈ। ਕੁਝ ਵੀ ਡਾਊਨਲੋਡ ਜਾਂ ਇੰਸਟਾਲ ਨਹੀਂ ਹੁੰਦਾ"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "ਦੁਬਾਰਾ ਪੁੱਛੋ"
@@ -302,8 +307,8 @@ msgstr "ਫ਼ੋਨ ਨੂੰ ਪੁੱਛ ਰਹੇ ਹਾਂ…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "ਦਿਨ ਵਿੱਚ ਇੱਕ ਵਾਰ GitHub ਤੋਂ ਪੁੱਛਦਾ ਹੈ। ਤੁਹਾਡੇ ਡਿਵਾਈਸਾਂ ਬਾਰੇ ਕੁਝ ਵੀ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ।"
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "ਘੰਟੇ ਵਿੱਚ ਇੱਕ ਵਾਰ GitHub ਤੋਂ ਪੁੱਛਦਾ ਹੈ। ਤੁਹਾਡੇ ਡਿਵਾਈਸਾਂ ਬਾਰੇ ਕੁਝ ਵੀ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ।"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -456,6 +461,21 @@ msgstr "ਡਿਵਾਈਸ ਉੱਤੇ ਉਨ੍ਹਾਂ ਨੂੰ ਬਦਲ�
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "ਚਾਰਜਿੰਗ ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "ਅੱਪਡੇਟ ਲਈ ਜਾਂਚ ਕਰੋ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "ਜਾਂਚ ਦਾ ਸਮਾਂ: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "ਜਾਂਚ ਹੋ ਰਹੀ ਹੈ…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2366,8 +2386,8 @@ msgstr "ਨਵਾਂ ਵਰਜਨ ਹੋਣ ਉੱਤੇ ਦੱਸੋ"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "ਨਵਾਂ ਵਰਜਨ ਹੋਣ ਉੱਤੇ ਦੱਸੋ। ਦਿਨ ਵਿੱਚ ਇੱਕ ਵਾਰ GitHub ਤੋਂ ਪੁੱਛਦਾ ਹੈ। ਤੁਹਾਡੇ ਡਿਵਾਈਸਾਂ ਬਾਰੇ ਕੁਝ ਵੀ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "ਨਵਾਂ ਵਰਜਨ ਹੋਣ ਉੱਤੇ ਦੱਸੋ। ਘੰਟੇ ਵਿੱਚ ਇੱਕ ਵਾਰ GitHub ਤੋਂ ਪੁੱਛਦਾ ਹੈ। ਤੁਹਾਡੇ ਡਿਵਾਈਸਾਂ ਬਾਰੇ ਕੁਝ ਵੀ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3396,6 +3416,21 @@ msgstr "ਡਿਵਾਈਸ ਨੂੰ ਅਣ-ਪੇਅਰ ਕਰੋ"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} ਨੂੰ ਅਣ-ਪੇਅਰ ਕਰ ਦਿੱਤਾ ਗਿਆ।"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "ਅੱਪ-ਟੂ-ਡੇਟ ਹੈ"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "ਅੱਪ-ਟੂ-ਡੇਟ ਹੈ: {version} ਸਭ ਤੋਂ ਨਵਾਂ ਵਰਜਨ ਹੈ"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} ਉਪਲਬਧ ਹੈ"
 
 # Machine translation.
 #: src/l10n/help.rs

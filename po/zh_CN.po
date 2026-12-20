@@ -241,6 +241,11 @@ msgid "Arguments"
 msgstr "参数"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "立即向 GitHub 查询是否有新版本。不会下载或安装任何内容"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "再次询问"
@@ -297,8 +302,8 @@ msgstr "正在询问手机…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "每天向 GitHub 查询一次。不会发送任何有关您设备的信息。"
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "每小时向 GitHub 查询一次。不会发送任何有关您设备的信息。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -449,6 +454,21 @@ msgstr "在设备上更改"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "正在充电 ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "检查更新"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "检查时间：{time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "正在检查…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2339,8 +2359,8 @@ msgstr "有新版本时通知我"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "有新版本时通知我。每天向 GitHub 查询一次。不会发送任何有关您设备的信息"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "有新版本时通知我。每小时向 GitHub 查询一次。不会发送任何有关您设备的信息"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3364,6 +3384,21 @@ msgstr "取消设备配对"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "已取消 {device_id} 的配对。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "已是最新版本"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "已是最新版本：{version} 是最新版本"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} 已发布"
 
 # Machine translation.
 #: src/l10n/help.rs

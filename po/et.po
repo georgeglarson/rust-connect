@@ -246,6 +246,11 @@ msgid "Arguments"
 msgstr "Argumendid"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Küsi kohe GitHubilt, kas on uuem versioon. Midagi ei laadita alla ega paigaldata"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Küsi uuesti"
@@ -302,8 +307,8 @@ msgstr "Küsitakse telefoni…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Küsib GitHubilt kord päevas. Sinu seadmete kohta ei saadeta midagi."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Küsib GitHubilt kord tunnis. Sinu seadmete kohta ei saadeta midagi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "Muuda neid seadmes"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Laeb ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Otsi uuendusi"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Kontrollitud kell {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Kontrollimine…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2351,8 +2371,8 @@ msgstr "Teata, kui on uus versioon"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Teata, kui on uus versioon. Küsib GitHubilt kord päevas. Sinu seadmete kohta ei saadeta midagi"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Teata, kui on uus versioon. Küsib GitHubilt kord tunnis. Sinu seadmete kohta ei saadeta midagi"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3378,6 +3398,21 @@ msgstr "Eemalda seadme paardumine"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Paardumine eemaldatud seadmest {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Ajakohane"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Ajakohane: {version} on uusim versioon"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} on saadaval"
 
 # Machine translation.
 #: src/l10n/help.rs

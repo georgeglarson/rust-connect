@@ -245,6 +245,11 @@ msgid "Arguments"
 msgstr "Argumenti"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Zdaj vprašaj GitHub, ali obstaja novejša različica. Nič se ne prenese ali namesti"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Vprašaj znova"
@@ -301,8 +306,8 @@ msgstr "Vpraševanje telefona…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Enkrat na dan vpraša GitHub. O vaših napravah se ne pošlje nič."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Enkrat na uro vpraša GitHub. O vaših napravah se ne pošlje nič."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -454,6 +459,21 @@ msgstr "Spremeni jih na napravi"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Polnjenje ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Preveri posodobitve"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Preverjeno ob {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Preverjanje…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2351,8 +2371,8 @@ msgstr "Sporoči, ko je na voljo nova različica"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Sporoči, ko je na voljo nova različica. Enkrat na dan vpraša GitHub. O vaših napravah se ne pošlje nič"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Sporoči, ko je na voljo nova različica. Enkrat na uro vpraša GitHub. O vaših napravah se ne pošlje nič"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3378,6 +3398,21 @@ msgstr "Prekliči uparjenje z napravo"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Uparjenje z {device_id} je preklicano."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Posodobljeno"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Posodobljeno: {version} je najnovejša različica"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "Na voljo je {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

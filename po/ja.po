@@ -248,6 +248,11 @@ msgid "Arguments"
 msgstr "引数"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "新しいバージョンがあるか今すぐ GitHub に問い合わせる。ダウンロードやインストールは行いません"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "もう一度要求する"
@@ -304,8 +309,8 @@ msgstr "スマートフォンに要求中…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "1日に1回 GitHub に問い合わせます。デバイスに関する情報は何も送信しません。"
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "1時間に1回 GitHub に問い合わせます。デバイスに関する情報は何も送信しません。"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -458,6 +463,21 @@ msgstr "デバイス側で変更してください"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "充電中 ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "更新を確認"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "確認時刻: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "確認中…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2358,8 +2378,8 @@ msgstr "新しいバージョンがあれば知らせる"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "新しいバージョンがあれば知らせる。1日に1回 GitHub に問い合わせます。デバイスに関する情報は何も送信しません"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "新しいバージョンがあれば知らせる。1時間に1回 GitHub に問い合わせます。デバイスに関する情報は何も送信しません"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3386,6 +3406,21 @@ msgstr "デバイスのペアリングを解除する"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} のペアリングを解除しました。"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "最新です"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "最新です: {version} が最新バージョンです"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} が利用できます"
 
 # Machine translation.
 #: src/l10n/help.rs

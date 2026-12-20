@@ -249,6 +249,11 @@ msgid "Arguments"
 msgstr "Argumentumok"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "A GitHub megkérdezése most, hogy van-e újabb verzió. Semmit sem tölt le és nem telepít"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Kérdés megismétlése"
@@ -305,8 +310,8 @@ msgstr "Kérés a telefonnak…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Naponta egyszer megkérdezi a GitHubot. Az eszközeiről semmit sem küld el."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Óránként egyszer megkérdezi a GitHubot. Az eszközeiről semmit sem küld el."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -458,6 +463,21 @@ msgstr "Módosíthatók az eszközön"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Töltés ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Frissítések keresése"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Ellenőrizve: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Ellenőrzés…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2348,8 +2368,8 @@ msgstr "Szóljon, ha van új verzió"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Szóljon, ha van új verzió. Naponta egyszer megkérdezi a GitHubot. Az eszközeiről semmit sem küld el"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Szóljon, ha van új verzió. Óránként egyszer megkérdezi a GitHubot. Az eszközeiről semmit sem küld el"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3373,6 +3393,21 @@ msgstr "Egy eszköz leválasztása"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Párosítás megszüntetése: {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Naprakész"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Naprakész: a(z) {version} a legújabb verzió"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "Elérhető: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

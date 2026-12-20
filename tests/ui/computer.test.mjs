@@ -451,12 +451,104 @@ test('turning the check off sends that alone, and the line goes', async () => {
   assert.equal(p.el('update').children.length, 0);
 });
 
+const newer = { version: '9.1.0', url: 'https://example.org/v9.1.0' };
+
+test('one button checks for updates, says the answer, and opens what is new', async () => {
+  let answer = { version: '9.0.0', update: null, checked_at: '2026-12-19T20:00:00Z' };
+  const p = open((method) => {
+    if (method === 'GET') return { ...desk, update_checked: '2026-12-19T19:00:00Z' };
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+  const opened = [];
+  p.ctx.window = { open: (...how) => opened.push(how) };
+  const button = p.el('check-updates');
+  const failed = () => p.el('check-updates-failed').textContent;
+  await p.ctx.saveComputer();
+  assert.equal(button.textContent, 'Check for updates', 'nobody asked yet');
+  assert.match(button.title, /^Checked at (?!Invalid)\S/);
+
+  const checking = p.ctx.checkForUpdates();
+  assert.equal(button.textContent, 'Checking…');
+  // Pressed twice, it asks once. A read meanwhile is not the answer.
+  const asked = p.asked.length;
+  p.ctx.checkForUpdates();
+  assert.equal(p.asked.length, asked);
+  p.ctx.showComputer({ ...desk, update_checked: '2026-12-19T21:00:00Z' });
+  assert.equal(button.textContent, 'Checking…');
+  await checking;
+  assert.deepEqual(p.asked[asked - 1], ['POST', '/computer/check-for-updates', null]);
+  assert.equal(button.textContent, 'Up to date');
+  assert.equal(button.dataset.state, 'current');
+  assert.match(button.title, /^Check for updates\nChecked at ./);
+
+  answer = new Error('no answer');
+  await p.ctx.checkForUpdates();
+  assert.deepEqual([button.textContent, button.dataset.state, failed()], ['Check for updates', '', 'no answer']);
+  await p.ctx.saveComputer();
+  assert.equal(button.textContent, 'Check for updates', 'not up to date after all');
+
+  // Also with a clock that was set back meanwhile.
+  answer = { version: '9.0.0', update: newer, checked_at: '2026-12-19T18:00:00Z' };
+  await p.ctx.checkForUpdates();
+  assert.deepEqual([button.textContent, failed()], ['9.1.0 available', '']);
+  assert.equal(button.dataset.state, 'newer');
+  assert.match(button.title, /^See what is new\nChecked at ./);
+
+  const before = p.asked.length;
+  await p.ctx.checkForUpdates();
+  assert.deepEqual(opened, [[newer.url, '_blank', 'noreferrer']]);
+  assert.equal(p.asked.length, before);
+});
+
+test('an older answer does not replace a newer one', async () => {
+  let held = { update: null, update_checked: '2026-12-19T19:00:00Z' };
+  const p = open((method) => (method === 'GET' ? { ...desk, ...held } : { version: '9.0.0', update: newer, checked_at: '2026-12-19T20:00:00Z' }));
+  p.ctx.knownDevices = [];
+  const said = () => p.el('check-updates').textContent;
+  p.el('computer-update_check').checked = true;
+  await p.ctx.checkForUpdates();
+  assert.equal(p.el('update').children.length, 1, 'the line on top says so too');
+  await p.ctx.saveComputer();
+  assert.equal(said(), '9.1.0 available', 'that read was from before');
+
+  // It was installed: the same check, seen from the new version.
+  held = { update: null, update_checked: '2026-12-19T20:00:00Z' };
+  await p.ctx.saveComputer();
+  assert.equal(said(), 'Up to date');
+});
+
+test('what the hourly check found is on the button without a press', async () => {
+  const p = open(() => ({ ...desk, update: newer, update_checked: '2026-12-19T21:00:00Z' }));
+  p.ctx.knownDevices = [];
+  await p.ctx.askRinging();
+  assert.equal(p.el('check-updates').textContent, '9.1.0 available');
+});
+
+test('a check that was not today is shown with its date', async () => {
+  const at = new Date();
+  const p = open(() => ({ ...desk, update_checked: at.toISOString() }));
+  await p.ctx.saveComputer();
+  assert.doesNotMatch(p.el('check-updates').title, new RegExp(String(at.getFullYear())));
+  const q = open(() => ({ ...desk, update_checked: '2025-03-04T12:00:00Z' }));
+  await q.ctx.saveComputer();
+  assert.match(q.el('check-updates').title, /2025/);
+});
+
+test('with the hourly check off, the answer to the button stays', async () => {
+  const off = { ...desk, update_check: false, update_checked: null };
+  const p = open((method) => (method === 'GET' ? off : { version: '9.0.0', update: null, checked_at: '2026-12-19T20:00:00Z' }));
+  await p.ctx.checkForUpdates();
+  await p.ctx.saveComputer();
+  assert.equal(p.el('check-updates').textContent, 'Up to date');
+});
+
 // ---- the review panel's fix wave: the alert rows keep the keyboard
 
 function alertsWorld(alert) {
   const w = world();
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
@@ -683,7 +775,7 @@ test('a saved sound file shows what the daemon answered, also where an element h
   w.doc.createElement = (tag) => Object.defineProperty(make(tag), 'part', { get: () => ({ value: '' }), set() {} });
   const alert = { popup: true, sound: true, sound_file: 'a.ogg' };
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerVisit = 0;', w.ctx);
   w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');

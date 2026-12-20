@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- "Check for updates" at the bottom of the web page's sidebar asks at once, also when the hourly check is off, and says "Up to date" or which version is available. On the command line: `rust-connect check-for-updates`. `POST /computer/check-for-updates` does the same, and `GET /computer` has `update_checked`, when GitHub last answered, while the hourly check is on.
+
+### Changed
+
+- Rust Connect looks for a new version once an hour, not once a day. A fix that comes out right after a release is told of within the hour.
+
 ## [0.7.1] - 2026-12-19
 
 ### Fixed

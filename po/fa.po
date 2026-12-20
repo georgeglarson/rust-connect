@@ -244,6 +244,11 @@ msgid "Arguments"
 msgstr "آرگومان‌ها"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "همین حالا از GitHub می‌پرسد آیا نسخهٔ تازه‌تری هست. چیزی بارگیری یا نصب نمی‌شود"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "دوباره پرسیدن"
@@ -300,8 +305,8 @@ msgstr "در حال پرسیدن از تلفن…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "روزی یک بار از GitHub می‌پرسد. هیچ چیزی دربارهٔ افزاره‌های شما فرستاده نمی‌شود."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "ساعتی یک بار از GitHub می‌پرسد. هیچ چیزی دربارهٔ افزاره‌های شما فرستاده نمی‌شود."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "آن‌ها را روی افزاره تغییر دهید"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "در حال شارژ ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "بررسی به‌روزرسانی‌ها"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "زمان بررسی: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "در حال بررسی…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2367,8 +2387,8 @@ msgstr "خبر دادن هنگام وجود نسخهٔ جدید"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "خبر دادن هنگام وجود نسخهٔ جدید. روزی یک بار از GitHub می‌پرسد. هیچ چیزی دربارهٔ افزاره‌های شما فرستاده نمی‌شود"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "خبر دادن هنگام وجود نسخهٔ جدید. ساعتی یک بار از GitHub می‌پرسد. هیچ چیزی دربارهٔ افزاره‌های شما فرستاده نمی‌شود"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3398,6 +3418,21 @@ msgstr "جدا سازی یک افزاره"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "افزارهٔ {device_id} جدا شد."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "به‌روز است"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "به‌روز است: {version} تازه‌ترین نسخه است"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} در دسترس است"
 
 # Machine translation.
 #: src/l10n/help.rs

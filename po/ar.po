@@ -245,6 +245,11 @@ msgid "Arguments"
 msgstr "الوسائط"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "سؤال GitHub الآن عن وجود إصدار أحدث. لا يُنزَّل أو يُثبَّت أي شيء"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "اسأل مجدّدًا"
@@ -301,8 +306,8 @@ msgstr "تسأل الهاتف…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "يسأل GitHub مرة واحدة في اليوم. لا يُرسَل أي شيء عن أجهزتك."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "يسأل GitHub مرة واحدة في الساعة. لا يُرسَل أي شيء عن أجهزتك."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -453,6 +458,21 @@ msgstr "غيّرها على الجهاز"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "تشحن ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "البحث عن تحديثات"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "وقت الفحص: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "جارٍ الفحص…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2340,8 +2360,8 @@ msgstr "الإخبار عند توفر إصدار جديد"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "الإخبار عند توفر إصدار جديد. يسأل GitHub مرة واحدة في اليوم. لا يُرسَل أي شيء عن أجهزتك"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "الإخبار عند توفر إصدار جديد. يسأل GitHub مرة واحدة في الساعة. لا يُرسَل أي شيء عن أجهزتك"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3365,6 +3385,21 @@ msgstr "ألغِ اقتران جهاز"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "أُلغي اقتران {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "محدَّث"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "محدَّث: {version} هو أحدث إصدار"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} متاح"
 
 # Machine translation.
 #: src/l10n/help.rs

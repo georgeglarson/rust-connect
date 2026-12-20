@@ -245,6 +245,11 @@ msgid "Arguments"
 msgstr "Argumentlar"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Yangiroq versiya bor-yoʻqligini hozir GitHub’dan soʻrash. Hech narsa yuklab olinmaydi va oʻrnatilmaydi"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Yana soʻrash"
@@ -301,8 +306,8 @@ msgstr "Telefondan soʻralmoqda…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Kuniga bir marta GitHub’dan soʻraydi. Qurilmalaringiz haqida hech narsa yuborilmaydi."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Soatiga bir marta GitHub’dan soʻraydi. Qurilmalaringiz haqida hech narsa yuborilmaydi."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "Qurilmada oʻzgartiring"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Quvvatlanmoqda ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Yangilanishlarni tekshirish"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Tekshirilgan vaqt: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Tekshirilmoqda…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2358,8 +2378,8 @@ msgstr "Yangi versiya chiqqanda xabar berish"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Yangi versiya chiqqanda xabar berish. Kuniga bir marta GitHub’dan soʻraydi. Qurilmalaringiz haqida hech narsa yuborilmaydi"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Yangi versiya chiqqanda xabar berish. Soatiga bir marta GitHub’dan soʻraydi. Qurilmalaringiz haqida hech narsa yuborilmaydi"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3387,6 +3407,21 @@ msgstr "Qurilmadan juftlikni uzish"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} dan juftlik uzildi."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Eng soʻnggi versiya"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Eng soʻnggi versiya: {version} eng soʻnggi versiya"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} mavjud"
 
 # Machine translation.
 #: src/l10n/help.rs

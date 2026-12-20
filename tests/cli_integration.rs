@@ -1896,6 +1896,34 @@ fn test_status_tells_of_a_newer_version() {
     }
 }
 
+#[test]
+fn test_check_for_updates_says_what_github_answered() {
+    let check = |status: u16, update: serde_json::Value| {
+        let server = MockServer::start(move |line, _| {
+            assert_eq!(
+                line.trim_end_matches(" HTTP/1.1"),
+                "POST /api/v1/computer/check-for-updates"
+            );
+            let checked = serde_json::json!({ "version": "9.0.0", "update": update, "checked_at": "2026-12-19T20:00:00Z" });
+            (status, envelope(checked))
+        });
+        let mut out = Vec::new();
+        let result = execute(&server.client(), &Command::CheckForUpdates, false, &mut out);
+        (result, String::from_utf8(out).expect("utf8"))
+    };
+    let (result, out) = check(200, newer());
+    result.expect("answered");
+    assert_eq!(
+        out,
+        "Rust Connect 9.1.0 is available: https://example.org/v9.1.0\n"
+    );
+    let (result, out) = check(200, serde_json::Value::Null);
+    result.expect("answered");
+    assert_eq!(out, "Up to date: 9.0.0 is the latest version\n");
+    let (result, out) = check(503, serde_json::Value::Null);
+    assert!(result.is_err() && out.is_empty(), "{out}");
+}
+
 /// `rust-connect id` against a daemon behind https, whose certificate the
 /// system trusts or not.
 fn id_over_https(is_trusted: bool) -> std::process::Output {

@@ -24,6 +24,7 @@ rust-connect devices            # Table: ID, name, type, state, paired at
 rust-connect id                 # This computer's own id
 rust-connect search             # Announce this computer again
 rust-connect found              # Stop this computer ringing for a device
+rust-connect check-for-updates  # Ask GitHub now whether there is a newer version
 rust-connect computer           # Its name, type, id, and who can find it
                                 # --name "Desk", --visible on|off,
                                 # --add-address / --remove-address: also

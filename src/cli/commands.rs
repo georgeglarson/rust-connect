@@ -29,7 +29,7 @@ use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 use crate::services::browsers::Folders;
 use crate::services::finding::{Computer, ComputerChange};
 use crate::services::shortcuts::ShortcutsState;
-use crate::services::update_check::Update;
+use crate::services::update_check::{Checked, Update};
 pub(super) use device::special_keys;
 
 /// Android closes its pairing window after ~30s; poll a little past it.
@@ -109,6 +109,7 @@ pub fn execute(
         Command::Id => cmd_id(client, json, out),
         Command::Search => cmd_search(client, json, out),
         Command::Found => cmd_found(client, json, out),
+        Command::CheckForUpdates => cmd_check_for_updates(client, json, out),
         Command::Computer {
             name,
             visible,
@@ -395,6 +396,24 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
         writeln!(out, "{}", update_line(&update))?;
     }
     Ok(())
+}
+
+fn cmd_check_for_updates(
+    client: &ApiClient,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), CliError> {
+    let body = client.post_empty("/api/v1/computer/check-for-updates")?;
+    let checked: Checked = serde_json::from_value(envelope_data(&body)?)
+        .map_err(|e| CliError::Api(format!("unexpected reply from daemon: {e}")))?;
+    let words = match &checked.update {
+        Some(update) => update_line(update),
+        None => tr!(
+            "Up to date: {version} is the latest version",
+            version = checked.version
+        ),
+    };
+    say(json, &body, &words, out)
 }
 
 fn update_line(update: &Update) -> String {

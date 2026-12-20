@@ -247,6 +247,11 @@ msgid "Arguments"
 msgstr "Argumen"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Tanyakan ke GitHub sekarang apakah ada versi yang lebih baru. Tidak ada yang diunduh atau dipasang"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Tanya lagi"
@@ -303,8 +308,8 @@ msgstr "Bertanya pada telepon…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Bertanya ke GitHub sekali sehari. Tidak ada apa pun tentang peranti Anda yang dikirim."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Bertanya ke GitHub sekali setiap jam. Tidak ada apa pun tentang peranti Anda yang dikirim."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -456,6 +461,21 @@ msgstr "Ubah di peranti"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Mengecas ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Periksa pembaruan"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Diperiksa pukul {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Memeriksa…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2353,8 +2373,8 @@ msgstr "Beri tahu bila ada versi baru"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Beri tahu bila ada versi baru. Bertanya ke GitHub sekali sehari. Tidak ada apa pun tentang peranti Anda yang dikirim"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Beri tahu bila ada versi baru. Bertanya ke GitHub sekali setiap jam. Tidak ada apa pun tentang peranti Anda yang dikirim"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3379,6 +3399,21 @@ msgstr "Leraikan peranti"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} tidak lagi tersanding."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Sudah terbaru"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Sudah terbaru: {version} adalah versi terbaru"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} tersedia"
 
 # Machine translation.
 #: src/l10n/help.rs

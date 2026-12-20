@@ -244,6 +244,11 @@ msgid "Arguments"
 msgstr "வாதங்கள்"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "புதிய பதிப்பு உள்ளதா என்று GitHub-இடம் இப்போது கேள். எதுவும் பதிவிறக்கப்படாது, நிறுவப்படாது"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "மீண்டும் கேடு"
@@ -300,8 +305,8 @@ msgstr "தொலைபேசியிடம் கேட்கின்றத�
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "நாளுக்கு ஒரு முறை GitHub-இடம் கேட்கிறது. உங்கள் சாதனங்களைப் பற்றி எதுவும் அனுப்பப்படாது."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "மணிக்கு ஒரு முறை GitHub-இடம் கேட்கிறது. உங்கள் சாதனங்களைப் பற்றி எதுவும் அனுப்பப்படாது."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -454,6 +459,21 @@ msgstr "அவற்றைச் சாதனத்தில் மாற்ற�
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "ஆற்றல் ஏறுகிறது ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "புதுப்பிப்புகளைச் சரிபார்"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "சரிபார்த்த நேரம்: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "சரிபார்க்கிறது…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2354,8 +2374,8 @@ msgstr "புதிய பதிப்பு இருக்கும்போ�
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "புதிய பதிப்பு இருக்கும்போது தெரிவி. நாளுக்கு ஒரு முறை GitHub-இடம் கேட்கிறது. உங்கள் சாதனங்களைப் பற்றி எதுவும் அனுப்பப்படாது"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "புதிய பதிப்பு இருக்கும்போது தெரிவி. மணிக்கு ஒரு முறை GitHub-இடம் கேட்கிறது. உங்கள் சாதனங்களைப் பற்றி எதுவும் அனுப்பப்படாது"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3381,6 +3401,21 @@ msgstr "ஒரு சாதனத்தின் இணைப்பைத் த
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id}-இன் இணைப்பு துண்டிக்கப்பட்டது."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "புதுப்பித்த நிலையில் உள்ளது"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "புதுப்பித்த நிலையில் உள்ளது: {version} சமீபத்திய பதிப்பு"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} கிடைக்கிறது"
 
 # Machine translation.
 #: src/l10n/help.rs

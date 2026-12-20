@@ -245,7 +245,9 @@ test('the touchpad says its two sentences as one centred block, the second under
 
 test('what the sidebar has after the device list is one block, last in the sidebar, with no doubled gap once moved', () => {
   assert.match(markup, /<div id="device-list">Loading\.\.\.<\/div>\s*(?:<!--[^>]*-->\s*)?<div id="sidebar-more">\s*<details id="computer"/);
-  assert.match(markup, /<\/details>\s*<\/div>\s*<\/div>\s*<div class="main">/);
+  // Last in it, at the bottom of the window also when the rest is short.
+  assert.match(markup, /<\/details>\s*<div class="update-check">(?:(?!<\/?div)[\s\S])*<\/div>\s*<\/div>\s*<\/div>\s*<div class="main">/);
+  assert.equal(declared('.update-check')['margin-top'], 'auto');
   // Its own top margin would double the gap its border already makes.
   assert.equal(narrow('.layout > #sidebar-more > :first-child')['margin-top'], '0');
 });

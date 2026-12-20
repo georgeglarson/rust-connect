@@ -95,6 +95,9 @@ pub enum Command {
     Search,
     /// Stop this computer ringing for a device that looks for it
     Found,
+    /// Ask GitHub now whether there is a newer version. Nothing is
+    /// downloaded or installed
+    CheckForUpdates,
     /// Show or change this computer's name, who can find it, and where else
     /// it announces itself
     Computer {
@@ -153,7 +156,7 @@ pub enum Command {
             value_parser = on_off()
         )]
         browser: Option<bool>,
-        /// Say when there is a new version. Asks GitHub once a day. Nothing
+        /// Say when there is a new version. Asks GitHub once an hour. Nothing
         /// about your devices is sent
         #[arg(
             long,

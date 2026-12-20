@@ -30,6 +30,7 @@ These are the ones to start with:
 GET    /api/v1/health                       Whether it runs, and which build; no key needed
 GET    /api/v1/events                       What happens, as it happens (below)
 GET    /api/v1/computer                     This computer: name, type, port, who can find it
+POST   /api/v1/computer/check-for-updates   Ask GitHub now for a newer version
 GET    /api/v1/devices                      Devices: found, connected, paired
 POST   /api/v1/devices/{device_id}/pair     Pair
 GET    /api/v1/devices/{device_id}/plugins  Every plugin, and whether it is on

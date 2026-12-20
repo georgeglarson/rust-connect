@@ -244,6 +244,11 @@ msgid "Arguments"
 msgstr "Argumenti"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Pitaj GitHub sada postoji li novija verzija. Ništa se ne preuzima niti instalira"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Pitaj ponovo"
@@ -300,8 +305,8 @@ msgstr "Pitam telefon…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Pita GitHub jednom dnevno. Ne šalje se ništa o vašim uređajima."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Pita GitHub jednom na sat. Ne šalje se ništa o vašim uređajima."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "Promijeni ih na uređaju"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Punjenje ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Provjeri ažuriranja"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Provjereno u {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Provjeravam…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2383,8 +2403,8 @@ msgstr "Javi kada postoji nova verzija"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Javi kada postoji nova verzija. Pita GitHub jednom dnevno. Ne šalje se ništa o vašim uređajima"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Javi kada postoji nova verzija. Pita GitHub jednom na sat. Ne šalje se ništa o vašim uređajima"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3419,6 +3439,21 @@ msgstr "Razdvojiti uređaj"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Uređaj {device_id} je razdvojen."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Ažurno"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Ažurno: {version} je najnovija verzija"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "Dostupna je {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

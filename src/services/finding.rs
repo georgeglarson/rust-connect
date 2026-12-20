@@ -29,7 +29,7 @@ use crate::protocol::udp_unicast::unicast_identity;
 use crate::protocol::PairState;
 use crate::services::device_settings::readable_file;
 use crate::services::shortcuts::Shortcuts;
-use crate::services::update_check::Update;
+use crate::services::update_check::{Asking, Update};
 use crate::utils::errors::{Error, Result};
 
 /// How often a paired device that is away is told we are here.
@@ -67,7 +67,10 @@ pub struct Finding {
     bluetooth_problem: std::sync::Mutex<Option<String>>,
     update_check: tokio::sync::watch::Sender<bool>,
     /// A newer version of this program, if there is one.
-    update: std::sync::Mutex<Option<Update>>,
+    /// With it, when GitHub last said which version is the latest.
+    update: std::sync::Mutex<(Option<Update>, Option<jiff::Timestamp>)>,
+    /// To who does the checks, for one at once.
+    pub(crate) checker: OnceLock<tokio::sync::mpsc::Sender<Asking>>,
     /// Told each time something set for this computer was changed.
     pub(crate) changed: tokio::sync::watch::Sender<()>,
 }
@@ -99,12 +102,16 @@ pub struct Computer {
     /// Whether the GSConnect extension of a browser sends pages with this
     /// daemon.
     pub browser: bool,
-    /// Whether GitHub is asked once a day for a new version of this program.
+    /// Whether GitHub is asked once an hour for a new version of this program.
     // A daemon from before an update does not say.
     #[serde(default)]
     pub update_check: bool,
     /// The newer version there is.
     pub update: Option<Update>,
+    /// When GitHub last said which version is the latest. Not while the
+    /// check is turned off.
+    #[serde(default)]
+    pub update_checked: Option<jiff::Timestamp>,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
     /// The port devices connect to.
@@ -151,7 +158,7 @@ pub struct ComputerChange {
     /// this daemon.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser: Option<bool>,
-    /// Ask GitHub once a day for a new version of this program, and say so
+    /// Ask GitHub once an hour for a new version of this program, and say so
     /// if there is one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update_check: Option<bool>,
@@ -174,6 +181,7 @@ impl Finding {
             bluetooth_problem: std::sync::Mutex::default(),
             update_check: tokio::sync::watch::Sender::new(settings.get().update_check),
             update: std::sync::Mutex::default(),
+            checker: OnceLock::new(),
             looking: tokio::sync::Notify::new(),
             changed: tokio::sync::watch::Sender::new(()),
             settings,
@@ -239,15 +247,16 @@ impl Finding {
         self.update_check.subscribe()
     }
 
-    pub(crate) fn set_update(&self, update: Option<Update>) {
+    pub(crate) fn set_update(&self, update: Option<Update>, checked: Option<jiff::Timestamp>) {
         let mut now = self.update.lock().unwrap_or_else(|e| e.into_inner());
-        if *now != update {
-            *now = update;
+        let is_news = now.0 != update;
+        *now = (update, checked);
+        if is_news {
             self.changed.send_replace(());
         }
     }
 
-    pub(crate) fn update(&self) -> Option<Update> {
+    pub(crate) fn update(&self) -> (Option<Update>, Option<jiff::Timestamp>) {
         let update = self.update.lock().unwrap_or_else(|e| e.into_inner());
         update.clone()
     }
@@ -264,6 +273,10 @@ impl Finding {
 pub fn computer(state: &AppState) -> Result<Computer> {
     let identity = own_identity(state)?;
     let settings = state.finding.settings.get();
+    let (update, update_checked) = match settings.update_check {
+        true => state.finding.update(),
+        false => (None, None),
+    };
     Ok(Computer {
         id: identity.device_id,
         name: identity.device_name,
@@ -277,7 +290,8 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         bluetooth_problem: state.finding.bluetooth_problem(),
         browser: super::browsers::is_on(&state.settings),
         update_check: settings.update_check,
-        update: state.finding.update().filter(|_| settings.update_check),
+        update,
+        update_checked,
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),

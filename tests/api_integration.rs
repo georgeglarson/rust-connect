@@ -1653,6 +1653,9 @@ async fn this_computer_is_renamed_hidden_and_searched_from() {
     let off = ask("PUT", "/api/v1/computer", r#"{"browser":false}"#).await;
     assert_eq!(off.1["browser"], false);
 
+    // No test has who does the checks.
+    let check = ask("POST", "/api/v1/computer/check-for-updates", "").await;
+    assert_eq!(check.0, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(off.1["update_check"], true, "on unless it is turned off");
     let off = ask("PUT", "/api/v1/computer", r#"{"update_check":false}"#).await;
     assert_eq!(off.1["update_check"], false);

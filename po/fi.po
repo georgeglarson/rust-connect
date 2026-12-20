@@ -245,6 +245,11 @@ msgid "Arguments"
 msgstr "Argumentit"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Kysy GitHubilta nyt, onko uudempaa versiota. Mitään ei ladata eikä asenneta"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Kysy uudelleen"
@@ -301,8 +306,8 @@ msgstr "Kysytään puhelimelta…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Kysyy GitHubilta kerran päivässä. Laitteistasi ei lähetetä mitään."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Kysyy GitHubilta kerran tunnissa. Laitteistasi ei lähetetä mitään."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -453,6 +458,21 @@ msgstr "Vaihda ne laitteella"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Latautuu ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Tarkista päivitykset"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Tarkistettu klo {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Tarkistetaan…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2340,8 +2360,8 @@ msgstr "Ilmoita, kun uusi versio on saatavilla"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Ilmoita, kun uusi versio on saatavilla. Kysyy GitHubilta kerran päivässä. Laitteistasi ei lähetetä mitään"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Ilmoita, kun uusi versio on saatavilla. Kysyy GitHubilta kerran tunnissa. Laitteistasi ei lähetetä mitään"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3365,6 +3385,21 @@ msgstr "Pura laitteen paritus"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Paritus purettu laitteesta {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Ajan tasalla"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Ajan tasalla: {version} on uusin versio"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} on saatavilla"
 
 # Machine translation.
 #: src/l10n/help.rs

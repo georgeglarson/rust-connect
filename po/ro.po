@@ -244,6 +244,11 @@ msgid "Arguments"
 msgstr "Argumente"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Întreabă acum GitHub dacă există o versiune mai nouă. Nu se descarcă și nu se instalează nimic"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Întrebă din nou"
@@ -300,8 +305,8 @@ msgstr "Se întreabă telefonul…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Întreabă GitHub o dată pe zi. Nu se trimite nimic despre dispozitivele dumneavoastră."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Întreabă GitHub o dată pe oră. Nu se trimite nimic despre dispozitivele dumneavoastră."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -452,6 +457,21 @@ msgstr "Schimbă-le pe dispozitiv"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Se încarcă ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Caută actualizări"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Verificat la {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Se verifică…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2339,8 +2359,8 @@ msgstr "Anunță când există o versiune nouă"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Anunță când există o versiune nouă. Întreabă GitHub o dată pe zi. Nu se trimite nimic despre dispozitivele dumneavoastră"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Anunță când există o versiune nouă. Întreabă GitHub o dată pe oră. Nu se trimite nimic despre dispozitivele dumneavoastră"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3364,6 +3384,21 @@ msgstr "Dezasociază un dispozitiv"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} a fost disociat."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "La zi"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "La zi: {version} este cea mai recentă versiune"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "{version} available"
+msgstr "{version} este disponibil"
 
 # Machine translation.
 #: src/l10n/help.rs

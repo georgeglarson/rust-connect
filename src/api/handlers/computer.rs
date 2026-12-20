@@ -13,6 +13,8 @@ use crate::api::extractors::{api_err, ApiJson};
 use crate::api::types::{ApiError, ApiResponse};
 use crate::app::AppState;
 use crate::services::finding::{self, Computer, ComputerChange};
+use crate::services::update_check::{self, Checked};
+use crate::utils::errors::ErrorCode;
 
 type Answer = Result<Json<ApiResponse<Computer>>, (StatusCode, Json<ApiError>)>;
 
@@ -81,6 +83,28 @@ pub async fn computer_found(State(state): State<Arc<AppState>>) -> Answer {
     state.plugins.findthisdevice.stop();
     let computer = finding::computer(&state).map_err(api_err)?;
     Ok(Json(ApiResponse::ok(computer)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/computer/check-for-updates",
+    tag = "computer",
+    responses(
+        (status = 200, description = "Asked GitHub just now, also when the hourly check is turned off. `update` is the newer version there is, or null when this is the latest. Nothing is downloaded or installed", body = ApiResponse<Checked>),
+        (status = 401, description = "Unauthorized", body = ApiError),
+        (status = 503, description = "GitHub did not say what the latest version is", body = ApiError)
+    ),
+    security(("api_key" = []))
+)]
+pub async fn check_for_updates(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<ApiResponse<Checked>>, (StatusCode, Json<ApiError>)> {
+    let checked = update_check::check_now(&state).await;
+    let checked = checked.map_err(|why| {
+        let error = ApiError::new(ErrorCode::ServiceUnavailable, why.to_string());
+        (StatusCode::SERVICE_UNAVAILABLE, Json(error))
+    })?;
+    Ok(Json(ApiResponse::ok(checked)))
 }
 
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
