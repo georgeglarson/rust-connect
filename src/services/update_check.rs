@@ -22,7 +22,6 @@ use crate::plugins::share::{UrlOpener, XdgOpenUrlOpener};
 /// has the version in its address. Drafts and test releases are not among
 /// them.
 const LATEST: &str = "https://github.com/georgeglarson/rust-connect/releases/latest";
-const RELEASE: &str = "https://github.com/georgeglarson/rust-connect/releases/tag/v";
 /// What stands before the version in such an address.
 const TAG: &str = "/releases/tag/v";
 
@@ -46,7 +45,7 @@ const OPEN: &str = "open";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct Update {
     pub version: String,
-    /// The page that says what is new in it.
+    /// The page of the latest release, also when that is a newer one by now.
     pub url: String,
 }
 
@@ -274,7 +273,7 @@ impl Checker {
             .filter(|latest| *latest > self.ours)
             .map(|latest| Update {
                 version: latest.to_string(),
-                url: format!("{RELEASE}{latest}"),
+                url: LATEST.into(),
             });
         let finding = &self.state.finding;
         finding.set_update(update.clone(), self.kept.answered);
@@ -498,8 +497,9 @@ mod tests {
 
         let update = Update {
             version: "1.10.0".into(),
-            // Never the address that was sent.
-            url: format!("{RELEASE}1.10.0"),
+            // Never the address that was sent, nor that of this one version:
+            // there may be a newer one by the time somebody opens it.
+            url: LATEST.into(),
         };
         assert_eq!(rig.update(), Some(update.clone()));
         let popup = rig.desktop.popup(1).await;
