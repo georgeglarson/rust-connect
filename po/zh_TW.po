@@ -3407,8 +3407,8 @@ msgstr "已是最新版本：{version} 是最新版本"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "有可用更新"
+msgid "{version} available"
+msgstr "{version} 已推出"
 
 # Machine translation.
 #: src/l10n/help.rs

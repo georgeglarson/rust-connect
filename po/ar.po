@@ -3398,8 +3398,8 @@ msgstr "محدَّث: {version} هو أحدث إصدار"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "يتوفر تحديث"
+msgid "{version} available"
+msgstr "{version} متاح"
 
 # Machine translation.
 #: src/l10n/help.rs

@@ -3431,8 +3431,8 @@ msgstr "به‌روز است: {version} تازه‌ترین نسخه است"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "به‌روزرسانی در دسترس"
+msgid "{version} available"
+msgstr "{version} در دسترس است"
 
 # Machine translation.
 #: src/l10n/help.rs

@@ -3398,8 +3398,8 @@ msgstr "Güncel: {version} en son sürüm"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Güncelleme var"
+msgid "{version} available"
+msgstr "{version} kullanılabilir"
 
 # Machine translation.
 #: src/l10n/help.rs

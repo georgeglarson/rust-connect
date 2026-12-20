@@ -3421,8 +3421,8 @@ msgstr "Actualitzat: {version} és l'última versió"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Actualització disponible"
+msgid "{version} available"
+msgstr "{version} està disponible"
 
 # Machine translation.
 #: src/l10n/help.rs

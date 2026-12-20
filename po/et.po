@@ -3411,8 +3411,8 @@ msgstr "Ajakohane: {version} on uusim versioon"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Uuendus on saadaval"
+msgid "{version} available"
+msgstr "{version} on saadaval"
 
 # Machine translation.
 #: src/l10n/help.rs

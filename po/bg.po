@@ -3400,8 +3400,8 @@ msgstr "Актуална версия: {version} е последната вер�
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Налично обновление"
+msgid "{version} available"
+msgstr "Налична е {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

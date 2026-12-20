@@ -3419,8 +3419,8 @@ msgstr "Ažurno: {version} je najnovija verzija"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Dostupno ažuriranje"
+msgid "{version} available"
+msgstr "Dostupna je {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

@@ -3397,8 +3397,8 @@ msgstr "Оновлень немає: {version} — остання версія"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Доступне оновлення"
+msgid "{version} available"
+msgstr "Доступна версія {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

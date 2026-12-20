@@ -3420,8 +3420,8 @@ msgstr "Eng soʻnggi versiya: {version} eng soʻnggi versiya"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Yangilanish mavjud"
+msgid "{version} available"
+msgstr "{version} mavjud"
 
 # Machine translation.
 #: src/l10n/help.rs

@@ -3431,8 +3431,8 @@ msgstr "Абнаўленняў няма: {version} — апошняя версі
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Даступна абнаўленне"
+msgid "{version} available"
+msgstr "Даступна версія {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

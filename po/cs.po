@@ -3401,8 +3401,8 @@ msgstr "Aktuální: {version} je nejnovější verze"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Dostupná aktualizace"
+msgid "{version} available"
+msgstr "Je dostupná verze {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

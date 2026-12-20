@@ -1943,7 +1943,7 @@ msgstr ""
 msgid "See and answer the phone's notifications, and read and write its messages"
 msgstr ""
 
-#: src/services/update_check.rs
+#: src/api/ui/index.html src/services/update_check.rs
 msgid "See what is new"
 msgstr ""
 
@@ -2767,10 +2767,6 @@ msgstr ""
 msgid "Up to date: {version} is the latest version"
 msgstr ""
 
-#: src/api/ui/index.html
-msgid "Update available"
-msgstr ""
-
 #: src/l10n/help.rs
 msgid "Usage:"
 msgstr ""
@@ -3521,6 +3517,10 @@ msgstr ""
 
 #: src/api/ui/index.html
 msgid "{used}/{room} in {count} messages"
+msgstr ""
+
+#: src/api/ui/index.html
+msgid "{version} available"
 msgstr ""
 
 #: src/cli/commands/share.rs

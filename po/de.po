@@ -3404,8 +3404,8 @@ msgstr "Aktuell: {version} ist die neueste Version"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Update verfügbar"
+msgid "{version} available"
+msgstr "{version} ist verfügbar"
 
 # Machine translation.
 #: src/l10n/help.rs

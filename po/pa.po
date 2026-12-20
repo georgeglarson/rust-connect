@@ -3429,8 +3429,8 @@ msgstr "ਅੱਪ-ਟੂ-ਡੇਟ ਹੈ: {version} ਸਭ ਤੋਂ ਨਵਾ�
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "ਅੱਪਡੇਟ ਉਪਲਬਧ ਹੈ"
+msgid "{version} available"
+msgstr "{version} ਉਪਲਬਧ ਹੈ"
 
 # Machine translation.
 #: src/l10n/help.rs

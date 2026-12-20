@@ -3419,8 +3419,8 @@ msgstr "最新です: {version} が最新バージョンです"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "更新があります"
+msgid "{version} available"
+msgstr "{version} が利用できます"
 
 # Machine translation.
 #: src/l10n/help.rs

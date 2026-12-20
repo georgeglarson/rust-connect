@@ -3447,8 +3447,8 @@ msgstr "Версияи охирин: {version} версияи охирин ас�
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "Навсозӣ дастрас аст"
+msgid "{version} available"
+msgstr "{version} дастрас аст"
 
 # Machine translation.
 #: src/l10n/help.rs

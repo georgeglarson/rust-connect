@@ -120,8 +120,11 @@
         .sidebar > *, #sidebar-more > * { flex-shrink: 0; }
         .sidebar > #sidebar-more { flex: 1 0 auto; }
         /* At the bottom, also when the rest is short. */
-        .update-check { align-items: center; margin-top: auto; padding-top: 1.5rem; }
+        .update-check { margin-top: auto; padding-top: 1.5rem; }
         .update-check button { padding: 0.3rem 0.6rem; font-size: 0.8rem; }
+        .update-check [data-state=current] { background: var(--ok-wash); color: var(--ok); }
+        .update-check [data-state=newer] { background: var(--accent-wash); color: var(--accent); }
+        .update-check .hint:not(:empty) { margin-top: 0.5rem; }
         .ringing .secondary { color: var(--on-accent); border-color: var(--on-accent); }
         .ringing :focus-visible { outline-color: var(--on-accent); }
         .ringing [role="status"].error { color: var(--on-accent); }
@@ -318,9 +321,9 @@
                         <p id="about" class="muted mt-md"></p>
                         <p class="muted">Free software, GPL 2 or later. It speaks the KDE Connect protocol and is not made by KDE.</p>
                     </details>
-                    <div class="btn-row update-check">
-                        <button id="check-updates" class="secondary" onclick="checkForUpdates()">Check for updates</button>
-                        <span id="update-state" role="status"></span>
+                    <div class="update-check">
+                        <span role="status"><button id="check-updates" class="secondary" onclick="checkForUpdates()">Check for updates</button></span>
+                        <p id="check-updates-failed" class="hint" role="status"></p>
                     </div>
                 </div>
             </div>
@@ -2647,24 +2650,28 @@
             line.replaceChildren(link);
         }
 
-        // "Up to date" or the newer version, and when GitHub said so.
-        function showUpdateState(update, at) {
-            const state = document.getElementById('update-state');
+        // One button says all there is to say: "Check for updates", the answer
+        // to that, or which newer version there is. `asked`: this is the
+        // answer to a press, not a read of what the daemon knows.
+        function showUpdateState(update, at, asked = false) {
+            const button = document.getElementById('check-updates');
             const time = new Date(at);
-            // Never an older answer, nor the last one again in place of
-            // "Checking…" and of why that failed.
-            if (!at || time < state.time || (state.waits && time <= state.time)) return;
-            const shown = `${update?.version} ${at}`;
+            // Nothing in place of "Checking…" but its answer, and never an
+            // older answer. A press is answered whatever the time: the clock
+            // may have been set back.
+            if (!at || (!asked && (button.busy || time < button.time))) return;
+            button.wasAsked ||= asked;
+            Object.assign(button, { time, update });
+            let text = tr('Check for updates');
+            if (update) text = tr('{version} available', { version: update.version });
+            else if (button.wasAsked) text = tr('Up to date');
             // Told once, not with each read of the same.
-            if (!state.waits && state.shown === shown) return;
-            Object.assign(state, { shown, time, waits: false });
-            const badge = document.createElement(update ? 'a' : 'span');
-            badge.className = update ? 'badge connected' : 'badge paired';
-            badge.textContent = update ? tr('Update available') : tr('Up to date');
-            if (update) Object.assign(badge, { href: update.url, target: '_blank', rel: 'noreferrer' });
+            if (button.textContent !== text) button.textContent = text;
+            button.dataset.state = update ? 'newer' : button.wasAsked ? 'current' : '';
             const checked = tr('Checked at {time}', { time: shortTime(time) });
-            badge.title = update ? `${tr('Rust Connect {version} is available', { version: update.version })}\n${checked}` : checked;
-            state.replaceChildren(badge);
+            const press = update ? tr('See what is new') : tr('Check for updates');
+            button.title = press === text ? checked : `${press}\n${checked}`;
+            sayIn('check-updates-failed', '');
         }
 
         // With the date, unless it is today's.
@@ -2675,20 +2682,23 @@
 
         async function checkForUpdates() {
             const button = document.getElementById('check-updates');
-            const state = document.getElementById('update-state');
+            if (button.update) {
+                window.open(button.update.url, '_blank', 'noreferrer');
+                return;
+            }
             // Not disabled: that would take the focus away.
             if (button.busy) return;
             button.busy = true;
-            state.waits = true;
-            sayOn(state, tr('Checking…'));
+            const before = button.textContent;
+            button.textContent = tr('Checking…');
+            sayIn('check-updates-failed', '');
             try {
                 const { data } = await fetchAPI('POST', '/computer/check-for-updates');
-                // Shown whatever its time: the clock may have been set back.
-                Object.assign(state, { shown: null, time: null, waits: false });
-                showUpdateState(data.update, data.checked_at);
+                showUpdateState(data.update, data.checked_at, true);
                 if (document.getElementById('computer-update_check').checked) showUpdate(data.update);
             } catch (e) {
-                sayOn(state, tr(e.message), true);
+                button.textContent = before;
+                sayIn('check-updates-failed', tr(e.message), true);
             } finally {
                 button.busy = false;
             }

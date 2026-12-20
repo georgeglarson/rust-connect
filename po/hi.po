@@ -3453,8 +3453,8 @@ msgstr "अद्यतित है: {version} नवीनतम संस्�
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Update available"
-msgstr "अपडेट उपलब्ध"
+msgid "{version} available"
+msgstr "{version} उपलब्ध है"
 
 # Machine translation.
 #: src/l10n/help.rs
