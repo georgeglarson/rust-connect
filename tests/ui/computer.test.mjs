@@ -463,7 +463,7 @@ test('the button says whether there is a newer version, and when that was asked'
   const badge = () => state.children[0];
   await p.ctx.saveComputer();
   assert.equal(badge().textContent, 'Up to date', 'known from the hourly check');
-  const before = state.children[1].textContent;
+  const before = state.children[2].textContent;
   assert.match(before, /^Checked at \d/);
   const first = badge();
   await p.ctx.saveComputer();
@@ -472,7 +472,7 @@ test('the button says whether there is a newer version, and when that was asked'
   await p.ctx.checkForUpdates();
   assert.deepEqual(p.asked.at(-1), ['POST', '/computer/check-for-updates', null]);
   assert.equal(badge().textContent, 'Up to date');
-  assert.notEqual(state.children[1].textContent, before);
+  assert.notEqual(state.children[2].textContent, before);
 
   answer = { ...answer, update };
   const checking = p.ctx.checkForUpdates();
