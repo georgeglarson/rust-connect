@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Bluetooth could not be turned on: with BlueZ 5.64 or newer, which nearly every system has, `rust-connect computer` said "Bluetooth does not let this program in: UUID already registered".
+
 ## [0.7.0] - 2026-12-19
 
 ### Added

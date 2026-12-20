@@ -78,6 +78,24 @@ async fn two_devices_meet_and_talk_and_move_a_file() {
 }
 
 #[tokio::test]
+async fn two_that_call_each_other_at_once_meet() {
+    let (one, two) = (end(ONE), end(TWO));
+    let (a, b) = wire();
+    let calling = |end: &End, wire| {
+        let cm = end.cm.clone();
+        async move {
+            cm.greet_over_bluetooth(wire, Side::Calling, |_| ready(true))
+                .await
+        }
+    };
+    let both = async { tokio::join!(calling(&one, a), calling(&two, b)) };
+    let met = tokio::time::timeout(Duration::from_secs(10), both).await;
+    let (first, second) = met.expect("each waits for the other");
+    assert_eq!(first.unwrap().0, TWO);
+    assert_eq!(second.unwrap().0, ONE);
+}
+
+#[tokio::test]
 async fn the_link_there_is_stays() {
     let (near, _far, _folder) = live_link_pair(ONE, TWO).await;
     near.set_device_identity(ONE, "A computer");

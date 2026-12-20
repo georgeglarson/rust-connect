@@ -5,7 +5,7 @@
 //! links of them. Only devices paired in the Bluetooth settings take part:
 //! BlueZ lets nobody else connect, and encrypts what is sent.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -59,15 +59,9 @@ trait Device {
     fn connect_profile(&self, uuid: &str) -> zbus::Result<()>;
 }
 
-/// One for each side, or BlueZ would not say which of them a connection is.
-const SIDES: [(Side, &str, &str); 2] = [
-    (Side::Called, "server", "/org/rustconnect/bluetooth/called"),
-    (
-        Side::Calling,
-        "client",
-        "/org/rustconnect/bluetooth/calling",
-    ),
-];
+/// The only one, for both directions: BlueZ refuses a second with the same
+/// service, whatever its role.
+const PROFILE: &str = "/org/rustconnect/bluetooth";
 
 enum News {
     Connected(Side, OwnedObjectPath, OwnedFd),
@@ -76,7 +70,7 @@ enum News {
 }
 
 struct Profile {
-    side: Side,
+    here: Here,
     news: mpsc::Sender<News>,
 }
 
@@ -90,7 +84,14 @@ impl Profile {
         socket: OwnedFd,
         _about: HashMap<String, OwnedVariant>,
     ) {
-        let news = News::Connected(self.side, device, socket);
+        // BlueZ does not say who called. Asked here, as our call is over once
+        // this is answered.
+        let side = if self.here.known().calling.contains(&device) {
+            Side::Calling
+        } else {
+            Side::Called
+        };
+        let news = News::Connected(side, device, socket);
         let _ = self.news.send(news).await;
     }
 
@@ -145,6 +146,8 @@ struct Here(Arc<Mutex<Known>>);
 struct Known {
     /// Cancelled, it is closed.
     open: HashMap<OwnedObjectPath, CancellationToken>,
+    /// Those we call right now.
+    calling: HashSet<OwnedObjectPath>,
     /// Who it was the last time.
     devices: HashMap<OwnedObjectPath, DeviceId>,
 }
@@ -152,6 +155,15 @@ struct Known {
 impl Here {
     fn known(&self) -> std::sync::MutexGuard<'_, Known> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// None while there is another.
+    fn call(&self, path: &OwnedObjectPath) -> Option<Call> {
+        let is_new = self.known().calling.insert(path.clone());
+        is_new.then(|| Call {
+            here: self.clone(),
+            path: path.clone(),
+        })
     }
 
     /// None while there is another.
@@ -192,6 +204,18 @@ impl Here {
     }
 }
 
+/// Its place in [`Known::calling`], for as long as this is kept.
+struct Call {
+    here: Here,
+    path: OwnedObjectPath,
+}
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        self.here.known().calling.remove(&self.path);
+    }
+}
+
 /// Its place in [`Known::open`], for as long as this is kept.
 struct Open {
     here: Here,
@@ -208,12 +232,12 @@ impl Drop for Open {
 /// Until Bluetooth is turned off or the bus is gone.
 async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()> {
     let (news_to, news) = mpsc::channel(8);
-    for (side, _, path) in SIDES {
-        let news = news_to.clone();
-        let profile = Profile { side, news };
-        bus.object_server().at(path, profile).await?;
-    }
     let here = Here::default();
+    let profile = Profile {
+        here: here.clone(),
+        news: news_to,
+    };
+    bus.object_server().at(PROFILE, profile).await?;
     let ended = follow(state, bus, news, &here).await;
     here.close_all();
     // Gone before this returns: turned on again, they are called again.
@@ -225,13 +249,11 @@ async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()
     }
     state.finding.set_bluetooth_problem(None);
     let manager = ProfileManagerProxy::new(bus).await?;
-    for (_, _, path) in SIDES {
-        let path = ObjectPath::try_from(path)?;
-        if let Err(error) = manager.unregister_profile(&path).await {
-            debug!(%error, event = "bluetooth_not_left", "BlueZ had no profile to take back");
-        }
-        bus.object_server().remove::<Profile, _>(path).await?;
+    let path = ObjectPath::try_from(PROFILE)?;
+    if let Err(error) = manager.unregister_profile(&path).await {
+        debug!(%error, event = "bluetooth_not_left", "BlueZ had no profile to take back");
     }
+    bus.object_server().remove::<Profile, _>(path).await?;
     ended
 }
 
@@ -309,25 +331,25 @@ fn problem(state: &AppState, problem: &str) -> bool {
 async fn register(state: &AppState, bus: &zbus::Connection) -> bool {
     let asked = async {
         let manager = ProfileManagerProxy::new(bus).await?;
-        for (_, role, path) in SIDES {
-            let options = HashMap::from([
-                ("Name", Variant::from("KDE Connect")),
-                ("Role", Variant::from(role)),
-                // Any that is free.
-                ("Channel", Variant::from(0u16)),
-                // Which device may do what is asked when it is paired here.
-                ("RequireAuthentication", Variant::from(true)),
-                ("RequireAuthorization", Variant::from(false)),
-            ]);
-            let path = ObjectPath::try_from(path)?;
-            match manager.register_profile(&path, SERVICE, options).await {
-                // From before.
-                Err(zbus::Error::MethodError(name, _, _))
-                    if name.as_str() == "org.bluez.Error.AlreadyExists" => {}
-                registered => registered?,
+        // With no "Role" it is for both directions.
+        let options = HashMap::from([
+            ("Name", Variant::from("KDE Connect")),
+            // Any that is free.
+            ("Channel", Variant::from(0u16)),
+            // Which device may do what is asked when it is paired here.
+            ("RequireAuthentication", Variant::from(true)),
+            ("RequireAuthorization", Variant::from(false)),
+        ]);
+        let path = ObjectPath::try_from(PROFILE)?;
+        match manager.register_profile(&path, SERVICE, options).await {
+            // From before.
+            Err(zbus::Error::MethodError(name, _, _))
+                if name.as_str() == "org.bluez.Error.AlreadyExists" =>
+            {
+                Ok(())
             }
+            registered => registered,
         }
-        zbus::Result::Ok(())
     };
     match asked.await {
         Ok(()) => {
@@ -394,8 +416,12 @@ async fn call_all(state: &Arc<AppState>, bus: &zbus::Connection, here: &Here, lo
         if here.known().open.contains_key(&path) {
             continue;
         }
+        let Some(call) = here.call(&path) else {
+            continue;
+        };
         let bus = bus.clone();
         tokio::spawn(async move {
+            let _call = call;
             let called = async {
                 let device = DeviceProxy::builder(&bus).path(path.clone()).build();
                 device.await?.connect_profile(SERVICE).await
@@ -450,8 +476,11 @@ fn take(state: &Arc<AppState>, here: &Here, side: Side, path: OwnedObjectPath, s
         let cm = &state.connection_manager;
         let greeting = cm.greet_over_bluetooth(socket, side, |identity| {
             let (state, open) = (state.clone(), &open);
-            open.here.remember(&open.path, &identity.device_id);
             async move {
+                let Some(identity) = identity else {
+                    return may_know_us(&state, open).await;
+                };
+                open.here.remember(&open.path, &identity.device_id);
                 let id = &identity.device_id;
                 may_meet(&state, id).await && !is_downgrade(&state, &identity).await
             }
@@ -484,6 +513,15 @@ fn take(state: &Arc<AppState>, here: &Here, side: Side, path: OwnedObjectPath, s
             () = closing => {}
         }
     });
+}
+
+/// Whether this one may learn who we are before it says who it is. Hidden,
+/// only one known from before that may connect.
+async fn may_know_us(state: &AppState, open: &Open) -> bool {
+    match open.here.device_at(&open.path) {
+        Some(device_id) => may_meet(state, &device_id).await,
+        None => state.finding.visible(),
+    }
 }
 
 #[cfg(test)]

@@ -7,14 +7,15 @@ use crate::plugins::desktop_popup::fake::{until, Desktop};
 use crate::protocol::types::Packet;
 use crate::protocol::ConnectionManager;
 use crate::services::finding::{change, computer, ComputerChange};
+use crate::utils::errors::Result;
 use crate::utils::test_support::lone_end;
 
 const PHONE: &str = "/org/bluez/hci0/dev_AA";
 const HEADSET: &str = "/org/bluez/hci0/dev_BB";
 const LAPTOP: &str = "/org/bluez/hci0/dev_CC";
 
-/// Who registered, by role: the bus name and the path.
-type Registered = Arc<Mutex<HashMap<String, (String, OwnedObjectPath)>>>;
+/// Who registered: the bus name and the path.
+type Registered = Arc<Mutex<Option<(String, OwnedObjectPath)>>>;
 
 struct Manager(Registered);
 
@@ -26,19 +27,30 @@ impl Manager {
         uuid: &str,
         options: HashMap<String, OwnedVariant>,
         #[zbus(header)] header: zbus::message::Header<'_>,
-    ) {
+    ) -> zbus::fdo::Result<()> {
         assert_eq!(uuid, SERVICE);
         // BlueZ has no channel without this, and logs a wrong type only.
         assert_eq!(u16::try_from(&options["Channel"]).unwrap(), 0);
-        let role = String::try_from(options["Role"].try_clone().unwrap()).unwrap();
+        // Without it a profile is for both directions.
+        assert!(!options.contains_key("Role"));
         let who = header.sender().unwrap().to_string();
-        self.0.lock().unwrap().insert(role, (who, profile));
+        let mut registered = self.0.lock().unwrap();
+        // BlueZ since 5.64, whatever the role (src/profile.c, register_profile).
+        if registered.is_some() {
+            let why = "UUID already registered".to_string();
+            return Err(zbus::fdo::Error::AccessDenied(why));
+        }
+        *registered = Some((who, profile));
+        Ok(())
     }
 
     fn unregister_profile(&self, profile: OwnedObjectPath) {
-        self.0.lock().unwrap().retain(|_, (_, at)| *at != profile);
+        self.0.lock().unwrap().take_if(|(_, at)| *at == profile);
     }
 }
+
+/// What came of it each time the phone was called.
+type MetUs = Arc<Mutex<Vec<Result<()>>>>;
 
 /// A device that is paired in the Bluetooth settings.
 struct Remote {
@@ -48,17 +60,17 @@ struct Remote {
     services: Vec<String>,
     called: Arc<AtomicUsize>,
     registered: Registered,
+    met_us: MetUs,
 }
 
 /// Give `registered` its end of a new connection, and answer the other.
 async fn connect(
     bus: &zbus::Connection,
     registered: &Registered,
-    role: &str,
     path: &str,
 ) -> tokio::net::UnixStream {
     let (ours, theirs) = UnixStream::pair().unwrap();
-    let (who, at) = registered.lock().unwrap()[role].clone();
+    let (who, at) = registered.lock().unwrap().clone().unwrap();
     let about: HashMap<String, OwnedVariant> = HashMap::new();
     let socket = OwnedFd::from(std::os::fd::OwnedFd::from(theirs));
     let said = (ObjectPath::try_from(path).unwrap(), socket, about);
@@ -87,18 +99,20 @@ impl Remote {
         self.icon
     }
 
-    fn connect_profile(&self, uuid: &str, #[zbus(connection)] bus: &zbus::Connection) {
+    /// Over once the program behind the profile has taken the connection.
+    async fn connect_profile(&self, uuid: &str, #[zbus(connection)] bus: &zbus::Connection) {
         assert_eq!(uuid, SERVICE);
         self.called.fetch_add(1, Ordering::SeqCst);
         if self.path != PHONE {
             return;
         }
         let (cm, registered) = (self.cm.clone(), self.registered.clone());
-        let (bus, path) = (bus.clone(), self.path);
+        let met_us = self.met_us.clone();
+        let socket = connect(bus, &registered, self.path).await;
         tokio::spawn(async move {
-            let socket = connect(&bus, &registered, "client", path).await;
             let met = cm.greet_over_bluetooth(socket, Side::Called, |_| std::future::ready(true));
-            let _ = met.await;
+            let outcome = met.await.map(|_| ());
+            met_us.lock().unwrap().push(outcome);
         });
     }
 }
@@ -106,6 +120,7 @@ impl Remote {
 struct Bluez {
     bus: zbus::Connection,
     registered: Registered,
+    met_us: MetUs,
     phone: Arc<ConnectionManager>,
     phone_called: Arc<AtomicUsize>,
     headset_called: Arc<AtomicUsize>,
@@ -118,6 +133,7 @@ impl Bluez {
     async fn on(desktop: &Desktop) -> Self {
         let bus = desktop.connect().await;
         let registered = Registered::default();
+        let met_us = MetUs::default();
         let (phone, folder) = lone_end(PEER_ID);
         let [phone_called, headset_called, laptop_called] = <[Arc<AtomicUsize>; 3]>::default();
         let sound = "0000110b-0000-1000-8000-00805f9b34fb";
@@ -138,12 +154,14 @@ impl Bluez {
                 services: vec![service.to_uppercase()],
                 called: called.clone(),
                 registered: registered.clone(),
+                met_us: met_us.clone(),
             };
             server.at(path, remote).await.unwrap();
         }
         Self {
             bus,
             registered,
+            met_us,
             phone,
             phone_called,
             headset_called,
@@ -232,7 +250,7 @@ async fn a_device_is_called_and_connected_until_it_is_turned_off() {
     .await;
 
     // BlueZ wants it closed.
-    let (who, at) = bluez.registered.lock().unwrap()["client"].clone();
+    let (who, at) = bluez.registered.lock().unwrap().clone().unwrap();
     let [(_, before)] = cm.over_bluetooth().await.try_into().unwrap();
     let path = ObjectPath::try_from(PHONE).unwrap();
     let profile = Some("org.bluez.Profile1");
@@ -262,7 +280,7 @@ async fn a_device_is_called_and_connected_until_it_is_turned_off() {
 
     turned(&state, false).await;
     serving.await.unwrap().unwrap();
-    assert!(bluez.registered.lock().unwrap().is_empty());
+    assert!(bluez.registered.lock().unwrap().is_none());
     assert!(!cm.is_connected(&phone).await, "still linked");
     assert_eq!(bluez.headset_called.load(Ordering::SeqCst), 0);
     state.shutdown.cancel();
@@ -299,8 +317,8 @@ async fn a_device_that_calls_is_connected_and_one_on_the_network_left_alone() {
     let third = "33333333333333333333333333333333";
     let (other, _folder) = lone_end(third);
     let path = "/org/bluez/hci0/dev_CC";
-    let socket = connect(&bluez.bus, &bluez.registered, "server", path).await;
-    let second = connect(&bluez.bus, &bluez.registered, "server", path).await;
+    let socket = connect(&bluez.bus, &bluez.registered, path).await;
+    let second = connect(&bluez.bus, &bluez.registered, path).await;
     let met = other.greet_over_bluetooth(socket, Side::Calling, |_| std::future::ready(true));
     met.await.unwrap();
     wait_for("a link", async || cm.is_connected(&third.to_string()).await).await;
@@ -333,7 +351,40 @@ async fn hidden_this_computer_meets_no_strangers_over_bluetooth() {
     tokio::time::sleep(CALL_AGAIN * 3).await;
     assert_eq!(called(), 1, "known to be a stranger by now");
     assert!(!cm.is_connected(&PEER_ID.to_string()).await);
+    let met_us = bluez.met_us.lock().unwrap();
+    assert!(
+        matches!(met_us.as_slice(), [Err(_)]),
+        "the stranger was told who we are: {met_us:?}"
+    );
     state.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn one_that_connects_while_it_is_called_was_called() {
+    let (news, mut told) = mpsc::channel(8);
+    let here = Here::default();
+    let profile = Profile {
+        here: here.clone(),
+        news,
+    };
+    let mut side = async |path: &str| {
+        let path = OwnedObjectPath::try_from(path).unwrap();
+        let (_ours, theirs) = UnixStream::pair().unwrap();
+        let socket = OwnedFd::from(std::os::fd::OwnedFd::from(theirs));
+        profile.new_connection(path, socket, HashMap::new()).await;
+        match told.recv().await.unwrap() {
+            News::Connected(side, ..) => side,
+            News::Close(_) => unreachable!(),
+        }
+    };
+    let phone = OwnedObjectPath::try_from(PHONE).unwrap();
+    assert_eq!(side(PHONE).await, Side::Called);
+    let call = here.call(&phone).unwrap();
+    assert!(here.call(&phone).is_none(), "called twice at once");
+    assert_eq!(side(PHONE).await, Side::Calling);
+    assert_eq!(side(LAPTOP).await, Side::Called);
+    drop(call);
+    assert_eq!(side(PHONE).await, Side::Called);
 }
 
 #[tokio::test]
@@ -350,15 +401,69 @@ async fn one_that_has_not_said_who_it_is_goes_as_well_when_it_is_turned_off() {
         async move { serve(&state, &bus).await }
     });
     bluez.runs().await;
-    until(|| bluez.registered.lock().unwrap().len() == 2).await;
+    until(|| bluez.registered.lock().unwrap().is_some()).await;
     let stranger = "/org/bluez/hci0/dev_DD";
-    let mut silent = connect(&bluez.bus, &bluez.registered, "server", stranger).await;
+    let mut silent = connect(&bluez.bus, &bluez.registered, stranger).await;
     turned(&state, false).await;
     serving.await.unwrap().unwrap();
     let mut said = Vec::new();
     let end = tokio::time::timeout(Duration::from_secs(10), silent.read_to_end(&mut said));
     end.await.expect("still open").unwrap();
     state.shutdown.cancel();
+}
+
+/// Who a device is that says nothing may not be known.
+#[tokio::test]
+async fn hidden_this_computer_tells_a_silent_stranger_nothing() {
+    for (visible, stays_so, paired, is_told) in [
+        (true, true, false, true),
+        (true, false, false, false),
+        (false, true, false, false),
+        (false, true, true, true),
+    ] {
+        let (state, _dir) = test_state();
+        state.connection_manager.set_device_identity(OUR_ID, "desk");
+        let set = |visible| ComputerChange {
+            visible: Some(visible),
+            ..ComputerChange::default()
+        };
+        change(&state, set(visible)).await.unwrap();
+        let here = Here::default();
+        let path = OwnedObjectPath::try_from(PHONE).unwrap();
+        if paired {
+            let handle = state.pairing_handler.paired_handle();
+            let now = jiff::Timestamp::now();
+            handle.write().await.insert(PEER_ID.to_string(), now);
+            here.remember(&path, &PEER_ID.to_string());
+        }
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let socket = OwnedFd::from(std::os::fd::OwnedFd::from(theirs));
+        take(&state, &here, Side::Calling, path, socket);
+        ours.set_nonblocking(true).unwrap();
+        let ours = tokio::net::UnixStream::from_std(ours).unwrap();
+        // It waits for us to speak, as one does that calls at the same time.
+        let (silent, _folder) = lone_end(PEER_ID);
+        let met = silent
+            .greet_over_bluetooth(ours, Side::Calling, |who| std::future::ready(who.is_some()));
+        // Four times as long as two that call each other wait.
+        let met = tokio::time::timeout(Duration::from_secs(2), met);
+        let hide = async {
+            if !stays_so {
+                // Once the call is under way, and with its wait standing still.
+                tokio::task::yield_now().await;
+                tokio::time::pause();
+                change(&state, set(!visible)).await.unwrap();
+                tokio::time::resume();
+            }
+        };
+        let (met, ()) = tokio::join!(met, hide);
+        let told = matches!(&met, Ok(Ok((device_id, ..))) if device_id == OUR_ID);
+        assert_eq!(
+            told, is_told,
+            "visible: {visible}, stays so: {stays_so}, paired: {paired}"
+        );
+        state.shutdown.cancel();
+    }
 }
 
 /// BlueZ is there, but refuses.

@@ -7,6 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
@@ -26,6 +27,11 @@ use crate::utils::errors::{Error, Result};
 const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
 const END: &str = "-----END CERTIFICATE-----";
 
+/// How long the called side may take to introduce itself before the calling
+/// one does. Two that call each other at once each take themselves for the
+/// calling one, and would wait for good.
+const BOTH_WAIT: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5000 });
+
 /// The side that was called introduces itself first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
@@ -36,24 +42,41 @@ pub(crate) enum Side {
 impl ConnectionManager {
     /// Like [`Self::accept_incoming_if`] and [`Self::connect_to_device`],
     /// with a device that `admits` lets in. One that has a link already
-    /// keeps that one.
+    /// keeps that one. Asked about nobody, `admits` says whether a device we
+    /// called may learn who we are before it has said who it is.
     pub(crate) async fn greet_over_bluetooth<A: std::future::Future<Output = bool>>(
         &self,
         socket: impl Duplex + 'static,
         side: Side,
-        admits: impl FnOnce(Identity) -> A,
+        admits: impl Fn(Option<Identity>) -> A,
     ) -> Result<(DeviceId, Identity, u64)> {
         let own = self.introduction()?;
         let (channels, packets) = Channels::over(socket);
         let (read_half, mut write_half) = halves(packets);
         let mut reader = BufReader::new(read_half);
-        if side == Side::Called {
+        let mut is_introduced = side == Side::Called;
+        if is_introduced {
             write_half.write_all(&own).await?;
             write_half.flush().await?;
         }
 
         let mut line = Vec::new();
-        if read_line_bounded(&mut reader, &mut line, MAX_PACKET_SIZE).await? == 0 {
+        let heard = {
+            let hearing = read_line_bounded(&mut reader, &mut line, MAX_PACKET_SIZE);
+            tokio::pin!(hearing);
+            tokio::select! {
+                heard = &mut hearing => heard,
+                () = tokio::time::sleep(BOTH_WAIT), if side == Side::Calling => {
+                    if admits(None).await {
+                        write_half.write_all(&own).await?;
+                        write_half.flush().await?;
+                        is_introduced = true;
+                    }
+                    hearing.await
+                }
+            }
+        };
+        if heard? == 0 {
             return Err(Error::ConnectionError("It said nothing".to_string()));
         }
         let packet = PacketSerializer::deserialize(&line)?;
@@ -74,13 +97,13 @@ impl ConnectionManager {
         }
         self.cert_manager
             .verify_peer_certificate(&device_id, &certificate)?;
-        if !admits(identity.clone()).await {
+        if !admits(Some(identity.clone())).await {
             return Err(Error::ConnectionError(format!(
                 "Not letting {device_id} in"
             )));
         }
 
-        if side == Side::Calling {
+        if !is_introduced {
             write_half.write_all(&own).await?;
             write_half.flush().await?;
         }
