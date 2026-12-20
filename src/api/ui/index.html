@@ -2399,7 +2399,7 @@
             showShortcuts(computer.shortcuts);
             showWays(computer);
             showUpdate(computer.update);
-            if (computer.update_checked) showUpdateState(computer.update, computer.update_checked);
+            showUpdateState(computer.update, computer.update_checked);
             const alerts = document.getElementById('computer-alerts');
             const rows = [...alerts.children];
             for (const row of rows) if (!(row.kind in computer.alerts)) row.remove();
@@ -2616,7 +2616,9 @@
             const { data } = await fetchAPI('GET', '/computer');
             // An event since then knows better.
             if (turn === ringingSeq) showRinging(data.ringing_for);
-            if (updateTurn === updateSeq) showUpdate(data.update);
+            if (updateTurn !== updateSeq) return;
+            showUpdate(data.update);
+            showUpdateState(data.update, data.update_checked);
         }
 
         // Counts what was shown: an answer from before it is old.
@@ -2640,18 +2642,28 @@
         // "Up to date" or the newer version, and when GitHub said so.
         function showUpdateState(update, at) {
             const state = document.getElementById('update-state');
+            const time = new Date(at);
+            // Never an older answer, nor the last one again in place of
+            // "Checking…" and of why that failed.
+            if (!at || time < state.time || (state.waits && time <= state.time)) return;
             const shown = `${update?.version} ${at}`;
             // Told once, not with each read of the same.
-            if (state.shown === shown) return;
-            state.shown = shown;
+            if (!state.waits && state.shown === shown) return;
+            Object.assign(state, { shown, time, waits: false });
             const badge = document.createElement(update ? 'a' : 'span');
             badge.className = update ? 'badge connected' : 'badge paired';
             badge.textContent = update ? tr('Update available: {version}', { version: update.version }) : tr('Up to date');
             if (update) Object.assign(badge, { href: update.url, target: '_blank', rel: 'noreferrer' });
             const when = document.createElement('span');
             when.className = 'hint';
-            when.textContent = tr('Checked at {time}', { time: new Date(at).toLocaleTimeString([], { timeStyle: 'short' }) });
+            when.textContent = tr('Checked at {time}', { time: shortTime(time) });
             state.replaceChildren(badge, ' ', when);
+        }
+
+        // With the date, unless it is today's.
+        function shortTime(time) {
+            const isToday = time.toDateString() === new Date().toDateString();
+            return time.toLocaleString([], { timeStyle: 'short', ...(isToday ? {} : { dateStyle: 'medium' }) });
         }
 
         async function checkForUpdates() {
@@ -2660,11 +2672,13 @@
             // Not disabled: that would take the focus away.
             if (button.busy) return;
             button.busy = true;
-            state.shown = null;
+            state.waits = true;
             sayOn(state, tr('Checking…'));
             try {
                 const { data } = await fetchAPI('POST', '/computer/check-for-updates');
+                Object.assign(state, { shown: null, waits: false });
                 showUpdateState(data.update, data.checked_at);
+                if (document.getElementById('computer-update_check').checked) showUpdate(data.update);
             } catch (e) {
                 sayOn(state, tr(e.message), true);
             } finally {

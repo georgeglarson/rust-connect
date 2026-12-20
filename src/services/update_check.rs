@@ -31,8 +31,9 @@ const TAG: &str = "/releases/tag/v";
 const FIRST: Duration = Duration::from_secs(60);
 const AN_HOUR: Duration = Duration::from_secs(60 * 60);
 /// A network that swallows everything gives no answer at all. Shorter than
-/// the 30 seconds the web page waits for the daemon.
-const NO_ANSWER: Duration = Duration::from_secs(15);
+/// the 30 seconds the web page and the command line wait for the daemon, also
+/// when one check has to wait for another to end.
+const NO_ANSWER: Duration = Duration::from_secs(10);
 
 /// Shown to the user.
 const NOT_REACHED: &str = "GitHub did not say what the latest version is. Try again later.";
@@ -181,11 +182,18 @@ impl Checker {
             tokio::select! {
                 () = shutdown.cancelled() => return,
                 Some(asking) = asked.recv() => {
+                    // One check for all who wait.
+                    let mut waiting = vec![asking];
+                    while let Ok(asking) = asked.try_recv() {
+                        waiting.push(asking);
+                    }
                     let found = tokio::select! {
                         () = shutdown.cancelled() => return,
                         found = self.check_for_the_user() => found,
                     };
-                    let _ = asking.send(found);
+                    for asking in waiting {
+                        let _ = asking.send(found.clone());
+                    }
                     continue;
                 }
                 // Turned on, it asks at once.
@@ -445,7 +453,7 @@ mod tests {
         }
 
         fn update(&self) -> Option<Update> {
-            self.state.finding.update()
+            self.state.finding.update().0
         }
 
         async fn turn(&self, on: bool) {
@@ -588,6 +596,15 @@ mod tests {
         let now = computer(&rig.state).expect("computer");
         assert_eq!((now.update, now.update_checked), (None, None), "off");
 
+        // One check for those who ask at the same time.
+        let together = tokio::join!(
+            check_now(&rig.state),
+            check_now(&rig.state),
+            check_now(&rig.state)
+        );
+        assert!(together.0.is_ok() && together.1.is_ok() && together.2.is_ok());
+        assert_eq!(site.asked().len(), 4);
+
         // Nothing is made up when there is no answer, and nothing forgotten.
         *site.answer.lock().expect("lock") = String::new();
         assert_eq!(check_now(&rig.state).await, Err(NOT_REACHED));
@@ -596,7 +613,7 @@ mod tests {
         assert_eq!(now.update.expect("known").version, "1.3.1");
         assert!(now.update_checked.is_some());
         // Who asked has seen it.
-        until(|| site.asked().len() == 5).await;
+        until(|| site.asked().len() == 6).await;
         assert!(check_now(&rig.state).await.is_err());
         assert_eq!(rig.desktop.count(), 0);
         rig.state.shutdown.cancel();

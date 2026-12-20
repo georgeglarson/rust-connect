@@ -67,9 +67,8 @@ pub struct Finding {
     bluetooth_problem: std::sync::Mutex<Option<String>>,
     update_check: tokio::sync::watch::Sender<bool>,
     /// A newer version of this program, if there is one.
-    update: std::sync::Mutex<Option<Update>>,
-    /// When GitHub last said which version is the latest.
-    update_checked: std::sync::Mutex<Option<jiff::Timestamp>>,
+    /// With it, when GitHub last said which version is the latest.
+    update: std::sync::Mutex<(Option<Update>, Option<jiff::Timestamp>)>,
     /// To who does the checks, for one at once.
     pub(crate) checker: OnceLock<tokio::sync::mpsc::Sender<Asking>>,
     /// Told each time something set for this computer was changed.
@@ -182,7 +181,6 @@ impl Finding {
             bluetooth_problem: std::sync::Mutex::default(),
             update_check: tokio::sync::watch::Sender::new(settings.get().update_check),
             update: std::sync::Mutex::default(),
-            update_checked: std::sync::Mutex::default(),
             checker: OnceLock::new(),
             looking: tokio::sync::Notify::new(),
             changed: tokio::sync::watch::Sender::new(()),
@@ -250,25 +248,15 @@ impl Finding {
     }
 
     pub(crate) fn set_update(&self, update: Option<Update>, checked: Option<jiff::Timestamp>) {
-        *self
-            .update_checked
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = checked;
         let mut now = self.update.lock().unwrap_or_else(|e| e.into_inner());
-        if *now != update {
-            *now = update;
+        let is_news = now.0 != update;
+        *now = (update, checked);
+        if is_news {
             self.changed.send_replace(());
         }
     }
 
-    fn update_checked(&self) -> Option<jiff::Timestamp> {
-        *self
-            .update_checked
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-    }
-
-    pub(crate) fn update(&self) -> Option<Update> {
+    pub(crate) fn update(&self) -> (Option<Update>, Option<jiff::Timestamp>) {
         let update = self.update.lock().unwrap_or_else(|e| e.into_inner());
         update.clone()
     }
@@ -285,6 +273,10 @@ impl Finding {
 pub fn computer(state: &AppState) -> Result<Computer> {
     let identity = own_identity(state)?;
     let settings = state.finding.settings.get();
+    let (update, update_checked) = match settings.update_check {
+        true => state.finding.update(),
+        false => (None, None),
+    };
     Ok(Computer {
         id: identity.device_id,
         name: identity.device_name,
@@ -298,8 +290,8 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         bluetooth_problem: state.finding.bluetooth_problem(),
         browser: super::browsers::is_on(&state.settings),
         update_check: settings.update_check,
-        update: state.finding.update().filter(|_| settings.update_check),
-        update_checked: (state.finding.update_checked()).filter(|_| settings.update_check),
+        update,
+        update_checked,
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),

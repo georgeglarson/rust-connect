@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- "Check for updates" under "This computer" on the web page asks at once, also when the hourly check is off, and says "Up to date" or which version is available. On the command line: `rust-connect check-for-updates`. `POST /computer/check-for-updates` does the same, and `GET /computer` has `update_checked`, when GitHub last answered.
+- "Check for updates" under "This computer" on the web page asks at once, also when the hourly check is off, and says "Up to date" or which version is available. On the command line: `rust-connect check-for-updates`. `POST /computer/check-for-updates` does the same, and `GET /computer` has `update_checked`, when GitHub last answered, while the hourly check is on.
 
 ### Changed
 

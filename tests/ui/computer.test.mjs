@@ -493,6 +493,53 @@ test('the button says whether there is a newer version, and when that was asked'
   assert.equal(badge().textContent, 'Up to date', 'and can be pressed again');
 });
 
+test('an older answer does not replace a newer one, nor that a check failed', async () => {
+  const update = { version: '9.1.0', url: 'https://example.org/v9.1.0' };
+  let held = { update: null, update_checked: '2026-12-19T19:00:00Z' };
+  let answer = { version: '9.0.0', update, checked_at: '2026-12-19T20:00:00Z' };
+  const p = open((method) => {
+    if (method === 'GET') return { ...desk, ...held };
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+  p.ctx.knownDevices = [];
+  const said = () => p.el('update-state').children[0]?.textContent;
+  await p.ctx.saveComputer();
+  p.el('computer-update_check').checked = true;
+  await p.ctx.checkForUpdates();
+  assert.equal(p.el('update').children.length, 1, 'the line on top says so too');
+  await p.ctx.saveComputer();
+  assert.equal(said(), 'Update available: 9.1.0', 'that read was from before');
+
+  // It was installed: the same check, seen from the new version.
+  held = { update: null, update_checked: '2026-12-19T20:00:00Z' };
+  await p.ctx.saveComputer();
+  assert.equal(said(), 'Up to date');
+
+  answer = new Error('no answer');
+  const checking = p.ctx.checkForUpdates();
+  p.ctx.showComputer({ ...desk, ...held });
+  assert.equal(p.el('update-state').textContent, 'Checking…');
+  await checking;
+  await p.ctx.saveComputer();
+  assert.equal(p.el('update-state').textContent, 'no answer');
+  // The next hourly check, as the page asks now and then.
+  held = { update, update_checked: '2026-12-19T21:00:00Z' };
+  await p.ctx.askRinging();
+  assert.equal(said(), 'Update available: 9.1.0');
+});
+
+test('a check that was not today is shown with its date', async () => {
+  let at = new Date();
+  const p = open(() => ({ ...desk, update_checked: at.toISOString() }));
+  const when = () => p.el('update-state').children[2].textContent;
+  await p.ctx.saveComputer();
+  assert.doesNotMatch(when(), new RegExp(String(at.getFullYear())));
+  const q = open(() => ({ ...desk, update_checked: '2025-03-04T12:00:00Z' }));
+  await q.ctx.saveComputer();
+  assert.match(q.el('update-state').children[2].textContent, /2025/);
+});
+
 test('with the hourly check off, the answer to the button stays', async () => {
   const off = { ...desk, update_check: false, update_checked: null };
   const p = open((method) => (method === 'GET' ? off : { version: '9.0.0', update: null, checked_at: '2026-12-19T20:00:00Z' }));
@@ -508,7 +555,7 @@ test('with the hourly check off, the answer to the button stays', async () => {
 function alertsWorld(alert) {
   const w = world();
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
@@ -735,7 +782,7 @@ test('a saved sound file shows what the daemon answered, also where an element h
   w.doc.createElement = (tag) => Object.defineProperty(make(tag), 'part', { get: () => ({ value: '' }), set() {} });
   const alert = { popup: true, sound: true, sound_file: 'a.ogg' };
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerVisit = 0;', w.ctx);
   w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');
