@@ -254,7 +254,10 @@ fn test_the_daemon_sees_the_users_tmp_and_keeps_its_own_files_apart() {
     let emptied = "ExecStartPre=+/usr/bin/rm -rf %C/rust-connect/tmp";
     let made = "ExecStartPre=+/usr/bin/install -d -m 0700 %C/rust-connect %C/rust-connect/tmp";
     let at = |line: &str| service.iter().position(|l| *l == line);
-    assert!(at(emptied).is_some() && at(emptied) < at(made), "{service:?}");
+    assert!(
+        at(emptied).is_some() && at(emptied) < at(made),
+        "{service:?}"
+    );
     let writable = service
         .iter()
         .find_map(|l| l.strip_prefix("ReadWritePaths="))
