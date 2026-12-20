@@ -24,6 +24,7 @@ use crate::device::types::{Device, DeviceState, DeviceType};
         handlers::get_computer,
         handlers::change_computer,
         handlers::computer_found,
+        handlers::check_for_updates,
         handlers::get_report,
         handlers::change_report,
         handlers::get_report_log,

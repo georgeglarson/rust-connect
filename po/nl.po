@@ -246,6 +246,11 @@ msgid "Arguments"
 msgstr "Argumenten"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Nu aan GitHub vragen of er een nieuwere versie is. Er wordt niets gedownload of geïnstalleerd"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Opnieuw vragen"
@@ -302,8 +307,8 @@ msgstr "De telefoon vragen…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Vraagt het eenmaal per dag aan GitHub. Er wordt niets over uw apparaten verzonden."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Vraagt het eenmaal per uur aan GitHub. Er wordt niets over uw apparaten verzonden."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -454,6 +459,21 @@ msgstr "Wijzig ze op het apparaat"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Opladen ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Controleren op updates"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Gecontroleerd om {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Controleren…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2341,8 +2361,8 @@ msgstr "Melden wanneer er een nieuwe versie is"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Melden wanneer er een nieuwe versie is. Vraagt het eenmaal per dag aan GitHub. Er wordt niets over uw apparaten verzonden"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Melden wanneer er een nieuwe versie is. Vraagt het eenmaal per uur aan GitHub. Er wordt niets over uw apparaten verzonden"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3366,6 +3386,21 @@ msgstr "Koppeling met een apparaat ongedaan maken"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Koppeling met {device_id} ongedaan gemaakt."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Up-to-date"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Up-to-date: {version} is de nieuwste versie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Update beschikbaar: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

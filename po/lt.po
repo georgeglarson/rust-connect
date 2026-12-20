@@ -241,6 +241,11 @@ msgid "Arguments"
 msgstr "Argumentai"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Dabar paklausti GitHub, ar yra naujesnė versija. Niekas neatsiunčiama ir neįdiegiama"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Paklausti dar kartą"
@@ -297,8 +302,8 @@ msgstr "Klausiama telefono…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Klausia GitHub kartą per dieną. Apie jūsų įrenginius nieko nesiunčiama."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Klausia GitHub kartą per valandą. Apie jūsų įrenginius nieko nesiunčiama."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -450,6 +455,21 @@ msgstr "Pakeiskite juos įrenginyje"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Įkraunamas ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Tikrinti, ar yra atnaujinimų"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Tikrinta {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Tikrinama…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2339,8 +2359,8 @@ msgstr "Pranešti, kai yra nauja versija"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Pranešti, kai yra nauja versija. Klausia GitHub kartą per dieną. Apie jūsų įrenginius nieko nesiunčiama"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Pranešti, kai yra nauja versija. Klausia GitHub kartą per valandą. Apie jūsų įrenginius nieko nesiunčiama"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3364,6 +3384,21 @@ msgstr "Panaikinti įrenginio suporavimą"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Suporavimas su {device_id} panaikintas."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Naujausia versija"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Naujausia versija: {version} yra naujausia versija"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Yra atnaujinimas: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

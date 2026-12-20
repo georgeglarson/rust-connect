@@ -247,6 +247,11 @@ msgid "Arguments"
 msgstr "Argumenty"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Opýtať sa teraz GitHubu, či existuje novšia verzia. Nič sa nesťahuje ani neinštaluje"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Spýtať sa znova"
@@ -303,8 +308,8 @@ msgstr "Pýtame sa telefónu…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Pýta sa GitHubu raz denne. Nič o vašich zariadeniach sa neposiela."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Pýta sa GitHubu raz za hodinu. Nič o vašich zariadeniach sa neposiela."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "Zmeniť ich na zariadení"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Nabíja sa ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Skontrolovať aktualizácie"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Skontrolované o {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Kontroluje sa…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2342,8 +2362,8 @@ msgstr "Upozorniť na novú verziu"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Upozorniť na novú verziu. Pýta sa GitHubu raz denne. Nič o vašich zariadeniach sa neposiela"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Upozorniť na novú verziu. Pýta sa GitHubu raz za hodinu. Nič o vašich zariadeniach sa neposiela"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3367,6 +3387,21 @@ msgstr "Zrušiť párovanie zariadenia"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Zrušené párovanie {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Aktuálne"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Aktuálne: {version} je najnovšia verzia"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Dostupná aktualizácia: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

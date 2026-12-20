@@ -245,6 +245,11 @@ msgid "Arguments"
 msgstr "Argümanlar"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Daha yeni bir sürüm olup olmadığını şimdi GitHub'a sor. Hiçbir şey indirilmez veya kurulmaz"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Yeniden sor"
@@ -301,8 +306,8 @@ msgstr "Telefon soruluyor…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Günde bir kez GitHub'a sorar. Aygıtlarınız hakkında hiçbir şey gönderilmez."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Saatte bir kez GitHub'a sorar. Aygıtlarınız hakkında hiçbir şey gönderilmez."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -453,6 +458,21 @@ msgstr "Aygıtta değiştirin"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Şarj oluyor ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Güncellemeleri denetle"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Denetlenme saati: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Denetleniyor…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2340,8 +2360,8 @@ msgstr "Yeni sürüm olduğunda haber ver"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Yeni sürüm olduğunda haber ver. Günde bir kez GitHub'a sorar. Aygıtlarınız hakkında hiçbir şey gönderilmez"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Yeni sürüm olduğunda haber ver. Saatte bir kez GitHub'a sorar. Aygıtlarınız hakkında hiçbir şey gönderilmez"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3365,6 +3385,21 @@ msgstr "Bir aygıtın eşleşmesini kaldır"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} ile eşleştirme kaldırıldı."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Güncel"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Güncel: {version} en son sürüm"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Güncelleme var: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

@@ -451,6 +451,58 @@ test('turning the check off sends that alone, and the line goes', async () => {
   assert.equal(p.el('update').children.length, 0);
 });
 
+test('the button says whether there is a newer version, and when that was asked', async () => {
+  const update = { version: '9.1.0', url: 'https://example.org/v9.1.0' };
+  let answer = { version: '9.0.0', update: null, checked_at: '2026-12-19T20:00:00Z' };
+  const p = open((method) => {
+    if (method === 'GET') return { ...desk, update_checked: '2026-12-19T19:00:00Z' };
+    if (answer instanceof Error) throw answer;
+    return answer;
+  });
+  const state = p.el('update-state');
+  const badge = () => state.children[0];
+  await p.ctx.saveComputer();
+  assert.equal(badge().textContent, 'Up to date', 'known from the hourly check');
+  const before = state.children[1].textContent;
+  assert.match(before, /^Checked at \d/);
+  const first = badge();
+  await p.ctx.saveComputer();
+  assert.equal(badge(), first, 'not told again');
+
+  await p.ctx.checkForUpdates();
+  assert.deepEqual(p.asked.at(-1), ['POST', '/computer/check-for-updates', null]);
+  assert.equal(badge().textContent, 'Up to date');
+  assert.notEqual(state.children[1].textContent, before);
+
+  answer = { ...answer, update };
+  const checking = p.ctx.checkForUpdates();
+  assert.equal(state.textContent, 'Checking…');
+  // Pressed twice, it asks once.
+  const asked = p.asked.length;
+  await p.ctx.checkForUpdates();
+  assert.equal(p.asked.length, asked);
+  await checking;
+  assert.equal(badge().textContent, 'Update available: 9.1.0');
+  assert.deepEqual([badge().href, badge().target, badge().rel], [update.url, '_blank', 'noreferrer']);
+
+  answer = new Error('no answer');
+  await p.ctx.checkForUpdates();
+  assert.equal(state.textContent, 'no answer');
+  answer = { version: '9.1.0', update: null, checked_at: '2026-12-19T21:00:00Z' };
+  await p.ctx.checkForUpdates();
+  assert.equal(badge().textContent, 'Up to date', 'and can be pressed again');
+});
+
+test('with the hourly check off, the answer to the button stays', async () => {
+  const off = { ...desk, update_check: false, update_checked: null };
+  const p = open((method) => (method === 'GET' ? off : { version: '9.0.0', update: null, checked_at: '2026-12-19T20:00:00Z' }));
+  await p.ctx.saveComputer();
+  assert.equal(p.el('update-state').children.length, 0, 'nothing is claimed');
+  await p.ctx.checkForUpdates();
+  await p.ctx.saveComputer();
+  assert.equal(p.el('update-state').children[0].textContent, 'Up to date');
+});
+
 // ---- the review panel's fix wave: the alert rows keep the keyboard
 
 function alertsWorld(alert) {

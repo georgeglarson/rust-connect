@@ -63,12 +63,13 @@ documented here so reviewers do not file them as bugs. See
   This is inherent to the KDE Connect discovery protocol; do not run on
   networks where this disclosure is unacceptable.
 
-- **One request to the internet a day.** A minute after it starts, and then at
-  most once a day, the daemon asks `github.com` for the page of the latest release, to say
+- **One request to the internet an hour.** A minute after it starts, and then
+  once an hour, the daemon asks `github.com` for the page of the latest release, to say
   when there is a newer version. GitHub sees this computer's public IP address
   and the name `rust-connect`, as `User-Agent`; not the version that runs here,
   an ID, or anything of your devices. Nothing is downloaded. To turn it off:
-  `rust-connect computer --update-check off`. Then there is no request at all.
+  `rust-connect computer --update-check off`. Then there is no request
+  unless you ask for one with "Check for updates".
 
 ## Mitigations that do exist
 

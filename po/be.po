@@ -244,6 +244,11 @@ msgid "Arguments"
 msgstr "Аргументы"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Спытаць зараз у GitHub, ці ёсць навейшая версія. Нічога не спампоўваецца і не ўсталёўваецца"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Спытаць зноў"
@@ -300,8 +305,8 @@ msgstr "Запыт да тэлефона…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Пытаецца ў GitHub раз на дзень. Нічога пра вашы прылады не адпраўляецца."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Пытаецца ў GitHub раз на гадзіну. Нічога пра вашы прылады не адпраўляецца."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "Змяніце іх на прыладзе"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Зарадка ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Праверыць абнаўленні"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Праверана: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Праверка…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2367,8 +2387,8 @@ msgstr "Паведамляць пра новую версію"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Паведамляць пра новую версію. Пытаецца ў GitHub раз на дзень. Нічога пра вашы прылады не адпраўляецца"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Паведамляць пра новую версію. Пытаецца ў GitHub раз на гадзіну. Нічога пра вашы прылады не адпраўляецца"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3398,6 +3418,21 @@ msgstr "Разлучыць прыладу"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Прылада {device_id} разлучана."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Абнаўленняў няма"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Абнаўленняў няма: {version} — апошняя версія"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Даступна абнаўленне: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

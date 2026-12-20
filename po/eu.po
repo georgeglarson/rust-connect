@@ -251,6 +251,11 @@ msgid "Arguments"
 msgstr "Argumentuak"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Galdetu orain GitHub-i bertsio berriagorik dagoen. Ez da ezer deskargatzen edo instalatzen"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Berriro eskatu"
@@ -307,8 +312,8 @@ msgstr "Telefonoari eskatzen…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "GitHub-i egunean behin galdetzen dio. Ez da zure gailuei buruzko ezer bidaltzen."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "GitHub-i orduan behin galdetzen dio. Ez da zure gailuei buruzko ezer bidaltzen."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -460,6 +465,21 @@ msgstr "Aldatu gailuan"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Kargatzen ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Bilatu eguneraketak"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Egiaztatze-ordua: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Egiaztatzen…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2357,8 +2377,8 @@ msgstr "Abisatu bertsio berri bat dagoenean"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Abisatu bertsio berri bat dagoenean. GitHub-i egunean behin galdetzen dio. Ez da zure gailuei buruzko ezer bidaltzen"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Abisatu bertsio berri bat dagoenean. GitHub-i orduan behin galdetzen dio. Ez da zure gailuei buruzko ezer bidaltzen"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3384,6 +3404,21 @@ msgstr "Desparekatu gailu bat"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} desparekatuta."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Eguneratuta"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Eguneratuta: {version} da azken bertsioa"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Eguneraketa eskuragarri: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

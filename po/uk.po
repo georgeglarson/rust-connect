@@ -244,6 +244,11 @@ msgid "Arguments"
 msgstr "Аргументи"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Запитати GitHub зараз, чи є новіша версія. Нічого не завантажується і не встановлюється"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Запитати ще раз"
@@ -300,8 +305,8 @@ msgstr "Запит до телефону…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Запитує GitHub раз на день. Про ваші пристрої нічого не надсилається."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Запитує GitHub раз на годину. Про ваші пристрої нічого не надсилається."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -452,6 +457,21 @@ msgstr "Змінити їх на пристрої"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Заряджається ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Перевірити оновлення"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Перевірено о {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Перевірка…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2339,8 +2359,8 @@ msgstr "Повідомляти про нову версію"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Повідомляти про нову версію. Запитує GitHub раз на день. Про ваші пристрої нічого не надсилається"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Повідомляти про нову версію. Запитує GitHub раз на годину. Про ваші пристрої нічого не надсилається"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3364,6 +3384,21 @@ msgstr "Скасувати пов’язування з пристроєм"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Пов’язування з {device_id} скасовано."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Оновлень немає"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Оновлень немає: {version} — остання версія"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Доступне оновлення: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

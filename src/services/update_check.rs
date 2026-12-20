@@ -1,15 +1,17 @@
 //! Whether there is a newer version of this program
 //!
-//! Single Responsibility: ask GitHub once a day which version is the latest,
-//! unless the user turned that off, and tell of a newer one. It is the only
-//! thing the daemon asks the internet by itself. Nothing is downloaded.
+//! Single Responsibility: ask GitHub which version is the latest, once an
+//! hour unless the user turned that off, and whenever the user asks. It is
+//! the only thing the daemon asks the internet by itself. Nothing is
+//! downloaded.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use tokio::sync::{mpsc, oneshot};
 use tracing::{debug, info, warn};
 
 use crate::app::AppState;
@@ -27,13 +29,13 @@ const TAG: &str = "/releases/tag/v";
 /// After the daemon has started: by then there usually is a network, and a
 /// desktop that shows popups.
 const FIRST: Duration = Duration::from_secs(60);
-/// How long the answer of one check will do.
-const A_DAY: SignedDuration = SignedDuration::from_hours(24);
-/// How often to see whether that is over. Not one long sleep: the time a
-/// laptop is suspended does not count in it.
-const LOOK: Duration = Duration::from_secs(60 * 60);
-/// A network that swallows everything gives no answer at all.
-const NO_ANSWER: Duration = Duration::from_secs(30);
+const AN_HOUR: Duration = Duration::from_secs(60 * 60);
+/// A network that swallows everything gives no answer at all. Shorter than
+/// the 30 seconds the web page waits for the daemon.
+const NO_ANSWER: Duration = Duration::from_secs(15);
+
+/// Shown to the user.
+const NOT_REACHED: &str = "GitHub did not say what the latest version is. Try again later.";
 
 /// The buttons of the popup: a click on it, and the one it shows.
 const CLICKED: &str = "default";
@@ -45,6 +47,43 @@ pub struct Update {
     pub version: String,
     /// The page that says what is new in it.
     pub url: String,
+}
+
+/// What a check found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct Checked {
+    /// The version that runs here.
+    pub version: String,
+    /// The newer one there is. None: this is the latest.
+    pub update: Option<Update>,
+    pub checked_at: Timestamp,
+}
+
+type Answer = std::result::Result<Checked, String>;
+
+/// One who waits for a check.
+pub(crate) type Asking = oneshot::Sender<Answer>;
+
+/// Ask GitHub now, also when the hourly check is turned off.
+/// Otherwise the error is a text for the user.
+pub async fn check_now(state: &AppState) -> std::result::Result<Checked, &'static str> {
+    let (asking, answer) = oneshot::channel();
+    let nobody = "nothing here checks for updates";
+    if let Some(checker) = state.finding.checker.get() {
+        // What is not taken is dropped, and that is an answer too.
+        let _ = checker.send(asking).await;
+    } else {
+        drop(asking);
+    }
+    let found = answer.await.unwrap_or_else(|_| Err(nobody.into()));
+    found.map_err(|error| {
+        debug!(
+            error,
+            event = "update_check_failed",
+            "Could not check for updates"
+        );
+        NOT_REACHED
+    })
 }
 
 /// `1.2.3`, and nothing else.
@@ -69,14 +108,14 @@ impl std::fmt::Display for Version {
     }
 }
 
-/// What is remembered, so that a restart neither asks nor tells again.
+/// What is remembered, so that a restart does not tell again.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
-    /// When it last asked, whatever came of it.
-    asked: Option<Timestamp>,
+    /// When GitHub last answered.
+    answered: Option<Timestamp>,
     latest: Option<String>,
-    /// The version there was a popup of.
+    /// The version the user was told of.
     told: Option<String>,
 }
 
@@ -84,12 +123,6 @@ impl Kept {
     async fn read(path: &Path) -> Self {
         let bytes = tokio::fs::read(path).await.unwrap_or_default();
         serde_json::from_slice(&bytes).unwrap_or_default()
-    }
-
-    /// A clock that was set back does not put it off.
-    fn is_due(&self, now: Timestamp) -> bool {
-        self.asked
-            .is_none_or(|asked| asked > now || now.duration_since(asked) >= A_DAY)
     }
 }
 
@@ -111,11 +144,13 @@ pub(crate) fn watch(state: &Arc<AppState>) {
     let Some(ours) = Version::read(env!("CARGO_PKG_VERSION")) else {
         return;
     };
+    let (checker, asked) = mpsc::channel(8);
+    let _ = state.finding.checker.set(checker);
     let state = state.clone();
     tokio::spawn(async move {
         let opener = Arc::new(XdgOpenUrlOpener);
         let mut checker = Checker::new(state, LATEST, ours, opener).await;
-        checker.keep_looking().await;
+        checker.keep_looking(asked).await;
     });
 }
 
@@ -137,24 +172,30 @@ impl Checker {
         }
     }
 
-    async fn keep_looking(&mut self) {
+    async fn keep_looking(&mut self, mut asked: mpsc::Receiver<Asking>) {
         let shutdown = self.state.shutdown.clone();
         let mut wanted = self.state.finding.update_check();
         self.show();
-        tokio::select! {
-            () = shutdown.cancelled() => return,
-            () = tokio::time::sleep(FIRST) => {}
-        }
+        let mut next = tokio::time::Instant::now() + FIRST;
         loop {
-            let on = *wanted.borrow_and_update();
             tokio::select! {
                 () = shutdown.cancelled() => return,
-                () = self.look(Timestamp::now()) => {}
-            }
-            tokio::select! {
-                () = shutdown.cancelled() => return,
+                Some(asking) = asked.recv() => {
+                    let found = tokio::select! {
+                        () = shutdown.cancelled() => return,
+                        found = self.check_for_the_user() => found,
+                    };
+                    let _ = asking.send(found);
+                    continue;
+                }
+                // Turned on, it asks at once.
                 Ok(()) = wanted.changed() => {}
-                () = tokio::time::sleep(LOOK), if on => {}
+                () = tokio::time::sleep_until(next) => {}
+            }
+            next = tokio::time::Instant::now() + AN_HOUR;
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                () = self.look() => {}
             }
         }
     }
@@ -163,26 +204,42 @@ impl Checker {
         *self.state.finding.update_check().borrow()
     }
 
-    /// Ask if it is time, and tell of what is new.
-    async fn look(&mut self, now: Timestamp) {
-        if self.is_wanted() && self.kept.is_due(now) {
-            // First, so that one that is stopped meanwhile does not ask again.
-            self.kept.asked = Some(now);
+    /// Ask, and keep the answer. One that did not come changes nothing.
+    async fn check(&mut self) -> Answer {
+        let latest = ask(self.latest.clone()).await?;
+        debug!(%latest, event = "update_checked", "Asked GitHub for the latest version");
+        let checked_at = Timestamp::now();
+        self.kept.answered = Some(checked_at);
+        self.kept.latest = Some(latest.to_string());
+        self.save().await;
+        Ok(Checked {
+            version: self.ours.to_string(),
+            update: self.show(),
+            checked_at,
+        })
+    }
+
+    /// Who asked sees the answer, and needs no popup of it as well.
+    async fn check_for_the_user(&mut self) -> Answer {
+        let found = self.check().await?;
+        if let Some(update) = &found.update {
+            self.kept.told = Some(update.version.clone());
             self.save().await;
-            match ask(self.latest.clone()).await {
-                Ok(latest) => {
-                    debug!(%latest, event = "update_checked", "Asked GitHub for the latest version");
-                    self.kept.latest = Some(latest.to_string());
-                }
-                Err(error) => {
-                    debug!(
-                        error,
-                        event = "update_check_failed",
-                        "Could not ask GitHub for the latest version; the next try is in a day"
-                    );
-                }
-            }
-            self.save().await;
+        }
+        Ok(found)
+    }
+
+    /// Ask if that is wanted, and tell of what is new.
+    async fn look(&mut self) {
+        if !self.is_wanted() {
+            return;
+        }
+        if let Err(error) = self.check().await {
+            debug!(
+                error,
+                event = "update_check_failed",
+                "Could not check for updates; the next try is in an hour"
+            );
         }
         let Some(update) = self.show() else {
             return;
@@ -207,7 +264,8 @@ impl Checker {
                 version: latest.to_string(),
                 url: format!("{RELEASE}{latest}"),
             });
-        self.state.finding.set_update(update.clone());
+        let finding = &self.state.finding;
+        finding.set_update(update.clone(), self.kept.answered);
         update
     }
 
@@ -246,7 +304,7 @@ impl Checker {
 
     async fn save(&self) {
         if let Err(e) = crate::utils::json_file::save(&self.path, &self.kept).await {
-            warn!(error = %e, event = "update_check_not_saved", "Could not keep when the latest version was asked for");
+            warn!(error = %e, event = "update_check_not_saved", "Could not keep what the latest version is");
         }
     }
 }
@@ -399,10 +457,6 @@ mod tests {
         }
     }
 
-    fn at(hours: i64) -> Timestamp {
-        Timestamp::from_second(1_800_000_000 + hours * 3600).expect("time")
-    }
-
     #[test]
     fn a_version_is_three_numbers() {
         for (text, version) in [
@@ -428,7 +482,7 @@ mod tests {
         let rig = Rig::new().await;
         let site = Site::with("v1.10.0");
         let mut checker = rig.checker(&site).await;
-        checker.look(at(0)).await;
+        checker.look().await;
 
         let update = Update {
             version: "1.10.0".into(),
@@ -440,14 +494,13 @@ mod tests {
         assert_eq!(popup.summary, "Rust Connect 1.10.0 is available");
 
         // Neither the next look nor the next start tells of it again.
-        checker.look(at(1)).await;
+        checker.look().await;
         let mut restarted = rig.checker(&site).await;
-        rig.state.finding.set_update(None);
+        rig.state.finding.set_update(None, None);
         restarted.show();
         assert_eq!(rig.update(), Some(update.clone()));
-        restarted.look(at(2)).await;
+        restarted.look().await;
         assert_eq!(rig.desktop.count(), 1);
-        assert_eq!(site.asked().len(), 1);
 
         rig.desktop.press(1, "default").await;
         until(|| !rig.opened.0.lock().expect("lock").is_empty()).await;
@@ -455,11 +508,11 @@ mod tests {
 
         // The one after it is news.
         site.now_has("v1.11.0");
-        restarted.look(at(24)).await;
+        restarted.look().await;
         assert_eq!(rig.desktop.count(), 2);
 
         restarted.ours = Version([1, 11, 0]);
-        restarted.look(at(25)).await;
+        restarted.look().await;
         assert_eq!(rig.update(), None);
     }
 
@@ -467,7 +520,7 @@ mod tests {
     async fn the_request_says_nothing_of_this_computer() {
         let rig = Rig::new().await;
         let site = Site::with("v1.2.3");
-        rig.checker(&site).await.look(at(0)).await;
+        rig.checker(&site).await.look().await;
         let asked = site.asked();
         let mut lines: Vec<_> = asked[0].lines().collect();
         assert_eq!(lines.remove(0), "HEAD /releases/latest HTTP/1.1");
@@ -477,18 +530,76 @@ mod tests {
         assert_eq!(lines, ["accept: */*", "user-agent: rust-connect"]);
     }
 
-    #[tokio::test]
-    async fn it_asks_once_a_day_whatever_the_answer() {
-        let rig = Rig::new().await;
-        for answer in [redirect("v1.2.3"), String::new()] {
-            let site = Site::new(&answer);
-            let mut checker = rig.checker(&site).await;
-            checker.kept = Kept::default();
-            for (hour, asked) in [(0, 1), (1, 1), (23, 1), (24, 2), (25, 2), (2, 3)] {
-                checker.look(at(hour)).await;
-                assert_eq!(site.asked().len(), asked, "hour {hour}");
-            }
+    /// Under a clock that stands still: once the site was asked so often.
+    async fn asked(site: &Site, times: usize) {
+        while site.asked().len() < times {
+            tokio::task::yield_now().await;
         }
+        assert_eq!(site.asked().len(), times);
+    }
+
+    impl Rig {
+        fn serve(&self, mut checker: Checker) {
+            let (to, asked) = mpsc::channel(8);
+            self.state.finding.checker.set(to).expect("the first");
+            tokio::spawn(async move { checker.keep_looking(asked).await });
+        }
+    }
+
+    #[tokio::test]
+    async fn it_asks_every_hour_whatever_the_answer() {
+        for answer in [redirect("v1.2.3"), String::new()] {
+            let rig = Rig::new().await;
+            let site = Site::new(&answer);
+            rig.serve(rig.checker(&site).await);
+            tokio::task::yield_now().await;
+            tokio::time::pause();
+            tokio::time::advance(FIRST - Duration::from_secs(1)).await;
+            asked(&site, 0).await;
+            tokio::time::advance(Duration::from_secs(2)).await;
+            for times in 1..4 {
+                asked(&site, times).await;
+                tokio::time::sleep(AN_HOUR - Duration::from_secs(5)).await;
+                asked(&site, times).await;
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+            tokio::time::resume();
+            rig.state.shutdown.cancel();
+        }
+    }
+
+    #[tokio::test]
+    async fn who_asks_is_answered_at_once_even_with_the_check_turned_off() {
+        let rig = Rig::new().await;
+        assert!(check_now(&rig.state).await.is_err(), "nobody to ask");
+        let site = Site::with("v1.2.3");
+        rig.turn(false).await;
+        rig.serve(rig.checker(&site).await);
+        let latest = check_now(&rig.state).await.expect("answered");
+        assert_eq!((latest.version.as_str(), latest.update), ("1.2.3", None));
+
+        // Each time anew: a fix may come out a moment after a release.
+        for version in ["1.3.0", "1.3.1"] {
+            site.now_has(&format!("v{version}"));
+            let found = check_now(&rig.state).await.expect("answered");
+            assert_eq!(found.update.expect("newer").version, version);
+        }
+        assert_eq!(site.asked().len(), 3);
+        let now = computer(&rig.state).expect("computer");
+        assert_eq!((now.update, now.update_checked), (None, None), "off");
+
+        // Nothing is made up when there is no answer, and nothing forgotten.
+        *site.answer.lock().expect("lock") = String::new();
+        assert_eq!(check_now(&rig.state).await, Err(NOT_REACHED));
+        rig.turn(true).await;
+        let now = computer(&rig.state).expect("computer");
+        assert_eq!(now.update.expect("known").version, "1.3.1");
+        assert!(now.update_checked.is_some());
+        // Who asked has seen it.
+        until(|| site.asked().len() == 5).await;
+        assert!(check_now(&rig.state).await.is_err());
+        assert_eq!(rig.desktop.count(), 0);
+        rig.state.shutdown.cancel();
     }
 
     #[tokio::test]
@@ -511,7 +622,7 @@ mod tests {
             let site = Site::new(&answer);
             let mut checker = rig.checker(&site).await;
             checker.kept = Kept::default();
-            checker.look(at(0)).await;
+            checker.look().await;
             assert_eq!(site.asked().len(), 1);
             assert_eq!(rig.update(), None, "{answer}");
         }
@@ -523,30 +634,14 @@ mod tests {
         let rig = Rig::new().await;
         let site = Site::with("v1.3.0");
         let mut checker = rig.checker(&site).await;
-        checker.look(at(0)).await;
+        checker.look().await;
         // Nobody listens there.
         checker.latest = "http://127.0.0.1:1/".into();
-        checker.look(at(24)).await;
+        let answered = checker.kept.answered;
+        assert!(answered.is_some());
+        checker.look().await;
         assert_eq!(rig.update().expect("still there").version, "1.3.0");
-        assert_eq!(checker.kept.asked, Some(at(24)));
-    }
-
-    #[tokio::test]
-    async fn one_cut_off_while_it_asks_does_not_ask_again_that_day() {
-        let rig = Rig::new().await;
-        // Takes the request and never answers.
-        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        let port = silent.local_addr().expect("address").port();
-        let mut checker = rig.checker(&Site::with("v1.3.0")).await;
-        checker.latest = format!("http://127.0.0.1:{port}/");
-        let accepted = tokio::task::spawn_blocking(move || silent.accept());
-        tokio::select! {
-            () = checker.look(at(0)) => panic!("there was no answer"),
-            stream = accepted => drop(stream.expect("joined").expect("asked")),
-        }
-        let site = Site::with("v1.3.0");
-        rig.checker(&site).await.look(at(1)).await;
-        assert!(site.asked().is_empty());
+        assert_eq!(checker.kept.answered, answered);
     }
 
     #[tokio::test]
@@ -556,11 +651,11 @@ mod tests {
         let mut checker = rig.checker(&site).await;
         assert!(computer(&rig.state).expect("computer").update_check);
         rig.turn(false).await;
-        checker.look(at(0)).await;
+        checker.look().await;
         assert!(site.asked().is_empty());
 
         rig.turn(true).await;
-        checker.look(at(0)).await;
+        checker.look().await;
         assert_eq!(site.asked().len(), 1);
         let shown = computer(&rig.state).expect("computer").update;
         assert_eq!(shown.expect("shown").version, "1.3.0");
@@ -569,18 +664,18 @@ mod tests {
         let shown = || computer(&rig.state).expect("computer").update;
         rig.turn(false).await;
         assert_eq!(shown(), None);
-        checker.look(at(1)).await;
+        checker.look().await;
         rig.turn(true).await;
         assert_eq!(shown().expect("back").version, "1.3.0");
         rig.turn(false).await;
         site.now_has("v1.4.0");
-        checker.look(at(48)).await;
+        checker.look().await;
         assert_eq!(site.asked().len(), 1);
         assert_eq!(shown(), None);
 
         // Nor of one it knew of before it was turned off.
         checker.kept.told = None;
-        checker.look(at(49)).await;
+        checker.look().await;
         assert_eq!(rig.desktop.count(), 1);
     }
 
@@ -592,13 +687,12 @@ mod tests {
         let ours = Version([1, 2, 3]);
         let mut checker =
             Checker::new(state.clone(), &site.address, ours, rig.opened.clone()).await;
-        checker.look(at(0)).await;
+        checker.look().await;
         assert_eq!(checker.kept.told, None);
         rig.desktop
             .show(&state.popups, state.registry.clone())
             .await;
-        checker.look(at(1)).await;
+        checker.look().await;
         assert_eq!(rig.desktop.count(), 1);
-        assert_eq!(site.asked().len(), 1);
     }
 }

@@ -89,6 +89,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/v1/computer/found", post(handlers::computer_found))
         .route(
+            "/api/v1/computer/check-for-updates",
+            post(handlers::check_for_updates),
+        )
+        .route(
             "/api/v1/report",
             get(handlers::get_report).put(handlers::change_report),
         )

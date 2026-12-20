@@ -123,11 +123,12 @@ too. A sandboxed one (Flatpak, Snap) reaches it only if it was given
 
 ## The check for a new version
 
-On by default. A minute after it starts, unless it asked in the last 24 hours,
-and then at most once every 24 hours, the daemon sends one `HEAD` request to
+On by default. A minute after it starts and then once an hour, the daemon sends
+one `HEAD` request to
 `github.com/georgeglarson/rust-connect/releases/latest`
 (`src/services/update_check.rs`). It is the only thing it asks the internet by
-itself.
+itself. "Check for updates" on the web page and `rust-connect check-for-updates`
+send the same request at once, also when the hourly check is off.
 
 **Reach.** GitHub learns that this IP address runs rust-connect. Whoever is on
 the way to it sees a connection to `github.com`, not what is asked. Whoever can
@@ -137,7 +138,9 @@ answer in GitHub's name can claim that there is a new version.
 request carries the program's name and nothing else. Of the answer only the
 `Location` header is read, and of that only a version of three numbers. The link
 shown is built from that number here, so an answer cannot send the user to
-another page. Nothing is downloaded or installed. A failed check is not shown.
+another page. Nothing is downloaded or installed. A failed check is shown only
+to who asked for it; the web page says when GitHub last answered.
 
 **Residual risk.** An answer can be held back, so that the user does not hear of
-a new version. `rust-connect computer --update-check off` ends the requests.
+a new version. `rust-connect computer --update-check off` ends the hourly
+requests.

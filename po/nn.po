@@ -246,6 +246,11 @@ msgid "Arguments"
 msgstr "Argument"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Spør GitHub no om det finst ein nyare versjon. Ingenting blir lasta ned eller installert"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Be om på nytt"
@@ -302,8 +307,8 @@ msgstr "Be telefonen om …"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Spør GitHub éin gong om dagen. Ingenting om einingane dine blir sendt."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Spør GitHub éin gong i timen. Ingenting om einingane dine blir sendt."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "Endre dei på eininga"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Ladar ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Sjå etter oppdateringar"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Sjekka kl. {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Sjekkar…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2353,8 +2373,8 @@ msgstr "Sei frå når det finst ein ny versjon"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Sei frå når det finst ein ny versjon. Spør GitHub éin gong om dagen. Ingenting om einingane dine blir sendt"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Sei frå når det finst ein ny versjon. Spør GitHub éin gong i timen. Ingenting om einingane dine blir sendt"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3380,6 +3400,21 @@ msgstr "Løys paringa med ei eining"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Løyste paringa med {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Oppdatert"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Oppdatert: {version} er den nyaste versjonen"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Oppdatering tilgjengeleg: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

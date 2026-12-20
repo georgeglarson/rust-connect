@@ -280,7 +280,8 @@
                             <label class="check"><input type="checkbox" id="computer-browser" onchange="saveComputer({ browser: this.checked }, this)"> Send pages and links from the browser</label>
                             <p data-tr class="hint">With the GSConnect extension, for <a href="https://addons.mozilla.org/firefox/addon/gsconnect/" target="_blank" rel="noopener">Firefox</a> and <a href="https://chromewebstore.google.com/detail/gsconnect/jfnifeihccihocjbfcfhicmmgpjicaec" target="_blank" rel="noopener">Chrome and its relatives</a>. It works with this program once this is on.</p>
                             <label class="check"><input type="checkbox" id="computer-update_check" onchange="saveComputer({ update_check: this.checked }, this)"> Say when there is a new version</label>
-                            <p class="hint">Asks GitHub once a day. Nothing about your devices is sent.</p>
+                            <p class="hint">Asks GitHub once an hour. Nothing about your devices is sent.</p>
+                            <p class="mt-sm"><button id="check-updates" class="secondary" onclick="checkForUpdates()">Check for updates</button> <span id="update-state" role="status"></span></p>
                             <label for="new-address" class="plain-row">Also look for devices at these addresses, for a VPN or a network that blocks broadcasts</label>
                             <div id="computer-addresses"></div>
                             <div class="row">
@@ -2397,6 +2398,7 @@
             showShortcuts(computer.shortcuts);
             showWays(computer);
             showUpdate(computer.update);
+            if (computer.update_checked) showUpdateState(computer.update, computer.update_checked);
             const alerts = document.getElementById('computer-alerts');
             const rows = [...alerts.children];
             for (const row of rows) if (!(row.kind in computer.alerts)) row.remove();
@@ -2632,6 +2634,41 @@
             link.rel = 'noreferrer';
             link.textContent = tr('Rust Connect {version} is available', { version: update.version });
             line.replaceChildren(link);
+        }
+
+        // "Up to date" or the newer version, and when GitHub said so.
+        function showUpdateState(update, at) {
+            const state = document.getElementById('update-state');
+            const shown = `${update?.version} ${at}`;
+            // Told once, not with each read of the same.
+            if (state.shown === shown) return;
+            state.shown = shown;
+            const badge = document.createElement(update ? 'a' : 'span');
+            badge.className = update ? 'badge connected' : 'badge paired';
+            badge.textContent = update ? tr('Update available: {version}', { version: update.version }) : tr('Up to date');
+            if (update) Object.assign(badge, { href: update.url, target: '_blank', rel: 'noreferrer' });
+            const when = document.createElement('span');
+            when.className = 'hint';
+            when.textContent = tr('Checked at {time}', { time: new Date(at).toLocaleTimeString([], { timeStyle: 'short' }) });
+            state.replaceChildren(badge, when);
+        }
+
+        async function checkForUpdates() {
+            const button = document.getElementById('check-updates');
+            const state = document.getElementById('update-state');
+            // Not disabled: that would take the focus away.
+            if (button.busy) return;
+            button.busy = true;
+            state.shown = null;
+            sayOn(state, tr('Checking…'));
+            try {
+                const { data } = await fetchAPI('POST', '/computer/check-for-updates');
+                showUpdateState(data.update, data.checked_at);
+            } catch (e) {
+                sayOn(state, tr(e.message), true);
+            } finally {
+                button.busy = false;
+            }
         }
 
         async function found() {

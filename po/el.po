@@ -247,6 +247,11 @@ msgid "Arguments"
 msgstr "Ορίσματα"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Ερώτηση στο GitHub τώρα αν υπάρχει νεότερη έκδοση. Δεν γίνεται λήψη ή εγκατάσταση"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Ερώτηση ξανά"
@@ -303,8 +308,8 @@ msgstr "Ερώτηση στο τηλέφωνο…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Ρωτά το GitHub μία φορά την ημέρα. Δεν αποστέλλεται τίποτα για τις συσκευές σας."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Ρωτά το GitHub μία φορά την ώρα. Δεν αποστέλλεται τίποτα για τις συσκευές σας."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -456,6 +461,21 @@ msgstr "Αλλάξτε τα στη συσκευή"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Φορτίζει ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Έλεγχος για ενημερώσεις"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Ώρα ελέγχου: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Γίνεται έλεγχος…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2351,8 +2371,8 @@ msgstr "Ειδοποίηση όταν υπάρχει νέα έκδοση"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Ειδοποίηση όταν υπάρχει νέα έκδοση. Ρωτά το GitHub μία φορά την ημέρα. Δεν αποστέλλεται τίποτα για τις συσκευές σας"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Ειδοποίηση όταν υπάρχει νέα έκδοση. Ρωτά το GitHub μία φορά την ώρα. Δεν αποστέλλεται τίποτα για τις συσκευές σας"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3377,6 +3397,21 @@ msgstr "Αποσύζευξη μιας συσκευής"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "Αποσύζευξη του {device_id}."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Ενημερωμένο"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Ενημερωμένο: η {version} είναι η πιο πρόσφατη έκδοση"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Διαθέσιμη ενημέρωση: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs

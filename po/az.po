@@ -245,6 +245,11 @@ msgid "Arguments"
 msgstr "Arqumentlər"
 
 # Machine translation.
+#: src/cli/mod.rs
+msgid "Ask GitHub now whether there is a newer version. Nothing is downloaded or installed"
+msgstr "Daha yeni versiyanın olub-olmadığını indi GitHub-dan soruşmaq. Heç nə endirilmir və quraşdırılmır"
+
+# Machine translation.
 #: src/api/ui/index.html
 msgid "Ask again"
 msgstr "Yenidən soruşun"
@@ -301,8 +306,8 @@ msgstr "Telefondan soruşulur…"
 
 # Machine translation.
 #: src/api/ui/index.html
-msgid "Asks GitHub once a day. Nothing about your devices is sent."
-msgstr "Gündə bir dəfə GitHub-dan soruşur. Cihazlarınız haqqında heç nə göndərilmir."
+msgid "Asks GitHub once an hour. Nothing about your devices is sent."
+msgstr "Saatda bir dəfə GitHub-dan soruşur. Cihazlarınız haqqında heç nə göndərilmir."
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -455,6 +460,21 @@ msgstr "Cihazda dəyişin"
 #: src/api/ui/index.html
 msgid "Charging ⚡"
 msgstr "Doldurulur ⚡"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Check for updates"
+msgstr "Yeniləmələri yoxla"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checked at {time}"
+msgstr "Yoxlanılıb: {time}"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Checking…"
+msgstr "Yoxlanılır…"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -2356,8 +2376,8 @@ msgstr "Yeni versiya olanda xəbər vermək"
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "Say when there is a new version. Asks GitHub once a day. Nothing about your devices is sent"
-msgstr "Yeni versiya olanda xəbər vermək. Gündə bir dəfə GitHub-dan soruşur. Cihazlarınız haqqında heç nə göndərilmir"
+msgid "Say when there is a new version. Asks GitHub once an hour. Nothing about your devices is sent"
+msgstr "Yeni versiya olanda xəbər vermək. Saatda bir dəfə GitHub-dan soruşur. Cihazlarınız haqqında heç nə göndərilmir"
 
 # Machine translation.
 #: src/api/ui/index.html
@@ -3383,6 +3403,21 @@ msgstr "Cihazı ayırmaq"
 #: src/cli/commands.rs
 msgid "Unpaired {device_id}."
 msgstr "{device_id} ayırıldı."
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Up to date"
+msgstr "Ən son versiyadır"
+
+# Machine translation.
+#: src/cli/commands.rs
+msgid "Up to date: {version} is the latest version"
+msgstr "Ən son versiyadır: {version} ən son versiyadır"
+
+# Machine translation.
+#: src/api/ui/index.html
+msgid "Update available: {version}"
+msgstr "Yeniləmə var: {version}"
 
 # Machine translation.
 #: src/l10n/help.rs
