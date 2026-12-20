@@ -8,10 +8,11 @@ are explained in [configuration.md](configuration.md#settings-per-device).
 The clipboard is shared in both directions, on Wayland through `wl-copy`/`wl-paste` (the `wl-clipboard` package) and on X11
 through `xclip` or `xsel`. Between computers it also carries one copied file or
 a picture (not with `xsel`). GNOME tells only X11 programs what is copied, so
-there it needs `xclip` or `xsel` on Wayland too. The clipboard needs
-`WAYLAND_DISPLAY` or `DISPLAY` when it starts, which most desktops hand to the user unit
+there it needs `xclip` or `xsel` on Wayland too. The service starts anew when you log
+in to a desktop, to be part of it; that needs `WAYLAND_DISPLAY` or `DISPLAY` in
+systemd's user environment, where most desktops put them
 ([if yours does not](troubleshooting.md#clipboard-sync-does-nothing-on-the-desktop)).
-Without them it keeps what the phone sends for the REST API, and logs that.
+Without a desktop it keeps what the phone sends for the REST API, and logs that.
 
 On Android 10 and later, text copied on the phone arrives on its own only after
 two permissions are granted over adb; see
@@ -34,6 +35,9 @@ They reach the desktop through the compositor where it allows that (sway and its
 relatives), else through `/dev/uinput`, else after the desktop's permission
 prompt (GNOME, KDE Plasma). The `.deb` sets up `/dev/uinput`; from source, see
 [troubleshooting](troubleshooting.md#the-phones-mouse-and-keyboard-do-nothing).
+
+Plasma takes characters that no key has as text, for which it asks for permission
+once, also with `/dev/uinput`. Programs for X11 do not get those.
 
 Where the permission prompt is the way in, GNOME types only characters that are on
 the current keyboard layout: an `é` from the phone is lost on a US layout. Switch to
@@ -61,7 +65,8 @@ It shows your devices with their battery and signal, their notifications to
 answer or dismiss, and their commands. It sends files dropped on a device, types
 on it, rings it and opens its files and messages. Right-click the panel, choose
 "Add Widgets" and look for Rust Connect; in the system tray it is under "Entries"
-in the tray's settings. It needs Plasma 6.2 or newer.
+in the tray's settings. It needs Plasma 6.2 or newer. With the widget you may not
+want the tray icon as well: turn that off in the settings on the web page.
 
 ## Programs made for KDE Connect
 
@@ -69,8 +74,14 @@ The daemon answers on the session bus as `org.kde.kdeconnect`, with the objects
 and methods of KDE Connect's own daemon. Its Plasma widget, its messages app
 and main app, `kdeconnect-cli` and your scripts work with it as they are.
 Settings that KDE's programs write to its configuration files do not count
-here: use the web page. One daemon at a time can have the name, so stop
-`kdeconnectd` first; the two cannot share the network port either.
+here: use the web page. One daemon at a time can have the name: while
+`kdeconnectd` runs, they reach that one, and this one takes over when it ends.
+Both can run; this one then uses another network port. To keep `kdeconnectd`
+from starting at login:
+
+```bash
+systemctl --user mask --now app-org.kde.kdeconnect.daemon@autostart.service
+```
 
 ## Bluetooth
 

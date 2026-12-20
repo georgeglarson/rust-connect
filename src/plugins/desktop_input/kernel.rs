@@ -13,6 +13,7 @@ use evdev::{
 };
 
 use super::characters::Characters;
+use super::portal::{kind_of, KEYBOARD, POINTER};
 use super::{press, Desktop, Modifiers, Portal, FULL_WIDTH};
 
 pub(super) struct Kernel {
@@ -24,6 +25,12 @@ pub(super) struct Kernel {
 }
 
 impl Kernel {
+    /// The way that takes everything of this kind, while there is one.
+    fn connection(&self, kind: u32) -> Option<Portal> {
+        let portal = self.portal.get()?;
+        portal.has_connection(kind).then(|| portal.clone())
+    }
+
     /// `None` while `/dev/uinput` may not be opened.
     pub fn open(characters: Characters, portal: Arc<OnceLock<Portal>>) -> Option<Self> {
         Some(Self {
@@ -52,7 +59,10 @@ impl Kernel {
 pub(super) fn registered_keys() -> impl Iterator<Item = KeyCode> {
     let keyboard = (1..=111).chain(117..=127).map(KeyCode);
     let buttons = [KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT, KeyCode::BTN_MIDDLE];
-    keyboard.chain(super::characters::SPARE_KEYS).chain(buttons)
+    keyboard
+        .chain(super::characters::SPARE_KEYS)
+        .chain(super::layout::MONEY)
+        .chain(buttons)
 }
 
 fn keyboard_and_mouse() -> Result<VirtualDevice> {
@@ -94,11 +104,23 @@ impl Desktop for Kernel {
         let event = |(key, pressed): &(KeyCode, bool)| {
             InputEvent::new(EventType::KEY.0, key.0, i32::from(*pressed))
         };
+        // They come as they are pressed: keys, or a button.
+        let kind = keys.first().map_or(KEYBOARD, |(key, _)| kind_of(*key));
+        if let Some(mut connection) = self.connection(kind) {
+            // One can have been pressed before there was a connection. The
+            // kernel leaves out those that were not.
+            let released = keys.iter().filter(|(_, pressed)| !pressed);
+            let released = self.device.emit(&released.map(event).collect::<Vec<_>>());
+            return connection.keys(keys).and(released);
+        }
         self.device
             .emit(&keys.iter().map(event).collect::<Vec<_>>())
     }
 
     fn wheel(&mut self, horizontal: bool, clicks: i32) -> Result<()> {
+        if let Some(mut connection) = self.connection(POINTER) {
+            return connection.wheel(horizontal, clicks);
+        }
         let axis = if horizontal {
             RelativeAxisCode::REL_HWHEEL
         } else {
@@ -109,6 +131,9 @@ impl Desktop for Kernel {
     }
 
     fn move_by(&mut self, dx: i32, dy: i32) -> Result<()> {
+        if let Some(mut connection) = self.connection(POINTER) {
+            return connection.move_by(dx, dy);
+        }
         self.device.emit(&[
             InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_X.0, dx),
             InputEvent::new(EventType::RELATIVE.0, RelativeAxisCode::REL_Y.0, dy),
@@ -116,6 +141,9 @@ impl Desktop for Kernel {
     }
 
     fn move_to(&mut self, x: i32, y: i32) -> Result<()> {
+        if let Some(mut connection) = self.connection(POINTER) {
+            return connection.move_to(x, y);
+        }
         if self.tablet.is_none() {
             self.tablet = Some(tablet()?);
         }
@@ -127,7 +155,12 @@ impl Desktop for Kernel {
     }
 
     fn character(&mut self, ch: char, held: Modifiers) -> Result<bool> {
-        let (key, is_sure) = self.characters.find(ch);
+        if let Some(mut connection) = self.connection(KEYBOARD) {
+            return connection.character(ch, held);
+        }
+        let (key, is_sure) = self
+            .characters
+            .find(ch, || self.portal.get()?.active_layout());
         if let (Some(key), true) = (key, is_sure) {
             return self.keys(&press(key, held)).map(|()| true);
         }

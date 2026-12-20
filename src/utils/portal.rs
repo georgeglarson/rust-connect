@@ -6,16 +6,41 @@
 use std::collections::HashMap;
 
 use futures::StreamExt;
+use tracing::debug;
 use zbus::export::serde::Serialize;
-use zbus::wire::{DynamicType, OwnedObjectPath, OwnedVariant};
+use zbus::wire::{DynamicType, OwnedObjectPath, OwnedVariant, Variant};
 
 pub(crate) const PORTAL: &str = "org.freedesktop.portal.Desktop";
 pub(crate) const PATH: &str = "/org/freedesktop/portal/desktop";
 const REQUEST: &str = "org.freedesktop.portal.Request";
+/// The name of the installed `.desktop` file: the desktop shows its name and
+/// icon, and keeps what it allows under it. GNOME takes none without a dot.
+pub(crate) const APP_ID: &str = "io.github.georgeglarson.RustConnect";
 
 /// Whether the user agreed (0), refused (1), or it ended otherwise; and what
 /// they chose.
 pub(crate) type Answer = (u32, HashMap<String, OwnedVariant>);
+
+/// Say who we are, or the desktop asks its user about "an unidentifiable
+/// application". It only counts before anything else is asked for on this
+/// connection. Without an installed `.desktop` file the portal refuses, and
+/// answers all the same.
+pub(crate) async fn introduce(bus: &zbus::Connection) {
+    let registry = "org.freedesktop.host.portal.Registry";
+    let no_options = HashMap::<&str, Variant<'_>>::new();
+    let named = bus
+        .call_method(
+            Some(PORTAL),
+            PATH,
+            Some(registry),
+            "Register",
+            &(APP_ID, no_options),
+        )
+        .await;
+    if let Err(error) = named {
+        debug!(error = %error, event = "portal_not_registered", "The portal does not know this program by name, or knows it already");
+    }
+}
 
 /// Call a method that answers through a request object. The user may take as
 /// long as they like: it is over without an answer only when the portal is
@@ -30,6 +55,8 @@ pub(crate) async fn ask<B>(
 where
     B: Serialize + DynamicType + Send + Sync + 'static,
 {
+    // Each time, as a portal that was started anew has forgotten.
+    introduce(bus).await;
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(PORTAL)
@@ -84,6 +111,27 @@ where
     Err(zbus::Error::Failure("the dialog is gone".to_string()))
 }
 
+/// Have the portal end something of ours. One that is gone has nothing left
+/// to end, and called for that it would come back: at the end of a session
+/// it then holds on to what is left of it.
+pub(crate) async fn end<B>(
+    bus: &zbus::Connection,
+    path: &str,
+    interface: &str,
+    method: &str,
+    body: &B,
+) -> zbus::Result<()>
+where
+    B: Serialize + DynamicType,
+{
+    let portal = zbus::proxy::Proxy::new(bus, PORTAL, path, interface).await?;
+    let flags = zbus::proxy::MethodFlags::NO_AUTO_START;
+    portal
+        .call_with_flags::<_, _, ()>(method, flags, body)
+        .await
+        .map(|_| ())
+}
+
 /// Goes away when nobody waits for its answer any more.
 struct Question {
     request: OwnedObjectPath,
@@ -98,10 +146,7 @@ impl Drop for Question {
         }
         let (bus, request) = (self.bus.clone(), self.request.clone());
         tokio::spawn(async move {
-            let request = request.as_str();
-            let _ = bus
-                .call_method(Some(PORTAL), request, Some(REQUEST), "Close", &())
-                .await;
+            let _ = end(&bus, request.as_str(), REQUEST, "Close", &()).await;
         });
     }
 }

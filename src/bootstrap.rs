@@ -230,7 +230,10 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     crate::services::own_lock::watch(&state);
 
     // Same gate for monitors made of other computers.
-    state.plugins.virtualmonitor.enable_session_backend();
+    state
+        .plugins
+        .virtualmonitor
+        .enable_session_backend(&state.settings.data_dir);
 
     // Same gate for what plays on the devices.
     crate::services::phone_players::watch(&state);
@@ -284,6 +287,9 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
         .shareinputdevices
         .enable_session_backend()
         .await;
+
+    // Same gate for the desktop that starts after this program.
+    crate::services::desktop_login::watch();
 
     info!(
         device_name = %state.settings.device_name,

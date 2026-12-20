@@ -19,6 +19,7 @@ use super::notification_icon::Picture;
 use super::sendnotifications::Quiet;
 use crate::config::alerts::{Alert, Alerts, Occasion};
 use crate::device::DeviceRegistry;
+use crate::utils::in_order::InOrder;
 
 /// A popup shows the start of a text, not all of it.
 const MAX_BODY_CHARS: usize = 300;
@@ -72,6 +73,8 @@ pub struct DesktopPopups {
     bus: tokio::sync::Mutex<Option<zbus::Connection>>,
     alerts: RwLock<Alerts>,
     sounds: AlertSounds,
+    /// The popups nobody waits for.
+    waiting: InOrder,
     /// What test builds show where no test bus is set: summary and body.
     #[cfg(any(test, feature = "test-helpers"))]
     pub(crate) shown: std::sync::Mutex<Vec<(String, String)>>,
@@ -134,9 +137,10 @@ impl DesktopPopups {
         played.unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Show `body` under what `summary` makes of the device's name.
+    /// Show `body` under what `summary` makes of the device's name, once the
+    /// desktop can: it may not be there yet, and the device has more to say.
     pub(crate) async fn show(
-        &self,
+        self: &Arc<Self>,
         device_id: &str,
         about: Occasion,
         summary: impl FnOnce(&str) -> String,
@@ -151,7 +155,11 @@ impl DesktopPopups {
             about: Some(about),
             ..Popup::default()
         };
-        self.post(device_id, popup).await;
+        self.note(&popup);
+        let (popups, device_id) = (self.clone(), device_id.to_string());
+        self.waiting.add(async move {
+            popups.deliver(&device_id, popup).await;
+        });
     }
 
     /// The device's name for a popup, or `None` while there are none.
@@ -185,6 +193,24 @@ impl DesktopPopups {
     /// Show a popup about the device.
     pub(crate) async fn post(&self, device_id: &str, popup: Popup) -> Option<Shown> {
         self.devices.get()?;
+        self.note(&popup);
+        self.deliver(device_id, popup).await
+    }
+
+    /// For the tests that have no desktop.
+    #[cfg(any(test, feature = "test-helpers"))]
+    fn note(&self, popup: &Popup) {
+        if popup.about.is_none_or(|about| self.alert(about).popup) {
+            let mut shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
+            shown.push((popup.summary.clone(), shown_body(&popup.body)));
+        }
+    }
+
+    #[cfg(not(any(test, feature = "test-helpers")))]
+    #[allow(clippy::unused_self)]
+    fn note(&self, _: &Popup) {}
+
+    async fn deliver(&self, device_id: &str, popup: Popup) -> Option<Shown> {
         if let Some(about) = popup.about {
             if !popup.silent {
                 self.sound(device_id, about).await;
@@ -192,12 +218,6 @@ impl DesktopPopups {
             if !self.alert(about).popup {
                 return None;
             }
-        }
-        #[cfg(any(test, feature = "test-helpers"))]
-        {
-            let body = shown_body(&popup.body);
-            let mut shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
-            shown.push((popup.summary.clone(), body));
         }
         let shown = match self.try_post(device_id, &popup).await {
             // The bus may have been restarted since the last popup. One that
@@ -423,6 +443,9 @@ pub(crate) mod fake {
         abilities: Vec<String>,
         about: (String, String),
         inhibited: bool,
+        /// Those who ask wait while this is locked.
+        busy: Arc<tokio::sync::Mutex<()>>,
+        asked: usize,
     }
 
     struct Server(Arc<std::sync::Mutex<Seen>>);
@@ -430,7 +453,7 @@ pub(crate) mod fake {
     #[zbus::interface(name = "org.freedesktop.Notifications")]
     impl Server {
         #[allow(clippy::too_many_arguments)]
-        fn notify(
+        async fn notify(
             &self,
             #[zbus(header)] header: zbus::message::Header<'_>,
             app: String,
@@ -442,6 +465,12 @@ pub(crate) mod fake {
             hints: HashMap<String, OwnedVariant>,
             timeout: i32,
         ) -> u32 {
+            let busy = {
+                let mut seen = self.0.lock().expect("lock");
+                seen.asked += 1;
+                seen.busy.clone()
+            };
+            drop(busy.lock().await);
             let mut seen = self.0.lock().expect("lock");
             seen.notified.push(Notified {
                 summary,
@@ -588,6 +617,18 @@ pub(crate) mod fake {
             self.seen.lock().expect("lock").closed.clone()
         }
 
+        /// Until this is dropped, whoever wants a popup waits: so does the
+        /// bus of Plasma while its shell starts.
+        pub(crate) async fn keeps_waiting(&self) -> tokio::sync::OwnedMutexGuard<()> {
+            let busy = self.seen.lock().expect("lock").busy.clone();
+            busy.lock_owned().await
+        }
+
+        /// Until so many popups were asked for, shown or not.
+        pub(crate) async fn asked_for(&self, count: usize) {
+            until(|| self.seen.lock().expect("lock").asked >= count).await;
+        }
+
         /// What this server says it can do.
         pub(crate) fn can(&self, abilities: &[&str]) {
             self.seen.lock().expect("lock").abilities =
@@ -674,8 +715,8 @@ mod tests {
     use super::fake::Desktop;
     use super::*;
 
-    async fn shown_on(desktop: &Desktop) -> DesktopPopups {
-        let popups = DesktopPopups::default();
+    async fn shown_on(desktop: &Desktop) -> Arc<DesktopPopups> {
+        let popups = Arc::new(DesktopPopups::default());
         desktop
             .show(&popups, registry_with("phone", "My phone").await)
             .await;
@@ -689,6 +730,25 @@ mod tests {
             buttons: vec![("yes", "Yes, do"), ("no", "No")],
             stays: Stays::OnScreen,
             ..Popup::default()
+        }
+    }
+
+    /// The device's other packets wait behind the one that is told of.
+    #[tokio::test]
+    async fn nobody_waits_for_a_desktop_that_does_not_answer() {
+        let desktop = Desktop::start().await;
+        let popups = shown_on(&desktop).await;
+        let busy = desktop.keeps_waiting().await;
+        let summary = |name: &str| name.to_string();
+        for text in ["one", "two", "three"] {
+            let told = popups.show("phone", Occasion::Ping, summary, text);
+            let told = tokio::time::timeout(std::time::Duration::from_secs(10), told);
+            told.await.expect("it waited for the desktop");
+        }
+        assert_eq!(desktop.count(), 0);
+        drop(busy);
+        for (id, text) in ["one", "two", "three"].iter().enumerate() {
+            assert_eq!(desktop.popup(id + 1).await.body, *text);
         }
     }
 
@@ -757,9 +817,10 @@ mod tests {
             };
             popups.set_alerts(Alerts::from([(Occasion::Ping, alert)]));
         };
-        let ping = |device: &'static str| {
+        let ping = async |device: &'static str| {
             let summary = |name: &str| name.to_string();
-            popups.show(device, Occasion::Ping, summary, "hi")
+            popups.show(device, Occasion::Ping, summary, "hi").await;
+            popups.waiting.settled().await;
         };
         let heard = (Occasion::Ping, "/a.ogg".to_string());
         ping("phone").await;
@@ -769,6 +830,7 @@ mod tests {
         assert_eq!((desktop.count(), popups.played()), (1, vec![heard.clone()]));
         let summary = |name: &str| name.to_string();
         popups.show("phone", Occasion::Lock, summary, "x").await;
+        popups.waiting.settled().await;
         assert_eq!((desktop.count(), popups.played().len()), (2, 1));
         set(true, true);
         let silent = Popup {

@@ -3079,6 +3079,10 @@ msgstr ""
 msgid "in use"
 msgstr ""
 
+#: src/plugins/share/receiving.rs
+msgid "in {folder}"
+msgstr ""
+
 #: src/cli/mod.rs
 msgid "is the daemon running? systemctl --user status rust-connect"
 msgstr ""

@@ -4,6 +4,7 @@ pub mod deferred_logs;
 pub mod errors;
 pub(crate) mod file_url;
 pub(crate) mod https;
+pub(crate) mod in_order;
 pub(crate) mod json_file;
 pub(crate) mod kept_files;
 pub(crate) mod lock_file;

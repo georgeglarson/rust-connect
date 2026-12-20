@@ -26,15 +26,11 @@ use super::finding::{change, ComputerChange};
 use super::tray::{offers, start, Action, Entry};
 use crate::app::AppState;
 use crate::plugins::events::PluginEvent;
+use crate::utils::portal::{self, PATH, PORTAL};
 
-const PORTAL: &str = "org.freedesktop.portal.Desktop";
-const PATH: &str = "/org/freedesktop/portal/desktop";
 const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const SESSION: &str = "org.freedesktop.portal.Session";
-/// The name of the installed `.desktop` file: the desktop keeps the keys
-/// under it. GNOME takes none without a dot.
-const APP_ID: &str = "io.github.georgeglarson.RustConnect";
 
 /// A desktop that has none may be replaced by one that does.
 const AGAIN: Duration = Duration::from_secs(60);
@@ -329,22 +325,7 @@ struct Portal {
 
 impl Portal {
     async fn open(bus: &zbus::Connection) -> zbus::Result<Self> {
-        // It starts with this. Without an installed `.desktop` file it
-        // refuses, and may take shortcuts all the same.
-        let registry = "org.freedesktop.host.portal.Registry";
-        let no_options = HashMap::<&str, Variant<'_>>::new();
-        let named = bus
-            .call_method(
-                Some(PORTAL),
-                PATH,
-                Some(registry),
-                "Register",
-                &(APP_ID, no_options),
-            )
-            .await;
-        if let Err(error) = named {
-            debug!(error = %error, event = "portal_not_registered", "The portal does not know this program by name");
-        }
+        portal::introduce(bus).await;
         let names = zbus::fdo::DBusProxy::new(bus).await?;
         let gone = names
             .receive_name_owner_changed_with_args(&[(0, PORTAL)])
@@ -476,10 +457,8 @@ impl Portal {
 
     async fn close(&self, session: &OwnedObjectPath) {
         let session = session.as_str();
-        let call = self
-            .bus
-            .call_method(Some(PORTAL), session, Some(SESSION), "Close", &());
-        if let Err(error) = call.await {
+        let ended = portal::end(&self.bus, session, SESSION, "Close", &()).await;
+        if let Err(error) = ended {
             debug!(error = %error, event = "shortcuts_not_closed", "The session was gone already");
         }
     }
@@ -518,6 +497,7 @@ mod tests {
     use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID, PEER_ID};
     use crate::device::{Device, DeviceType};
     use crate::plugins::desktop_popup::fake::{until, Desktop};
+    use crate::utils::portal::APP_ID;
     use std::sync::Mutex;
 
     /// What the portal was asked, and how the user answers.

@@ -138,10 +138,11 @@ const SIGNAL_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(16).unw
 /// `backend_available`) is what gates the outgoing
 /// `kdeconnect.shareinputdevices.request` advertisement.
 ///
-/// Pure against a `Connection` (no `Arc`, no `Mutex`) so a fake
+/// Tells the portal first who is asking. Takes only a `Connection` (no `Arc`, no `Mutex`) so a fake
 /// portal fixture (used by tests) can be probed with the same code
 /// path. The brief's probe gate (lines 129-136) is the only caller.
 pub async fn probe_portal_available(conn: &Connection) -> bool {
+    portal::introduce(conn).await;
     // 1. version >= 1.
     let version = match read_property_u32(
         conn,
@@ -941,30 +942,14 @@ impl PortalSession {
         let _ = self._shutdown_tx.take();
         // Disable first (best-effort; the portal may have already
         // disabled itself).
-        let _: () = call_input_capture(
-            &self.conn,
-            "Disable",
-            &(self.session_handle.clone(), Options::new().into_body()),
-        )
-        .await
-        .unwrap_or(());
+        let disable = (self.session_handle.clone(), Options::new().into_body());
+        let capture = INPUT_CAPTURE_IFACE;
+        let _ = portal::end(&self.conn, PORTAL_PATH, capture, "Disable", &disable).await;
         // Close the session object (inputcapturesession.cpp:118-120).
-        let session_proxy = zbus::proxy::Proxy::new(
-            &self.conn,
-            PORTAL_DESTINATION,
-            self.session_handle.as_str(),
-            SESSION_IFACE,
-        )
-        .await
-        .map_err(|e| internal(format!("Session proxy: {e}")))?;
-        let reply = session_proxy
-            .call_method("Close", &())
+        let session = self.session_handle.as_str();
+        portal::end(&self.conn, session, SESSION_IFACE, "Close", &())
             .await
             .map_err(|e| internal(format!("Session.Close: {e}")))?;
-        let _: () = reply
-            .body()
-            .deserialize()
-            .map_err(|e| internal(format!("Session.Close reply: {e}")))?;
         debug!(
             event = "shareinputdevices_session_closed",
             "InputCapture portal session closed"
@@ -1401,22 +1386,8 @@ impl Drop for SessionCloseGuard {
 /// Errors are logged, never propagated — this runs from Drop, where
 /// there is no caller left to disappoint.
 async fn close_session_best_effort(conn: &Connection, session_handle: &OwnedObjectPath) {
-    let result = async {
-        let session_proxy = zbus::proxy::Proxy::new(
-            conn,
-            PORTAL_DESTINATION,
-            session_handle.as_str(),
-            SESSION_IFACE,
-        )
-        .await
-        .map_err(|e| internal(format!("Session proxy: {e}")))?;
-        session_proxy
-            .call_method("Close", &())
-            .await
-            .map_err(|e| internal(format!("Session.Close: {e}")))?;
-        Ok::<(), crate::utils::errors::Error>(())
-    }
-    .await;
+    let session = session_handle.as_str();
+    let result = portal::end(conn, session, SESSION_IFACE, "Close", &()).await;
     if let Err(e) = result {
         warn!(
             error = %e,

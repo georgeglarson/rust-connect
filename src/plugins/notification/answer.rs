@@ -380,6 +380,16 @@ mod tests {
             let packet = Packet::new("kdeconnect.notification".to_string(), body);
             let handled = self.plugin.handle_packet(PHONE, packet).await;
             handled.expect("handled");
+            self.plugin.popup_work.settled().await;
+        }
+
+        /// The same, while the desktop does not answer.
+        async fn arrives_meanwhile(&self, body: serde_json::Value) {
+            let packet = Packet::new("kdeconnect.notification".to_string(), body);
+            let handled = self.plugin.handle_packet(PHONE, packet);
+            let handled = tokio::time::timeout(Duration::from_secs(10), handled).await;
+            let handled = handled.expect("it waited for the desktop");
+            handled.expect("handled");
         }
 
         async fn at_the_phone(&self) -> (String, serde_json::Value) {
@@ -438,6 +448,123 @@ mod tests {
         s.desktop.press(1, "phone:Copy 12\u{2063}34").await;
         assert_eq!(s.at_the_phone().await.1["action"], "Copy 12\u{2063}34");
         until(|| *s.copied.0.lock().expect("lock") == ["1234"]).await;
+    }
+
+    /// Plasma holds popups while its shell starts. The phone's other packets
+    /// wait behind the one that is handled.
+    #[tokio::test]
+    async fn the_phone_does_not_wait_for_a_desktop_that_does_not_answer() {
+        let s = Setup::new(&[], true).await;
+        let says = |id: &str, text: &str| serde_json::json!({ "id": id, "appName": "App", "title": "T", "text": text });
+        let cancel = |id: &str| serde_json::json!({ "id": id, "isCancel": true });
+        s.arrives(says("there", "0")).await;
+        let busy = s.desktop.keeps_waiting().await;
+        s.arrives_meanwhile(says("shown", "1")).await;
+        s.desktop.asked_for(2).await;
+        for body in [
+            says("gone", "2"),
+            says("kept", "3"),
+            says("kept", "4"),
+            cancel("shown"),
+            cancel("gone"),
+            cancel("there"),
+        ] {
+            s.arrives_meanwhile(body).await;
+        }
+        let kept = s.plugin.get_history(None, 9);
+        assert_eq!(kept.len(), 1, "the web page knows already");
+        assert_eq!(s.desktop.count(), 1);
+        drop(busy);
+        s.plugin.popup_work.settled().await;
+        // The one that was asked for already is closed again.
+        let mut texts = Vec::new();
+        for id in 1..=s.desktop.count() {
+            let popup = s.desktop.popup(id).await;
+            texts.push((popup.body, popup.replaces));
+        }
+        let text = |text: &str, replaces| (text.to_string(), replaces);
+        let expected = [text("0", 0), text("1", 0), text("3", 0), text("4", 3)];
+        assert_eq!(texts, expected);
+        let mut closed = s.desktop.closed();
+        closed.sort_unstable();
+        assert_eq!(closed, [1, 2]);
+        assert!(s.plugin.shown.find_popup(2).is_none());
+        assert!(s.plugin.shown.find_popup(3).is_some());
+    }
+
+    #[tokio::test]
+    async fn a_popup_without_an_id_goes_with_its_device() {
+        let s = Setup::new(&[], true).await;
+        let busy = s.desktop.keeps_waiting().await;
+        let body = serde_json::json!({ "appName": "App", "title": "T", "text": "x" });
+        s.arrives_meanwhile(body).await;
+        s.desktop.asked_for(1).await;
+        s.plugin.close_all_of(PHONE).await;
+        drop(busy);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_popup_is_closed_however_much_waits() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        // More than the queue takes (`in_order::MOST`, 1000). The test's
+        // runtime has one thread, so none of it is done before the close is
+        // added.
+        for _ in 0..2000 {
+            s.plugin.popup_work.add(async {});
+        }
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_close_goes_only_to_the_server_that_showed_the_popup() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        s.plugin.shown.pretend_server(Some("guid :1.9999"));
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [0; 0], "that one is not there");
+        s.plugin.shown.pretend_server(None);
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_popup_of_an_earlier_server_is_not_closed_on_the_next() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        // Nothing queued runs before the next time this waits.
+        s.plugin.close_popup(1);
+        s.plugin.shown.forget_popups();
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [0; 0]);
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
+    async fn what_popped_up_after_the_phone_left_is_remembered() {
+        let s = Setup::new(&[], true).await;
+        let says =
+            |id: &str| serde_json::json!({ "id": id, "appName": "App", "title": "T", "text": "x" });
+        let busy = s.desktop.keeps_waiting().await;
+        s.arrives_meanwhile(says("asked")).await;
+        s.desktop.asked_for(1).await;
+        s.arrives_meanwhile(says("waits")).await;
+        s.plugin.on_disconnected(PHONE).await;
+        drop(busy);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.count(), 2);
+        assert_eq!(s.plugin.dedupe_size(), 0, "only kept for the next time");
+        s.arrives(says("asked")).await;
+        s.arrives(says("waits")).await;
+        assert_eq!(s.desktop.count(), 2, "both are there already");
     }
 
     /// A server closes the popup once a button is pressed: the phone keeps
@@ -534,6 +661,7 @@ mod tests {
         other["id"] = SMS.into();
         s.arrives(other).await;
         assert!(s.plugin.dismiss(PHONE, CHAT).await);
+        s.plugin.popup_work.settled().await;
         assert_eq!(s.desktop.closed(), [1], "its own popup, not the other");
         assert!(s.plugin.entry(PHONE, SMS).is_some());
 
@@ -541,6 +669,7 @@ mod tests {
         s.arrives(serde_json::json!({ "id": CHAT, "isCancel": true }))
             .await;
         assert!(!s.plugin.dismiss(PHONE, CHAT).await, "gone already");
+        s.plugin.popup_work.settled().await;
         assert_eq!(s.desktop.closed(), [1]);
     }
 

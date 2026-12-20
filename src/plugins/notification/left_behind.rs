@@ -82,6 +82,9 @@ impl NotificationPlugin {
                 () = off.cancelled() => return,
                 () = tokio::time::sleep(takes) => {}
             }
+            // Before the ids are taken: those of an earlier server are not
+            // closed.
+            let epoch = shown.epoch();
             let popups = {
                 // Held, so that a connection or a disconnection is wholly
                 // before or after.
@@ -107,7 +110,7 @@ impl NotificationPlugin {
             shown.save_logged();
             info!(device_id = %device_id, count = popups.len(), event = "notifications_gone_while_away", "Closing the popups of what the device does not have any more");
             for popup_id in popups {
-                close_popup_on(&bus, popup_id).await;
+                close_popup_on(&bus, &shown, epoch, popup_id).await;
             }
         });
     }
@@ -123,10 +126,11 @@ impl NotificationPlugin {
         self.list_over(device_id);
         drop_from_history(&self.history, &self.plugin_events, device_id, |_| true);
         self.icons.clear_device(device_id);
+        self.to_show.withdraw(device_id, |_| true);
         let popups = self.shown.take_where(device_id, |_, _| true);
         self.shown.save_logged();
         for popup_id in popups {
-            self.close_popup(popup_id).await;
+            self.close_popup(popup_id);
         }
     }
 }

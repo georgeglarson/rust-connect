@@ -11,6 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Plasma: the panel widget is no longer in the system tray by itself, where it
+  stood beside the tray icon and looked the same. Add it in the tray's settings.
+  Where Plasma has it there already, it stays.
+- GNOME and Plasma ask once more whether devices may type and move the pointer,
+  now with the name of the program in the question.
+
+### Fixed
+
+- The clipboard and everything else on the desktop work after each login. The
+  service often started before the desktop did and never noticed it, and at the
+  second login it was not started at all.
+- A file, a ping or anything else from a device no longer waits for a desktop
+  that is slow to show a popup.
+- Plasma: every character can be typed from a phone, also those that are not on
+  the keyboard layout, and text is right when several layouts are set.
+- Text typed with `kdeconnect-cli --send-keys` on another computer arrives.
+- The euro sign can be typed on layouts without it.
+- Plasma: "Run a command" in the tray's menu opens.
+- Plasma: an extra monitor connects without a certificate made by hand.
+- The folder in the popup about a received file is in your language.
+
 ## [0.8.1] - 2026-12-20
 
 ### Fixed

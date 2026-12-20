@@ -6,6 +6,7 @@
 //! (`server`), and any program for `rdp:` links, such as KRDC, shows it. KDE
 //! Connect's phone application has no part in this.
 
+mod certificate;
 mod server;
 
 use std::collections::HashMap;
@@ -103,8 +104,10 @@ impl VirtualMonitorPlugin {
     }
 
     /// Called from the production entry point only.
-    pub fn enable_session_backend(&self) {
-        self.use_desktop(Arc::new(ThisDesktop));
+    pub fn enable_session_backend(&self, data_dir: &std::path::Path) {
+        self.use_desktop(Arc::new(ThisDesktop {
+            folder: data_dir.join("virtual-monitor"),
+        }));
     }
 
     pub(crate) fn use_desktop(&self, desktop: Arc<dyn Desktop>) {

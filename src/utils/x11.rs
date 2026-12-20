@@ -54,9 +54,13 @@ impl Server {
     }
 
     fn of(display: &str) -> Result<Self> {
+        Self::with_keys(display, std::env::var_os("XAUTHORITY").map(PathBuf::from))
+    }
+
+    /// `keys` is the file that says what to show to the server.
+    pub fn with_keys(display: &str, keys: Option<PathBuf>) -> Result<Self> {
         let number = local_number(display).ok_or(ErrorKind::Unsupported)?;
         let path = PathBuf::from(format!("/tmp/.X11-unix/X{number}"));
-        let keys = std::env::var_os("XAUTHORITY").map(PathBuf::from);
         let keys = keys.or_else(|| Some(dirs::home_dir()?.join(".Xauthority")));
         let keys = keys.and_then(|path| std::fs::read(path).ok());
         let cookie = keys.and_then(|keys| cookie_for(&keys, number));
@@ -96,6 +100,11 @@ impl Server {
             see_through: about.see_through,
             last_id: about.first_id,
         })
+    }
+
+    /// Its connection, for who only wants to know when it ends.
+    pub fn into_socket(self) -> UnixStream {
+        self.socket
     }
 
     fn new_id(&mut self) -> u32 {

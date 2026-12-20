@@ -184,7 +184,9 @@ pub(super) struct Numbers {
     actions: Vec<Action>,
 }
 
-/// Numbers from here on are of items that do nothing.
+/// Numbers from here on are of items that do nothing: so many for each kind.
+/// Plasma keeps what it was first told a number is, and a menu that was a
+/// line before would never open.
 const IDLE: i32 = 1_000_000;
 
 impl Numbers {
@@ -203,9 +205,26 @@ impl Numbers {
     }
 }
 
-fn next(idle: &mut i32) -> i32 {
-    *idle += 1;
-    *idle
+/// The numbers given so far to what does nothing.
+struct Idle {
+    line: i32,
+    text: i32,
+    menu: i32,
+}
+
+impl Default for Idle {
+    fn default() -> Self {
+        Self {
+            line: IDLE,
+            text: 2 * IDLE,
+            menu: 3 * IDLE,
+        }
+    }
+}
+
+fn next(of_this_kind: &mut i32) -> i32 {
+    *of_this_kind += 1;
+    *of_this_kind
 }
 
 type Properties = HashMap<String, OwnedVariant>;
@@ -221,7 +240,7 @@ pub(super) struct Node {
 
 impl Node {
     pub(super) fn root(items: &[Item], numbers: &mut Numbers) -> Self {
-        let mut idle = IDLE;
+        let mut idle = Idle::default();
         Self {
             number: 0,
             properties: properties([("children-display", "submenu".into())]),
@@ -229,17 +248,17 @@ impl Node {
         }
     }
 
-    fn all(items: &[Item], numbers: &mut Numbers, idle: &mut i32) -> Vec<Self> {
+    fn all(items: &[Item], numbers: &mut Numbers, idle: &mut Idle) -> Vec<Self> {
         let mut nodes = Vec::with_capacity(items.len());
         for item in items {
             nodes.push(match item {
                 Item::Line => Self {
-                    number: next(idle),
+                    number: next(&mut idle.line),
                     properties: properties([("type", "separator".into())]),
                     children: Vec::new(),
                 },
                 Item::Text(text) => Self {
-                    number: next(idle),
+                    number: next(&mut idle.text),
                     properties: properties([
                         ("label", label(text).into()),
                         ("enabled", false.into()),
@@ -255,7 +274,7 @@ impl Node {
                     children: Vec::new(),
                 },
                 Item::Menu(text, items) => Self {
-                    number: next(idle),
+                    number: next(&mut idle.menu),
                     properties: properties([
                         ("label", label(text).into()),
                         ("children-display", "submenu".into()),
@@ -405,6 +424,33 @@ mod tests {
         all.sort_unstable();
         all.dedup();
         assert_eq!(all.len(), count);
+    }
+
+    /// Plasma 6.8 makes a number a line, a menu or neither the first time it
+    /// hears of it, and never looks again.
+    #[test]
+    fn a_number_stays_the_same_kind_of_item() {
+        let quiet = Entry {
+            name: "Tablet".to_string(),
+            ..Entry::default()
+        };
+        let mut numbers = Numbers::default();
+        let mut kinds = HashMap::new();
+        for (devices, ringing) in [
+            (vec![], false),
+            (vec![phone()], false),
+            (vec![phone(), quiet.clone()], true),
+            (vec![quiet, phone()], false),
+            (vec![phone()], true),
+        ] {
+            let menu = Node::root(&items(&devices, ringing), &mut numbers);
+            for node in menu.family() {
+                let is = |name: &str| node.properties.contains_key(name);
+                let kind = (is("type"), is("children-display"), is("enabled"));
+                let before = *kinds.entry(node.number).or_insert(kind);
+                assert_eq!(before, kind, "number {}", node.number);
+            }
+        }
     }
 
     #[test]

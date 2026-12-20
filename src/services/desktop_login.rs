@@ -1,0 +1,565 @@
+//! The desktop that starts after this program
+//!
+//! Single Responsibility: begin anew when the user logs in to a desktop and
+//! the service is running already. systemd starts it with the first login of
+//! any kind, before there is a desktop, and it may have seen an earlier one
+//! end. Where the screen is, it was told only when it started.
+//!
+//! Desktops say through `graphical-session.target` that they are there, but
+//! not all of them do, and it may still stand after the desktop has gone. So
+//! what counts is the screen.
+
+use std::collections::HashMap;
+use std::io::{ErrorKind, Result};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use tokio::io::AsyncReadExt;
+use tokio::time::Instant;
+use tracing::{debug, info, warn};
+use zbus::wire::{OwnedObjectPath, OwnedVariant};
+
+use crate::utils::x11::Server;
+
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const UNIT: &str = "org.freedesktop.systemd1.Unit";
+const SERVICE: &str = "org.freedesktop.systemd1.Service";
+const PATH: &str = "/org/freedesktop/systemd1";
+/// `graphical-session.target`.
+const SESSION: &str = "/org/freedesktop/systemd1/unit/graphical_2dsession_2etarget";
+
+/// How often to look for a screen while there is none.
+const LOOK: Duration = Duration::from_secs(3);
+/// A screen comes before the rest of its desktop, which says when it is
+/// ready. One that has said nothing for so long never does.
+const QUIET: Duration = Duration::from_secs(20);
+/// What systemd or the bus says when there is no unit of this program.
+const NO_UNIT: [&str; 3] = [
+    "org.freedesktop.DBus.Error.ServiceUnknown",
+    "org.freedesktop.DBus.Error.NameHasNoOwner",
+    "org.freedesktop.systemd1.NoUnitForPID",
+];
+fn is_no_unit(error: &zbus::Error) -> bool {
+    use zbus::DBusError;
+    match error {
+        zbus::Error::MethodError(name, ..) => NO_UNIT.contains(&name.as_str()),
+        zbus::Error::FDO(error) => NO_UNIT.contains(&error.name().as_str()),
+        _ => false,
+    }
+}
+
+/// How long to leave systemd or the bus alone after a failure.
+const PAUSE: Duration = Duration::from_secs(60);
+
+/// Called from the production entry point only: a test must not restart the
+/// service of whoever runs it.
+pub(crate) fn watch() {
+    let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
+        return;
+    };
+    let ours = Screen::of(&runtime, |name| std::env::var(name).ok());
+    tokio::spawn(until_done(PAUSE, move || {
+        let (ours, runtime) = (ours.clone(), runtime.clone());
+        async move {
+            let login = Login {
+                bus: zbus::Connection::session().await?,
+                ours,
+                runtime,
+                look: LOOK,
+                quiet: QUIET,
+            };
+            login.follow().await
+        }
+    }));
+}
+
+async fn until_done<F>(pause: Duration, follow: impl Fn() -> F)
+where
+    F: std::future::Future<Output = zbus::Result<()>>,
+{
+    while let Err(e) = follow().await {
+        debug!(error = %e, event = "login_not_watched", "Cannot tell when the user logs in to a desktop; trying again later");
+        tokio::time::sleep(pause).await;
+    }
+}
+
+/// Where a desktop is shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Screen {
+    Wayland(PathBuf),
+    X11 {
+        display: String,
+        keys: Option<PathBuf>,
+    },
+}
+
+impl Screen {
+    fn of(runtime: &std::path::Path, set: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let set = |name| set(name).filter(|value| !value.is_empty());
+        if let Some(socket) = set("WAYLAND_DISPLAY") {
+            return Some(Self::Wayland(runtime.join(socket)));
+        }
+        Some(Self::X11 {
+            display: set("DISPLAY")?,
+            keys: set("XAUTHORITY").map(PathBuf::from),
+        })
+    }
+
+    async fn connect(&self) -> Result<tokio::net::UnixStream> {
+        let screen = self.clone();
+        let connected = tokio::task::spawn_blocking(move || match screen {
+            Self::Wayland(socket) => UnixStream::connect(socket),
+            Self::X11 { display, keys } => {
+                Server::with_keys(&display, keys).map(Server::into_socket)
+            }
+        });
+        let socket = connected.await??;
+        socket.set_nonblocking(true)?;
+        tokio::net::UnixStream::from_std(socket)
+    }
+}
+
+struct Login {
+    bus: zbus::Connection,
+    /// The screen this program was told of.
+    ours: Option<Screen>,
+    runtime: PathBuf,
+    look: Duration,
+    quiet: Duration,
+}
+
+impl Login {
+    async fn follow(self) -> zbus::Result<()> {
+        let Some(service) = self.service().await? else {
+            return Ok(());
+        };
+        if self.was_of_no_use()? {
+            info!(
+                event = "desktop_not_followed",
+                "The service has a screen of its own set; not looking for another"
+            );
+            return Ok(());
+        }
+        if let Some(screen) = &self.ours {
+            if let Ok(mut connection) = screen.connect().await {
+                // It may have something to say; only the end of it counts.
+                let mut said = [0; 256];
+                while connection.read(&mut said).await.is_ok_and(|n| n > 0) {}
+                info!(event = "desktop_gone", "The desktop has ended");
+            }
+        }
+        let screen = self.next_screen().await?;
+        info!(
+            unit = service,
+            event = "restart_for_desktop",
+            "The user has logged in to a desktop; starting anew to be part of it"
+        );
+        // Without this note there is no telling whether it helped.
+        std::fs::create_dir_all(self.runtime.join("rust-connect"))
+            .and_then(|()| std::fs::write(self.note(), format!("{screen:?}")))
+            .map_err(|e| zbus::Error::Failure(e.to_string()))?;
+        let asked = self.ask("RestartUnit", &(service, "replace")).await;
+        if asked.is_err() {
+            // It did not start anew, so the note is not true.
+            self.forget_note();
+        }
+        asked.map(drop)
+    }
+
+    /// The service that this program is the main process of. Started by hand
+    /// it is part of something else, the terminal or even the whole desktop.
+    async fn service(&self) -> zbus::Result<Option<String>> {
+        let pid = std::process::id();
+        let unit = match self.ask("GetUnitByPID", &pid).await {
+            Ok(unit) => unit,
+            // Without systemd, or outside of it, nothing could start it
+            // anew. Anything else may pass.
+            Err(e) if is_no_unit(&e) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let unit: OwnedObjectPath = unit.body().deserialize()?;
+        let main = self.get(unit.as_str(), SERVICE, "ExecMainPID").await;
+        if !main.is_ok_and(|main| u32::try_from(main).is_ok_and(|main| main == pid)) {
+            return Ok(None);
+        }
+        let name = self.get(unit.as_str(), UNIT, "Id").await?;
+        Ok(Some(String::try_from(name)?))
+    }
+
+    fn note(&self) -> PathBuf {
+        self.runtime.join("rust-connect/started-anew-for")
+    }
+
+    fn forget_note(&self) {
+        if let Err(e) = std::fs::remove_file(self.note()) {
+            warn!(error = %e, event = "login_note_stays", "Cannot remove a note about the last start");
+        }
+    }
+
+    /// Whether it started anew for a screen and was not told of it all the
+    /// same: something else says where the screen is. It would go on for
+    /// ever.
+    fn was_of_no_use(&self) -> zbus::Result<bool> {
+        let asked_for = match std::fs::read_to_string(self.note()) {
+            Ok(asked_for) => asked_for,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(zbus::Error::Failure(e.to_string())),
+        };
+        self.forget_note();
+        let ours = self.ours.as_ref().map(|screen| format!("{screen:?}"));
+        Ok(ours.as_deref() != Some(&*asked_for))
+    }
+
+    /// Once there is one that can be shown on, and its desktop is ready.
+    async fn next_screen(&self) -> zbus::Result<Screen> {
+        let mut seen: Option<(Screen, Instant)> = None;
+        loop {
+            let there = match self.told().await? {
+                Some(screen) => screen.connect().await.is_ok().then_some(screen),
+                None => None,
+            };
+            if let Some(screen) = there {
+                // Each has its own time to get ready.
+                let since = match &seen {
+                    Some((known, since)) if *known == screen => *since,
+                    _ => Instant::now(),
+                };
+                seen = Some((screen.clone(), since));
+                let state = self.get(SESSION, UNIT, "ActiveState").await?;
+                let is_ready = String::try_from(state).is_ok_and(|state| state == "active");
+                if is_ready || since.elapsed() >= self.quiet {
+                    return Ok(screen);
+                }
+            } else {
+                seen = None;
+            }
+            tokio::time::sleep(self.look).await;
+        }
+    }
+
+    /// The screen that programs started now are told of.
+    async fn told(&self) -> zbus::Result<Option<Screen>> {
+        let told = self.get(PATH, MANAGER, "Environment").await?;
+        let told = Vec::<String>::try_from(told)?;
+        let told: HashMap<_, _> = told.iter().filter_map(|set| set.split_once('=')).collect();
+        let set = |name: &str| told.get(name).map(ToString::to_string);
+        Ok(Screen::of(&self.runtime, set))
+    }
+
+    async fn ask<B>(&self, method: &str, body: &B) -> zbus::Result<zbus::Message>
+    where
+        B: zbus::export::serde::Serialize + zbus::wire::DynamicType,
+    {
+        self.bus
+            .call_method(Some(SYSTEMD), PATH, Some(MANAGER), method, body)
+            .await
+    }
+
+    async fn get(&self, path: &str, interface: &str, name: &str) -> zbus::Result<OwnedVariant> {
+        let properties = Some("org.freedesktop.DBus.Properties");
+        let body = (interface, name);
+        let reply = self
+            .bus
+            .call_method(Some(SYSTEMD), path, properties, "Get", &body)
+            .await?;
+        reply.body().deserialize()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use std::os::unix::net::UnixListener;
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::plugins::desktop_popup::fake::{until, Desktop};
+
+    const OURS: &str = "/org/freedesktop/systemd1/unit/ours";
+
+    #[derive(Clone, Default)]
+    struct Manager(Arc<Mutex<Seen>>);
+
+    #[derive(Default)]
+    struct Seen {
+        environment: Vec<String>,
+        looks: usize,
+        restarted: Vec<(String, String)>,
+        refuses: bool,
+        lookup_fails: bool,
+    }
+
+    #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
+    impl Manager {
+        #[zbus(name = "GetUnitByPID")]
+        fn get_unit_by_pid(&self, pid: u32) -> zbus::fdo::Result<OwnedObjectPath> {
+            assert_eq!(pid, std::process::id());
+            if self.0.lock().unwrap().lookup_fails {
+                return Err(zbus::fdo::Error::Failed("busy".to_string()));
+            }
+            Ok(OwnedObjectPath::try_from(OURS).unwrap())
+        }
+
+        fn restart_unit(&self, name: String, mode: String) -> zbus::fdo::Result<OwnedObjectPath> {
+            let mut seen = self.0.lock().unwrap();
+            if seen.refuses {
+                return Err(zbus::fdo::Error::Failed("busy".to_string()));
+            }
+            seen.restarted.push((name, mode));
+            Ok(OwnedObjectPath::try_from("/job").unwrap())
+        }
+
+        #[zbus(property)]
+        fn environment(&self) -> Vec<String> {
+            let mut seen = self.0.lock().unwrap();
+            seen.looks += 1;
+            seen.environment.clone()
+        }
+    }
+
+    struct Unit(&'static str, &'static str);
+
+    #[zbus::interface(name = "org.freedesktop.systemd1.Unit")]
+    impl Unit {
+        #[zbus(property)]
+        fn id(&self) -> &str {
+            self.0
+        }
+
+        #[zbus(property)]
+        fn active_state(&self) -> &str {
+            self.1
+        }
+    }
+
+    struct Service(u32);
+
+    #[zbus::interface(name = "org.freedesktop.systemd1.Service")]
+    impl Service {
+        #[zbus(property, name = "ExecMainPID")]
+        fn exec_main_pid(&self) -> u32 {
+            self.0
+        }
+    }
+
+    struct Setup {
+        desktop: Desktop,
+        manager: Manager,
+        runtime: tempfile::TempDir,
+    }
+
+    impl Setup {
+        /// The service runs the program `pid`.
+        async fn new(pid: u32) -> Self {
+            let desktop = Desktop::start().await;
+            let manager = Manager::default();
+            let objects = desktop.server().object_server();
+            objects.at(PATH, manager.clone()).await.unwrap();
+            let ours = Unit("ours.service", "active");
+            objects.at(OURS, ours).await.unwrap();
+            objects.at(OURS, Service(pid)).await.unwrap();
+            let session = Unit("graphical-session.target", "inactive");
+            objects.at(SESSION, session).await.unwrap();
+            desktop.server().request_name(SYSTEMD).await.unwrap();
+            let runtime = tempfile::tempdir().unwrap();
+            Self {
+                desktop,
+                manager,
+                runtime,
+            }
+        }
+
+        fn follow(
+            &self,
+            ours: Option<&str>,
+            bus: zbus::Connection,
+            quiet: Duration,
+        ) -> tokio::task::JoinHandle<zbus::Result<()>> {
+            let runtime = self.runtime.path().to_path_buf();
+            let login = Login {
+                bus,
+                ours: ours.map(|name| Screen::Wayland(runtime.join(name))),
+                runtime,
+                look: Duration::from_millis(5),
+                quiet,
+            };
+            tokio::spawn(login.follow())
+        }
+
+        fn compositor(&self, name: &str) -> UnixListener {
+            UnixListener::bind(self.runtime.path().join(name)).unwrap()
+        }
+
+        fn says(&self, screen: &str) {
+            let set = vec!["HOME=/".to_string(), format!("WAYLAND_DISPLAY={screen}")];
+            self.manager.0.lock().unwrap().environment = set;
+        }
+
+        async fn session_becomes(&self, state: &'static str) {
+            let objects = self.desktop.server().object_server();
+            let session = objects.interface::<_, Unit>(SESSION).await.unwrap();
+            session.get_mut().await.1 = state;
+        }
+
+        /// It has looked a few times more.
+        async fn looks_on(&self) {
+            let before = self.manager.0.lock().unwrap().looks;
+            until(|| self.manager.0.lock().unwrap().looks > before + 3).await;
+        }
+
+        fn restarts(&self) -> usize {
+            self.manager.0.lock().unwrap().restarted.len()
+        }
+    }
+
+    const NEVER: Duration = Duration::from_secs(3600);
+
+    async fn ended(follows: tokio::task::JoinHandle<zbus::Result<()>>) {
+        until(|| follows.is_finished()).await;
+        follows.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn it_starts_anew_once_the_desktop_is_there() {
+        let s = Setup::new(std::process::id()).await;
+        let follows = s.follow(None, s.desktop.connect().await, NEVER);
+        s.looks_on().await;
+        // Left from the last one.
+        s.says("wayland-0");
+        s.session_becomes("active").await;
+        s.looks_on().await;
+        assert_eq!(s.restarts(), 0, "there is no screen");
+        s.session_becomes("activating").await;
+        let _screen = s.compositor("wayland-0");
+        s.looks_on().await;
+        assert_eq!(s.restarts(), 0, "the rest of it is still to come");
+        s.session_becomes("active").await;
+        ended(follows).await;
+        let expected = ("ours.service".to_string(), "replace".to_string());
+        assert_eq!(s.manager.0.lock().unwrap().restarted, [expected]);
+
+        // It is told of the screen now, and that of the next login has the
+        // same name.
+        let screen = s.compositor("wayland-1");
+        s.says("wayland-1");
+        std::fs::remove_file(s.runtime.path().join("rust-connect/started-anew-for")).unwrap();
+        let follows = s.follow(Some("wayland-1"), s.desktop.connect().await, NEVER);
+        let (connection, _) = tokio::task::spawn_blocking(move || screen.accept().unwrap())
+            .await
+            .unwrap();
+        let looks = s.manager.0.lock().unwrap().looks;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let seen = s.manager.0.lock().unwrap().looks;
+        assert_eq!((seen, s.restarts()), (looks, 1), "this is its desktop");
+        std::fs::remove_file(s.runtime.path().join("wayland-1")).unwrap();
+        drop(connection);
+        s.looks_on().await;
+        assert_eq!(s.restarts(), 1);
+        let _screen = s.compositor("wayland-1");
+        ended(follows).await;
+        assert_eq!(s.restarts(), 2);
+    }
+
+    /// As sway does where nothing starts the target.
+    #[tokio::test]
+    async fn a_desktop_need_not_say_that_it_is_ready() {
+        let s = Setup::new(std::process::id()).await;
+        let quiet = Duration::from_millis(50);
+        let follows = s.follow(None, s.desktop.connect().await, quiet);
+        let _screen = s.compositor("wayland-0");
+        s.says("wayland-0");
+        ended(follows).await;
+        assert_eq!(s.restarts(), 1);
+    }
+
+    #[tokio::test]
+    async fn it_does_not_go_on_where_that_does_not_help() {
+        let s = Setup::new(std::process::id()).await;
+        let _screen = s.compositor("wayland-0");
+        s.says("wayland-0");
+        s.session_becomes("active").await;
+        for _ in 0..3 {
+            let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
+            ended(follows).await;
+        }
+        // The first time, and once more when it is started again later.
+        assert_eq!(s.restarts(), 2);
+    }
+
+    #[tokio::test]
+    async fn it_tries_again_when_systemd_does_not_do_it() {
+        let s = Setup::new(std::process::id()).await;
+        let _screen = s.compositor("wayland-0");
+        s.says("wayland-0");
+        s.session_becomes("active").await;
+        s.manager.0.lock().unwrap().refuses = true;
+        let (bus, tried) = (s.desktop.connect().await, std::cell::Cell::new(0));
+        let done = until_done(Duration::from_millis(5), || {
+            tried.set(tried.get() + 1);
+            s.manager.0.lock().unwrap().refuses = tried.get() < 3;
+            let follows = s.follow(None, bus.clone(), NEVER);
+            async { follows.await.unwrap() }
+        });
+        let done = tokio::time::timeout(Duration::from_secs(40), done).await;
+        done.expect("it goes on");
+        assert_eq!((tried.get(), s.restarts()), (3, 1));
+    }
+
+    #[tokio::test]
+    async fn each_screen_has_its_own_time_to_get_ready() {
+        let s = Setup::new(std::process::id()).await;
+        let quiet = Duration::from_millis(1500);
+        let _screens = ["wayland-0", "wayland-1"].map(|name| s.compositor(name));
+        s.says("wayland-0");
+        let follows = s.follow(None, s.desktop.connect().await, quiet);
+        tokio::time::sleep(quiet / 2).await;
+        let changed = Instant::now();
+        s.says("wayland-1");
+        ended(follows).await;
+        assert!(changed.elapsed() >= quiet);
+        assert_eq!(s.restarts(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_failed_lookup_is_tried_again_but_no_systemd_is_no_failure() {
+        let s = Setup::new(std::process::id()).await;
+        s.manager.0.lock().unwrap().lookup_fails = true;
+        let follows = s.follow(None, s.desktop.connect().await, NEVER);
+        assert!(follows.await.unwrap().is_err());
+        let elsewhere = Desktop::start().await;
+        let follows = s.follow(None, elsewhere.connect().await, NEVER);
+        assert!(follows.await.unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn nothing_else_is_restarted() {
+        let s = Setup::new(1).await;
+        let _screen = s.compositor("wayland-0");
+        s.says("wayland-0");
+        s.session_becomes("active").await;
+        let follows = s.follow(None, s.desktop.connect().await, NEVER);
+        ended(follows).await;
+        assert_eq!(s.restarts(), 0);
+    }
+
+    #[test]
+    fn a_screen_is_where_the_session_says() {
+        let of = |set: &[(&str, &str)]| {
+            let set: HashMap<_, _> = set.iter().copied().collect();
+            Screen::of("/run/me".as_ref(), |name| {
+                set.get(name).map(ToString::to_string)
+            })
+        };
+        assert_eq!(of(&[("WAYLAND_DISPLAY", ""), ("DISPLAY", "")]), None);
+        let wayland = Some(Screen::Wayland("/run/me/wayland-1".into()));
+        let both = [("WAYLAND_DISPLAY", "wayland-1"), ("DISPLAY", ":0")];
+        assert_eq!(of(&both), wayland);
+        let x11 = Screen::X11 {
+            display: ":0".to_string(),
+            keys: Some("/k".into()),
+        };
+        assert_eq!(of(&[("DISPLAY", ":0"), ("XAUTHORITY", "/k")]), Some(x11));
+    }
+}

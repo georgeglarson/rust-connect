@@ -33,7 +33,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio::time::Instant;
 use tracing::info;
-use zbus::fdo::{self, RequestNameFlags};
+use zbus::fdo::{self, RequestNameFlags, RequestNameReply};
 use zbus::names::InterfaceName;
 
 use crate::api::types::{ApiError, ApiResponse};
@@ -106,7 +106,17 @@ async fn serve(state: &Arc<AppState>, bus: &zbus::Connection) -> zbus::Result<()
     // Behind kdeconnect-kde, if that has it.
     let queued = RequestNameFlags::empty();
     let got = bus.request_name_with_flags(NAME, queued).await?;
-    info!(answer = ?got, event = "kde_service", "Programs made for KDE Connect reach this daemon over D-Bus");
+    if got == RequestNameReply::InQueue {
+        info!(
+            event = "kde_service_waits",
+            "Programs made for KDE Connect reach KDE Connect's own daemon until that ends"
+        );
+    } else {
+        info!(
+            event = "kde_service",
+            "Programs made for KDE Connect reach this daemon over D-Bus"
+        );
+    }
     let mut due = None;
     loop {
         let news = tokio::select! {
