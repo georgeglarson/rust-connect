@@ -102,6 +102,8 @@ struct Guest {
     all: Screen,
     x: f64,
     y: f64,
+    /// Where it left the other computer, from the corner of the edge there.
+    left: (f64, f64),
 }
 
 impl Guest {
@@ -114,6 +116,7 @@ impl Guest {
             all: Screen::around(screens)?,
             x: within(x + delta.0, screen.x, screen.right()),
             y: within(y + delta.1, screen.y, screen.bottom()),
+            left: delta,
         })
     }
 
@@ -182,12 +185,12 @@ impl ShareInputDevicesRemotePlugin {
     /// Nothing more is done with its input here. A computer that is still
     /// connected gets it back.
     async fn leaves(&self, device_id: &str) {
-        let was_here = self.lock().remove(device_id).is_some();
-        let (Some(connections), true) = (&self.connections, was_here) else {
+        let was_here = self.lock().remove(device_id);
+        let (Some(connections), Some(guest)) = (&self.connections, was_here) else {
             return;
         };
         let to = device_id.to_string();
-        for packet in release((0.0, 0.0)).into_iter().flatten() {
+        for packet in release(guest.left).into_iter().flatten() {
             let sent = connections.send_farewell(&to, &packet);
             if let Err(e) = sent.await {
                 debug!(device_id = %device_id, error = %e, event = "pointer_not_returned", "Could not tell the computer that its pointer is back");
@@ -274,7 +277,7 @@ impl Plugin for ShareInputDevicesRemotePlugin {
                 }
                 None => {
                     guests.remove(device_id);
-                    release((0.0, 0.0))
+                    release((enter.deltax, enter.deltay))
                 }
             });
         }
@@ -283,8 +286,9 @@ impl Plugin for ShareInputDevicesRemotePlugin {
             return Ok(None);
         };
         if !self.can_move(device_id) {
+            let left = guest.left;
             guests.remove(device_id);
-            return Ok(release((0.0, 0.0)));
+            return Ok(release(left));
         }
         // What else is wrong with it is for the mousepad plugin to say.
         let Ok(movement) = serde_json::from_value::<Movement>(packet.body) else {
@@ -409,6 +413,20 @@ mod tests {
         }
     }
 
+    /// Anywhere else, GNOME's corner that opens the overview among it, would
+    /// be a jump.
+    #[tokio::test]
+    async fn a_pointer_that_is_not_taken_stays_where_it_left() {
+        let none = here(&[]);
+        assert_eq!(none.enters(2, 0.0, 412.6).await, Some((0, 413)));
+        let mut off = here(&TWO);
+        let switches = Arc::new(PluginSwitches::new(&Default::default(), None));
+        off.plugin.switches = Some(switches.clone());
+        assert_eq!(off.enters(8, 70.0, 0.0).await, None);
+        switches.set(DESK, "mousepad", false).await.unwrap();
+        assert_eq!(off.moves(1.0, 1.0).await, Some((70, 0)));
+    }
+
     #[tokio::test]
     async fn it_comes_in_on_the_other_side_and_goes_back_over_it() {
         // Left there by which edge, how far along; where that is here, in
@@ -445,12 +463,12 @@ mod tests {
 
     #[tokio::test]
     async fn it_goes_back_at_once_where_it_can_do_nothing() {
-        assert_eq!(here(&[]).enters(4, 0.0, 9.0).await, Some((0, 0)));
-        assert_eq!(here(&TWO).enters(3, 0.0, 9.0).await, Some((0, 0)));
+        assert_eq!(here(&[]).enters(4, 0.0, 9.0).await, Some((0, 9)));
+        assert_eq!(here(&TWO).enters(3, 0.0, 9.0).await, Some((0, 9)));
 
         let mut nowhere = here(&TWO);
         nowhere.plugin.input = Arc::default();
-        assert_eq!(nowhere.enters(4, 0.0, 9.0).await, Some((0, 0)));
+        assert_eq!(nowhere.enters(4, 0.0, 9.0).await, Some((0, 9)));
 
         let only = crate::config::settings::PluginsConfig {
             disable: vec!["mousepad".to_string()],
@@ -460,10 +478,11 @@ mod tests {
         off.plugin = off
             .plugin
             .with_switches(Arc::new(PluginSwitches::new(&only, None)));
-        assert_eq!(off.enters(4, 0.0, 9.0).await, Some((0, 0)));
+        assert_eq!(off.enters(4, 0.0, 9.0).await, Some((0, 9)));
     }
 
-    /// Wherever it is by then: nothing it does arrives any more.
+    /// Wherever it is by then, to where it left: nothing it does arrives
+    /// any more.
     #[tokio::test]
     async fn it_goes_back_once_its_input_is_turned_off() {
         let mut here = here(&TWO);
@@ -473,7 +492,7 @@ mod tests {
         assert_eq!(here.moves(-5.0, 0.0).await, None);
         let off = switches.set(DESK, "mousepad", false).await;
         off.unwrap();
-        assert_eq!(here.moves(-5.0, 0.0).await, Some((0, 0)));
+        assert_eq!(here.moves(-5.0, 0.0).await, Some((0, 100)));
         assert_eq!(here.moves(-5.0, 0.0).await, None);
     }
 

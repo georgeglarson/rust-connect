@@ -28,15 +28,15 @@
 //! kdeconnect-kde `plugins/shareinputdevices/inputcapturesession.cpp`,
 //! pinned f5ed3ed8 in the M1 provenance. Spec citations are to
 //! `/usr/share/dbus-1/interfaces/org.freedesktop.portal.InputCapture.xml`
-//! (v1 of the interface, the only documented version on this host).
+//! (v1 of the interface; of v2 only `CreateSession2` and `Start` are used).
 //!
 //! **v1 sequence** (`inputcapturesession.cpp:91-263`):
 //!   1. CreateSession("", {handle_token, session_handle_token,
 //!      capabilities:3}) → reply is the Request object path; the
 //!      Response signal carries the actual results
-//!      (session_handle = `o`). We subscribe-then-wait so the same
-//!      code works against an old xdp that doesn't support
-//!      token-deterministic paths.
+//!      (session_handle = `o`), once the user has answered
+//!      (`utils::portal::ask`). On v2 of the interface it is
+//!      CreateSession2 and Start, which remembers the answer.
 //!   2. ConnectToEIS(session_handle, {}) → `h` (fd). MUST precede
 //!      Enable (spec InputCapture.xml:359-360). M2 stashes the fd
 //!      into `PortalSession::_ei_fd`; M3 will wrap it in a libei /
@@ -89,6 +89,7 @@
 //! EI death).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// Late-binding slot for the portal's `Disabled` signal callback
@@ -109,6 +110,7 @@ use crate::plugins::shareinputdevices::barrier::{self, Barrier, Zone};
 use crate::plugins::shareinputdevices::ei::EiReceiver;
 use crate::plugins::shareinputdevices::Edge;
 use crate::utils::errors::{Error, Result};
+use crate::utils::portal;
 
 fn internal(msg: impl Into<String>) -> Error {
     Error::Internal(msg.into())
@@ -122,6 +124,8 @@ pub(crate) const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 pub(crate) const INPUT_CAPTURE_IFACE: &str = "org.freedesktop.portal.InputCapture";
 pub(crate) const SESSION_IFACE: &str = "org.freedesktop.portal.Session";
 pub(crate) const REQUEST_IFACE: &str = "org.freedesktop.portal.Request";
+
+const KEYBOARD_AND_POINTER: u32 = 3;
 
 /// How many portal signals may wait to be read.
 const SIGNAL_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(16).unwrap();
@@ -515,6 +519,26 @@ pub struct Crossing {
     devices: Option<Vec<String>>,
 }
 
+impl Crossing {
+    /// Where the pointer comes back: the other device counts from the
+    /// barrier's origin, and may send any number.
+    ///
+    /// It comes back inside the screen. On the barrier itself, GNOME takes
+    /// each move away from it for another crossing and keeps the pointer
+    /// there.
+    fn comes_back_at(&self, deltax: i32, deltay: i32) -> (f64, f64) {
+        let (left, top) = self.origin;
+        let (x, y) = (left.saturating_add(deltax), top.saturating_add(deltay));
+        let (x, y) = match self.edge {
+            Edge::Left => (x.max(left.saturating_add(1)), y),
+            Edge::Right => (x.min(left.saturating_sub(1)), y),
+            Edge::Top => (x, y.max(top.saturating_add(1))),
+            Edge::Bottom => (x, y.min(top.saturating_sub(1))),
+        };
+        (f64::from(x), f64::from(y))
+    }
+}
+
 impl Barriers {
     /// The pointer crossed the barrier with this id. An id of 0 is a
     /// barrier the portal could not tell, and no id a capture that no
@@ -679,21 +703,6 @@ pub struct ActivatedEvent {
     pub edge: Option<Edge>,
 }
 
-/// Pure computation behind `PortalSession::release`'s `cursor_position`.
-/// `deltax`/`deltay` are peer-controlled (the phone's release packet);
-/// `bx.saturating_add(deltax)` / `by.saturating_add(deltay)` clamp to the
-/// `i32` range instead of overflow-panicking a debug build (or silently
-/// wrapping to a nonsense screen position in release) when a malicious or
-/// buggy peer sends an extreme delta like `i32::MAX`. Extracted as a free
-/// function so the saturation behavior is unit-testable without a live
-/// portal `Connection`.
-fn release_cursor_position(bx: i32, by: i32, deltax: i32, deltay: i32) -> (f64, f64) {
-    (
-        f64::from(bx.saturating_add(deltax)),
-        f64::from(by.saturating_add(deltay)),
-    )
-}
-
 impl std::fmt::Debug for PortalSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PortalSession")
@@ -704,15 +713,23 @@ impl std::fmt::Debug for PortalSession {
 }
 
 impl PortalSession {
-    /// Drive the v1 sequence end-to-end. Returns a session ready to
+    /// Drive the sequence end-to-end. Returns a session ready to
     /// release/teardown. The signal-handling task is spawned inside.
+    /// The user may take as long as they like to allow it; the question
+    /// goes away when this is dropped. `permission` is the file with what
+    /// spares them the question the next time.
     pub async fn start(
         conn: Connection,
         edges: BTreeSet<Edge>,
         activated_tx: mpsc::UnboundedSender<ActivatedEvent>,
-    ) -> Result<Self> {
+        permission: Option<&Path>,
+    ) -> std::result::Result<Self, NotStarted> {
+        // 1. CreateSession. The user is asked here, where the desktop asks.
+        let close_guard = session_the_user_allows(&conn, permission).await?;
+        let session_handle = close_guard.session_handle.clone();
+
         // Subscribe to ALL Response signals from the portal BEFORE
-        // any method call. The match rule is path-less because the
+        // any further method call. The match rule is path-less because the
         // Request path is unknown until the call returns its reply —
         // and the portal emits the Response signal INLINE inside the
         // method handler, so a path-specific rule registered after
@@ -738,49 +755,6 @@ impl PortalSession {
         let mut stream = MessageStream::for_match_rule(rule, &conn, Some(SIGNAL_QUEUE))
             .await
             .map_err(|e| internal(format!("MessageStream::for_match_rule: {e}")))?;
-
-        // 1. CreateSession — capabilities = keyboard | pointer = 3.
-        let token = unique_token();
-        let create_opts = Options::new()
-            .insert_str("handle_token", &token)
-            .insert_str("session_handle_token", &token)
-            .insert_u32("capabilities", 3);
-        let create_body = ("" as &str, create_opts.into_body());
-        let request_handle: OwnedObjectPath =
-            call_input_capture(&conn, "CreateSession", &create_body)
-                .await
-                .map_err(|e| internal(format!("CreateSession call: {e}")))?;
-        let request_path = request_handle.as_str().to_string();
-
-        let (code, results) =
-            await_request_response(&mut stream, &request_path, Duration::from_secs(5))
-                .await
-                .map_err(|e| internal(format!("CreateSession Response: {e}")))?;
-        require_success(code, "CreateSession")?;
-        let session_handle_owned = results
-            .get("session_handle")
-            .ok_or_else(|| internal("CreateSession Response: missing session_handle"))?
-            .try_clone()
-            .map_err(|e| {
-                internal(format!(
-                    "CreateSession Response: session_handle try_clone: {e}"
-                ))
-            })?;
-        let session_handle: OwnedObjectPath = OwnedObjectPath::try_from(session_handle_owned)
-            .map_err(|e| {
-                internal(format!(
-                    "CreateSession Response: session_handle is not o: {e}"
-                ))
-            })?;
-
-        // From here on, every error return must not leak the portal
-        // session (panel 1a18cf7b) — the guard fires Session.Close
-        // best-effort unless `defuse()` runs on the success path.
-        let close_guard = SessionCloseGuard {
-            conn: conn.clone(),
-            session_handle: session_handle.clone(),
-            armed: true,
-        };
 
         // 2. ConnectToEIS — MUST precede Enable (spec InputCapture.xml:359-360).
         //    Inlined (not via `call_input_capture`) because the
@@ -827,9 +801,8 @@ impl PortalSession {
         require_success(code, "GetZones")?;
         let zones = decode_zones(&results)?;
         if zones.zones.is_empty() {
-            return Err(internal(
-                "GetZones returned empty zones (spec: 'no pointer barriers can be set')",
-            ));
+            let empty = "GetZones returned empty zones (spec: 'no pointer barriers can be set')";
+            return Err(internal(empty).into());
         }
 
         // 4. Barrier math (pure planner).
@@ -943,8 +916,7 @@ impl PortalSession {
     ///
     /// It names the capture: another one that began meanwhile goes on.
     pub async fn release(&self, crossing: &Crossing, deltax: i32, deltay: i32) -> Result<()> {
-        let (bx, by) = crossing.origin;
-        let (cx, cy) = release_cursor_position(bx, by, deltax, deltay);
+        let (cx, cy) = crossing.comes_back_at(deltax, deltay);
         let opts = Options::new()
             .insert_u32("activation_id", crossing.activation_id)
             .insert_doubles("cursor_position", cx, cy);
@@ -1276,6 +1248,122 @@ impl Drop for PortalSession {
             });
         }
     }
+}
+
+/// Why there is no session.
+#[derive(Debug, thiserror::Error)]
+pub enum NotStarted {
+    #[error("the user does not want it")]
+    Refused,
+    #[error(transparent)]
+    Failed(#[from] Error),
+}
+
+type Answered = std::result::Result<HashMap<String, OwnedVariant>, NotStarted>;
+
+/// Ask the user, who may take as long as they like.
+async fn allowed<B>(conn: &Connection, method: &'static str, body: B) -> Answered
+where
+    B: serde::ser::Serialize + zbus::wire::DynamicType + Send + Sync + 'static,
+{
+    let answer = portal::ask(conn, INPUT_CAPTURE_IFACE, method, body).await;
+    match answer.map_err(|e| internal(format!("{method}: {e}")))? {
+        (0, results) => Ok(results),
+        (1, _) => Err(NotStarted::Refused),
+        (code, _) => Err(internal(format!("{method} Response: {code}")).into()),
+    }
+}
+
+/// A session for keys and movements that the user has allowed.
+async fn session_the_user_allows(
+    conn: &Connection,
+    permission: Option<&Path>,
+) -> std::result::Result<SessionCloseGuard, NotStarted> {
+    let version = read_property_u32(
+        conn,
+        PORTAL_DESTINATION,
+        PORTAL_PATH,
+        INPUT_CAPTURE_IFACE,
+        "version",
+    );
+    if version.await? >= 2 {
+        match session_that_is_remembered(conn, permission).await? {
+            Some(session) => return Ok(session),
+            None => debug!(
+                event = "shareinputdevices_old_desktop",
+                "The desktop behind the portal has no sessions that are remembered"
+            ),
+        }
+    }
+    let token = unique_token();
+    let options = Options::new()
+        .insert_str("handle_token", &token)
+        .insert_str("session_handle_token", &token)
+        .insert_u32("capabilities", KEYBOARD_AND_POINTER);
+    let made = allowed(conn, "CreateSession", ("", options.into_body())).await?;
+    session_in(conn, made)
+}
+
+/// Where the portal can do this, the desktop asks once and remembers. `None`
+/// when the desktop behind it cannot.
+async fn session_that_is_remembered(
+    conn: &Connection,
+    permission: Option<&Path>,
+) -> std::result::Result<Option<SessionCloseGuard>, NotStarted> {
+    let options = Options::new().insert_str("session_handle_token", &unique_token());
+    let made = call_input_capture(conn, "CreateSession2", &(options.into_body(),)).await;
+    let made = match made {
+        Ok(made) => made,
+        Err(e) => {
+            debug!(error = %e, event = "shareinputdevices_no_session2", "CreateSession2 failed");
+            return Ok(None);
+        }
+    };
+    let session = session_in(conn, made)?;
+    let mut options = Options::new()
+        .insert_str("handle_token", &unique_token())
+        .insert_u32("capabilities", KEYBOARD_AND_POINTER)
+        // Until the user takes it back.
+        .insert_u32("persist_mode", 2);
+    if let Some(permission) = permission {
+        if let Ok(token) = tokio::fs::read_to_string(permission).await {
+            options = options.insert_str("restore_token", &token);
+        }
+    }
+    let start = (session.session_handle.clone(), "", options.into_body());
+    let mut started = match allowed(conn, "Start", start).await {
+        // The portal has ended the session with it.
+        Err(NotStarted::Refused) => {
+            session.defuse();
+            return Err(NotStarted::Refused);
+        }
+        started => started?,
+    };
+    // Each is good for one time.
+    let token = started.remove("restore_token").map(String::try_from);
+    if let (Some(permission), Some(Ok(token))) = (permission, token) {
+        if let Err(e) = crate::utils::replace_file::replace_file(permission, &token) {
+            warn!(error = %e, event = "shareinputdevices_permission_not_kept", "The desktop will ask again after a restart");
+        }
+    }
+    Ok(Some(session))
+}
+
+/// The session in an answer. From here on it is closed unless it is used.
+fn session_in(
+    conn: &Connection,
+    mut made: HashMap<String, OwnedVariant>,
+) -> std::result::Result<SessionCloseGuard, NotStarted> {
+    let handle = made
+        .remove("session_handle")
+        .ok_or_else(|| internal("the portal names no session"))?;
+    let session_handle = OwnedObjectPath::try_from(handle)
+        .map_err(|e| internal(format!("session_handle is not o: {e}")))?;
+    Ok(SessionCloseGuard {
+        conn: conn.clone(),
+        session_handle,
+        armed: true,
+    })
 }
 
 /// Best-effort `Session.Close` guard for `PortalSession::start`'s
@@ -2039,35 +2127,45 @@ mod activated_id_tests {
 }
 
 #[cfg(test)]
-mod release_cursor_position_tests {
+mod comes_back_tests {
     use super::*;
 
-    /// A peer-supplied `deltax` of `i32::MAX` against a nonzero barrier
-    /// origin must not panic (a plain `bx + deltax` overflow-panics in a
-    /// debug build) and must saturate to `i32::MAX`, not wrap around to a
-    /// negative/nonsense position.
     #[test]
-    fn test_release_cursor_position_saturates_on_max_delta() {
-        let (cx, cy) = release_cursor_position(1000, 2000, i32::MAX, 0);
-        assert_eq!(cx, f64::from(i32::MAX));
-        assert_eq!(cy, f64::from(2000));
-    }
-
-    /// Same on the negative side — `i32::MIN` against a nonzero origin
-    /// saturates to `i32::MIN` instead of overflow-panicking or wrapping
-    /// positive.
-    #[test]
-    fn test_release_cursor_position_saturates_on_min_delta() {
-        let (cx, cy) = release_cursor_position(-1000, -2000, i32::MIN, i32::MIN);
-        assert_eq!(cx, f64::from(i32::MIN));
-        assert_eq!(cy, f64::from(i32::MIN));
-    }
-
-    /// Ordinary in-range deltas are unaffected by the saturating change.
-    #[test]
-    fn test_release_cursor_position_ordinary_delta_unchanged() {
-        let (cx, cy) = release_cursor_position(100, 200, 50, -30);
-        assert_eq!(cx, 150.0);
-        assert_eq!(cy, 170.0);
+    fn the_pointer_comes_back_inside_the_screen() {
+        // A screen of 1920x1080 at (100, 200).
+        for (edge, origin, delta, at) in [
+            (Edge::Left, (100, 200), (0, 413), (101, 613)),
+            (Edge::Left, (100, 200), (-7, 413), (101, 613)),
+            (Edge::Left, (100, 200), (50, -30), (150, 170)),
+            (Edge::Right, (2020, 200), (0, 413), (2019, 613)),
+            (Edge::Right, (2020, 200), (-10, 40), (2010, 240)),
+            (Edge::Top, (100, 200), (300, 0), (400, 201)),
+            (Edge::Top, (100, 200), (300, 9), (400, 209)),
+            (Edge::Bottom, (100, 1280), (300, 0), (400, 1279)),
+            (Edge::Bottom, (100, 1280), (300, -9), (400, 1271)),
+            // Whatever the other device sends.
+            (
+                Edge::Left,
+                (100, 200),
+                (i32::MAX, i32::MAX),
+                (i32::MAX, i32::MAX),
+            ),
+            (
+                Edge::Right,
+                (-100, -200),
+                (i32::MIN, i32::MIN),
+                (i32::MIN, i32::MIN),
+            ),
+        ] {
+            let crossing = Crossing {
+                activation_id: 1,
+                edge,
+                origin,
+                devices: None,
+            };
+            let back = crossing.comes_back_at(delta.0, delta.1);
+            let at = (f64::from(at.0), f64::from(at.1));
+            assert_eq!(back, at, "{edge:?} {delta:?}");
+        }
     }
 }

@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The popup about a new version, the web page and `rust-connect check-for-updates` lead to the page of the latest release. They led to the page of the version that was found, even when a newer one had come out since.
+- On GNOME, what is copied reaches the devices. It needs `xclip` or `xsel` there, as GNOME tells only X11 programs of it; the `.deb` now recommends `xclip` and `wl-clipboard`.
+- On GNOME, the keyboard shortcuts of the devices were lost at each start, and GNOME asked for them again. Only the one for "Open Rust Connect" was kept.
+- Sharing the mouse and keyboard over the edge of the screen gave up when the desktop's question was not answered within five seconds. It waits now, and takes the question back when the plugin is turned off. Where the desktop can remember the answer it asks once, not at every start, and it does not ask again after a no until the plugin is turned off and on.
+- A notification closed on GNOME also goes away on the devices when the program that sent it has ended.
+- A pointer that the other computer does not take stays where it left. It jumped to the corner of the screen.
+- On GNOME, a pointer that came back over the left or top edge was held there.
 
 ## [0.8.0] - 2026-12-19
 

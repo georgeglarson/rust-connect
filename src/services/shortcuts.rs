@@ -103,8 +103,9 @@ struct Offer {
 }
 
 /// Called from the production entry point only: no test asks whoever runs
-/// it for keys.
-pub(crate) fn watch(state: &Arc<AppState>) {
+/// it for keys. The devices are to be loaded: GNOME forgets the keys of what
+/// it is not offered.
+pub(crate) fn watch(state: &Arc<AppState>, _loaded: &crate::bootstrap::Loaded) {
     let state = state.clone();
     tokio::spawn(async move {
         tokio::select! {

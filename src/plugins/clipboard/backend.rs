@@ -10,12 +10,14 @@
 //! here.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, info, warn};
 
 use super::content::{self, Content, Form};
 use crate::utils::file_url;
+use crate::utils::wayland;
 
 use crate::utils::errors::{Error, Result};
 
@@ -84,12 +86,15 @@ impl DisplayServer {
 /// After=graphical-session.target so both are present in the manager
 /// environment when a session exists — the same env-presence gate
 /// notification.rs:224-227 uses for desktop popups.
-pub struct WaylandClipboard;
+pub struct WaylandClipboard {
+    /// Whether the desktop tells it of every copy.
+    tells: bool,
+}
 
 impl WaylandClipboard {
     /// Detect a usable Wayland clipboard: session env present and both
     /// wl-clipboard binaries on PATH. Returns None (degrade) otherwise.
-    pub fn detect() -> Option<Self> {
+    fn detect(tells: bool) -> Option<Self> {
         if std::env::var_os("WAYLAND_DISPLAY").is_none()
             || std::env::var_os("XDG_RUNTIME_DIR").is_none()
         {
@@ -98,7 +103,53 @@ impl WaylandClipboard {
         if !binary_in_path("wl-copy") || !binary_in_path("wl-paste") {
             return None;
         }
-        Some(Self)
+        Some(Self { tells })
+    }
+}
+
+/// The clipboard of the session this program runs in.
+pub(super) fn of_session(session: DisplayServer) -> Option<Arc<dyn ClipboardBackend>> {
+    match session {
+        DisplayServer::Wayland => {
+            let tells = wayland::socket().is_none_or(|socket| tells_of_copies(&socket));
+            on_wayland(
+                tells,
+                WaylandClipboard::detect(tells),
+                X11Clipboard::detect(),
+            )
+        }
+        DisplayServer::X11 => X11Clipboard::detect().map(|x11| Arc::new(x11) as _),
+        DisplayServer::None => None,
+    }
+}
+
+/// GNOME tells no Wayland program in the background what is copied, but
+/// keeps the clipboard of X11 the same as its own.
+fn on_wayland(
+    tells: bool,
+    wayland: Option<WaylandClipboard>,
+    x11: Option<X11Clipboard>,
+) -> Option<Arc<dyn ClipboardBackend>> {
+    match x11 {
+        Some(x11) if !tells => Some(Arc::new(x11)),
+        _ => wayland.map(|wayland| Arc::new(wayland) as _),
+    }
+}
+
+/// Whether the compositor has what `wl-paste --watch` needs. One that does
+/// not say is taken for one that has.
+fn tells_of_copies(socket: &Path) -> bool {
+    match wayland::Connection::to(socket) {
+        Ok(desktop) => [
+            "ext_data_control_manager_v1",
+            "zwlr_data_control_manager_v1",
+        ]
+        .iter()
+        .any(|interface| desktop.has(interface)),
+        Err(e) => {
+            info!(error = %e, event = "compositor_unknown", "Could not ask the desktop about its clipboard");
+            true
+        }
     }
 }
 
@@ -184,6 +235,13 @@ impl ClipboardBackend for WaylandClipboard {
     }
 
     fn spawn_watcher(&self, tx: UnboundedSender<Copied>) -> Result<()> {
+        if !self.tells {
+            return Err(Error::ServiceUnavailable(
+                "this desktop tells only X11 programs what is copied; what is copied here \
+                 reaches the devices once xclip is installed and rust-connect restarted"
+                    .to_string(),
+            ));
+        }
         // The supervised task owns the wl-paste lifecycle: per-run failures
         // (spawn error, wl-paste exit, stdout error) restart with backoff
         // inside supervise_watcher, so desktop-to-phone sync self-heals after
@@ -676,7 +734,45 @@ where
 mod tests {
     use super::*;
     use std::sync::atomic::Ordering;
-    use std::sync::Arc;
+
+    /// GNOME tells only X11 programs of every copy.
+    #[test]
+    fn copies_are_heard_of_where_the_desktop_tells_of_them() {
+        use crate::utils::wayland::fake::compositor;
+        for (serves, tells) in [
+            (&["wl_seat", "wl_output"][..], false),
+            (&["wl_seat", "ext_data_control_manager_v1"], true),
+            (&["zwlr_data_control_manager_v1"], true),
+        ] {
+            let desktop = compositor(serves, |_, _| None, 1, "");
+            assert_eq!(tells_of_copies(&desktop.path), tells, "{serves:?}");
+        }
+        assert!(tells_of_copies(Path::new("/nonexistent")), "not known");
+
+        let name = |tells, wl: bool, x11: bool| {
+            let wayland = wl.then_some(WaylandClipboard { tells });
+            let x11 = x11.then_some(X11Clipboard {
+                tool: X11Tool::Xclip,
+            });
+            on_wayland(tells, wayland, x11).map(|backend| backend.name().to_string())
+        };
+        assert_eq!(name(true, true, true).as_deref(), Some("wayland"));
+        assert_eq!(name(false, true, true).as_deref(), Some("x11-xclip"));
+        assert_eq!(name(false, false, true).as_deref(), Some("x11-xclip"));
+        assert_eq!(name(false, true, false).as_deref(), Some("wayland"));
+        // The X11 clipboard may not be the desktop's.
+        assert_eq!(name(true, false, true), None);
+    }
+
+    /// Nothing is started again and again that cannot work.
+    #[tokio::test]
+    async fn no_watch_is_kept_up_where_it_can_hear_nothing() {
+        let (tx, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let deaf = WaylandClipboard { tells: false };
+        let error = deaf.spawn_watcher(tx).expect_err("it is deaf").to_string();
+        assert!(error.contains("xclip"), "{error}");
+        assert!(heard.recv().await.is_none());
+    }
 
     /// Stands in for wl-paste, with a file per type it offers.
     struct FakePaste {

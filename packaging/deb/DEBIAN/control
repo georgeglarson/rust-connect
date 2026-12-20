@@ -4,7 +4,7 @@ Section: net
 Priority: optional
 Architecture: amd64
 Depends: libc6 (>= 2.35), libxkbcommon0 (>= 0.5.0)
-Recommends: xdg-utils
+Recommends: xdg-utils, wl-clipboard, xclip
 Suggests: python3-nautilus | python3-nemo | python3-caja
 Maintainer: George Larson <georgeglarson@users.noreply.github.com>
 Homepage: https://github.com/georgeglarson/rust-connect

@@ -47,9 +47,9 @@ async fn choose_on(bus: zbus::Connection, title: &str, how: &str) -> Result<Vec<
 }
 
 async fn ask(bus: zbus::Connection, title: &str, how: &str) -> zbus::Result<Vec<PathBuf>> {
-    let options = HashMap::from([(how, Variant::Bool(true))]);
-    let body = ("", title, options);
-    let (code, mut chosen) = portal::ask(&bus, CHOOSER, "OpenFile", &body).await?;
+    let options = HashMap::from([(how.to_string(), Variant::Bool(true))]);
+    let body = ("", title.to_string(), options);
+    let (code, mut chosen) = portal::ask(&bus, CHOOSER, "OpenFile", body).await?;
     match code {
         0 => {}
         CANCELLED => return Ok(Vec::new()),

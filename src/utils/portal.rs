@@ -19,15 +19,16 @@ pub(crate) type Answer = (u32, HashMap<String, OwnedVariant>);
 
 /// Call a method that answers through a request object. The user may take as
 /// long as they like: it is over without an answer only when the portal is
-/// gone, and the question goes away when this is dropped.
+/// gone, and the question goes away when this is dropped, also before the
+/// portal has said which it is.
 pub(crate) async fn ask<B>(
     bus: &zbus::Connection,
-    interface: &str,
-    method: &str,
-    body: &B,
+    interface: &'static str,
+    method: &'static str,
+    body: B,
 ) -> zbus::Result<Answer>
 where
-    B: Serialize + DynamicType,
+    B: Serialize + DynamicType + Send + Sync + 'static,
 {
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -46,15 +47,23 @@ where
         .build()?;
     let owners = zbus::MessageStream::for_match_rule(rule, bus, None).await?;
     let mut heard = futures::stream::select(answers, owners);
-    let reply = bus
-        .call_method(Some(PORTAL), PATH, Some(interface), method, body)
-        .await?;
-    let portal = reply.header().sender().map(|name| name.to_owned());
-    let mut question = Question {
-        request: reply.body().deserialize()?,
-        bus: bus.clone(),
-        is_open: true,
-    };
+    let bus = bus.clone();
+    // Goes on when this is dropped, and then drops the question.
+    let asked = tokio::spawn(async move {
+        let reply = bus
+            .call_method(Some(PORTAL), PATH, Some(interface), method, &body)
+            .await?;
+        let portal = reply.header().sender().map(|name| name.to_owned());
+        let question = Question {
+            request: reply.body().deserialize()?,
+            bus,
+            is_open: true,
+        };
+        zbus::Result::Ok((portal, question))
+    });
+    let (portal, mut question) = asked
+        .await
+        .map_err(|e| zbus::Error::Failure(e.to_string()))??;
     while let Some(answer) = heard.next().await {
         let answer = answer?;
         let header = answer.header();
