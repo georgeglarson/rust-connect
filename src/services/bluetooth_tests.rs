@@ -449,9 +449,11 @@ async fn hidden_this_computer_tells_a_silent_stranger_nothing() {
         let met = tokio::time::timeout(Duration::from_secs(2), met);
         let hide = async {
             if !stays_so {
-                // The call is under way by now, and waits.
-                tokio::time::sleep(Duration::from_millis(100)).await;
+                // Once the call is under way, and with its wait standing still.
+                tokio::task::yield_now().await;
+                tokio::time::pause();
                 change(&state, set(!visible)).await.unwrap();
+                tokio::time::resume();
             }
         };
         let (met, ()) = tokio::join!(met, hide);
