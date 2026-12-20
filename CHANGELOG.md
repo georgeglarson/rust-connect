@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-20
+
 ### Fixed
 
 - The popup about a new version, the web page and `rust-connect check-for-updates` lead to the page of the latest release. They led to the page of the version that was found, even when a newer one had come out since.
@@ -903,7 +905,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/georgeglarson/rust-connect/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/georgeglarson/rust-connect/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/georgeglarson/rust-connect/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/georgeglarson/rust-connect/compare/v0.6.1...v0.7.0
