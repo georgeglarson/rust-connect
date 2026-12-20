@@ -36,21 +36,19 @@ const BOTH_WAIT: Duration = Duration::from_millis(if cfg!(test) { 500 } else { 5
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Side {
     Calling,
-    /// A device that is not to learn who we are unless it is let in: it has
-    /// to introduce itself first, however long that takes.
-    CallingHidden,
     Called,
 }
 
 impl ConnectionManager {
     /// Like [`Self::accept_incoming_if`] and [`Self::connect_to_device`],
     /// with a device that `admits` lets in. One that has a link already
-    /// keeps that one.
+    /// keeps that one. Asked about nobody, `admits` says whether a device we
+    /// called may learn who we are before it has said who it is.
     pub(crate) async fn greet_over_bluetooth<A: std::future::Future<Output = bool>>(
         &self,
         socket: impl Duplex + 'static,
         side: Side,
-        admits: impl FnOnce(Identity) -> A,
+        admits: impl Fn(Option<Identity>) -> A,
     ) -> Result<(DeviceId, Identity, u64)> {
         let own = self.introduction()?;
         let (channels, packets) = Channels::over(socket);
@@ -69,9 +67,11 @@ impl ConnectionManager {
             tokio::select! {
                 heard = &mut hearing => heard,
                 () = tokio::time::sleep(BOTH_WAIT), if side == Side::Calling => {
-                    write_half.write_all(&own).await?;
-                    write_half.flush().await?;
-                    is_introduced = true;
+                    if admits(None).await {
+                        write_half.write_all(&own).await?;
+                        write_half.flush().await?;
+                        is_introduced = true;
+                    }
                     hearing.await
                 }
             }
@@ -97,7 +97,7 @@ impl ConnectionManager {
         }
         self.cert_manager
             .verify_peer_certificate(&device_id, &certificate)?;
-        if !admits(identity.clone()).await {
+        if !admits(Some(identity.clone())).await {
             return Err(Error::ConnectionError(format!(
                 "Not letting {device_id} in"
             )));

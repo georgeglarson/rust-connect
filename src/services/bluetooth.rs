@@ -474,14 +474,13 @@ fn take(state: &Arc<AppState>, here: &Here, side: Side, path: OwnedObjectPath, s
     let state = state.clone();
     tokio::spawn(async move {
         let cm = &state.connection_manager;
-        let side = match side {
-            Side::Calling if !may_know_us(&state, &open).await => Side::CallingHidden,
-            side => side,
-        };
         let greeting = cm.greet_over_bluetooth(socket, side, |identity| {
             let (state, open) = (state.clone(), &open);
-            open.here.remember(&open.path, &identity.device_id);
             async move {
+                let Some(identity) = identity else {
+                    return may_know_us(&state, open).await;
+                };
+                open.here.remember(&open.path, &identity.device_id);
                 let id = &identity.device_id;
                 may_meet(&state, id).await && !is_downgrade(&state, &identity).await
             }
