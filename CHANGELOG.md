@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-20
+
 ### Changed
 
 - Plasma: the panel widget is no longer in the system tray by itself, where it
@@ -931,7 +933,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/georgeglarson/rust-connect/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/georgeglarson/rust-connect/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/georgeglarson/rust-connect/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/georgeglarson/rust-connect/compare/v0.7.0...v0.7.1
