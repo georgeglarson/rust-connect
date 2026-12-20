@@ -151,9 +151,9 @@ daemon found none: it keeps what the phone sends and serves it over
 causes:
 
 - **A missing tool.** Wayland needs `wl-copy` and `wl-paste` (the
-  `wl-clipboard` package). X11 needs `xclip` or `xsel`, and so does GNOME on
-  Wayland: without one of them the clipboard only goes from the phone to the
-  desktop, and the log has `clipboard_watcher_unavailable`.
+  `wl-clipboard` package). X11 needs `xclip` or `xsel`. GNOME on Wayland
+  needs one of these too: with `wl-clipboard` alone the clipboard only goes from
+  the phone to the desktop, and the log has `clipboard_watcher_unavailable`.
 - **The service started before the desktop did.** This happens with linger on,
   and with window managers that do not tell systemd about the session. The
   daemon looks for `WAYLAND_DISPLAY` or `DISPLAY` once, at startup (and for

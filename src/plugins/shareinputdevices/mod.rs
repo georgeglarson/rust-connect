@@ -590,26 +590,32 @@ pub struct ShareInputDevicesPlugin {
     /// this so capability advertisement is gated by reality, not
     /// just the existence of a build artefact.
     backend_available: Arc<AtomicBool>,
-    /// Set TRUE for the duration of `do_activate`, so that
-    /// `activate_portal_session` and the gate cannot both start one:
-    /// their CreateSession/ConnectToEIS calls would interleave on the
-    /// same bus connection, and the portal allows one session per
-    /// handle. Reset on completion or failure so the next
-    /// disconnect→reconnect cycle can re-activate.
-    /// Beside it, what the desktop's question to the user needs.
     asking: Arc<Asking>,
 }
 
 /// What the desktop asks its user before anything is captured.
 #[derive(Default)]
 struct Asking {
+    /// Set TRUE for the duration of `do_activate`, so that
+    /// `activate_portal_session` and the gate cannot both start one:
+    /// their CreateSession/ConnectToEIS calls would interleave on the
+    /// same bus connection, and the portal allows one session per
+    /// handle. Reset on completion or failure so the next
+    /// disconnect→reconnect cycle can re-activate.
     in_flight: AtomicBool,
-    /// The user said no. They are asked again once they turn this on again.
-    refused: AtomicBool,
+    /// The devices there were when the user said no. They are not asked for
+    /// one of them again until this was turned off for it.
+    refused: Mutex<BTreeSet<String>>,
     /// The file with what spares them the question the next time.
     permission: Option<std::path::PathBuf>,
     /// Tells when there is nobody left to ask for.
     events: std::sync::OnceLock<Arc<crate::device::EventBroadcaster>>,
+}
+
+impl Asking {
+    fn refused(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
+        self.refused.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 impl Default for ShareInputDevicesPlugin {
@@ -719,7 +725,7 @@ impl ShareInputDevicesPlugin {
     }
 
     /// Test/inspection seam: whether the cross-armed
-    /// `activation_in_flight` guard is clear (no activation
+    /// `Asking::in_flight` guard is clear (no activation
     /// currently in progress). The activation path's RAII guard
     /// clears this on every early-return / error / completion
     /// exit; a stuck-TRUE reading after a long timeout window
@@ -940,7 +946,6 @@ impl ShareInputDevicesPlugin {
             loop {
                 // Before any event too, and in the same task: two at once
                 // could leave the older answer standing.
-                let had_refused = asking.refused.load(Ordering::SeqCst);
                 do_evaluate_after_event(
                     &cm,
                     &portal_conn,
@@ -952,18 +957,14 @@ impl ShareInputDevicesPlugin {
                     &device_settings,
                 )
                 .await;
-                if !had_refused && asking.refused.load(Ordering::SeqCst) {
-                    // What came before the user's no does not ask again.
-                    rx = rx.resubscribe();
-                }
                 // The set of devices decides, not the one an event is
                 // about. After some were missed it is looked at as well.
                 loop {
                     match rx.recv().await {
                         Ok(event) if !gate_re_evaluates(&event) => {}
                         Ok(event) => {
-                            if is_turned_on(&event) {
-                                asking.refused.store(false, Ordering::SeqCst);
+                            if let Some(device_id) = turned_off_for(&event) {
+                                asking.refused().remove(device_id);
                             }
                             break;
                         }
@@ -1091,7 +1092,11 @@ async fn do_evaluate_after_event(
         // already consumed). When `event_device_id` is `None`
         // (eager boot eval) the rule is the same: any consumer
         // qualifies.
-        if !consumers.is_empty() && !asking.refused.load(Ordering::SeqCst) {
+        let may_ask = {
+            let refused = asking.refused();
+            consumers.keys().any(|id| !refused.contains(id))
+        };
+        if may_ask {
             do_activate(
                 Some(cm),
                 portal_conn,
@@ -1139,10 +1144,17 @@ fn gate_re_evaluates(event: &crate::device::types::DeviceEvent) -> bool {
     )
 }
 
-/// Whether the user turned this plugin on for a device.
-fn is_turned_on(event: &crate::device::types::DeviceEvent) -> bool {
+/// The device the user turned this plugin off for.
+fn turned_off_for(event: &crate::device::types::DeviceEvent) -> Option<&str> {
     use crate::device::types::DeviceEvent;
-    matches!(event, DeviceEvent::PluginSettingsChanged { plugin, enabled: true, .. } if plugin == PLUGIN_NAME)
+    match event {
+        DeviceEvent::PluginSettingsChanged {
+            device_id,
+            plugin,
+            enabled: false,
+        } if plugin == PLUGIN_NAME => Some(device_id),
+        _ => None,
+    }
 }
 
 /// Waits until there is no device left to share with. Never over without a
@@ -1181,7 +1193,7 @@ async fn nobody_is_left(
 /// function exits via early return, error path, or normal
 /// completion. Critical for the post-failure retry path: if
 /// `PortalSession::start` errors out, the slot stays empty and
-/// `activation_in_flight` must be cleared so a future capable
+/// `Asking::in_flight` must be cleared so a future capable
 /// peer can retry activation cleanly.
 struct ActivationGuard<'a> {
     flag: &'a AtomicBool,
@@ -1278,11 +1290,11 @@ async fn do_activate(
         return;
     };
 
-    let edges = match cm {
+    let consumers = match cm {
         Some(cm) => consumer_edges(cm, pairing_handler, device_settings).await,
         None => BTreeMap::new(),
     };
-    let mut edges: BTreeSet<Edge> = edges.into_values().collect();
+    let mut edges: BTreeSet<Edge> = consumers.values().copied().collect();
     if edges.is_empty() {
         if cm.is_some() {
             // The last device left meanwhile. The portal may ask the user,
@@ -1315,7 +1327,7 @@ async fn do_activate(
     let mut session = match started {
         Ok(s) => s,
         Err(portal::NotStarted::Refused) => {
-            asking.refused.store(true, Ordering::SeqCst);
+            asking.refused().extend(consumers.into_keys());
             info!(
                 event = "shareinputdevices_refused",
                 "The user does not want the mouse and keyboard captured; \

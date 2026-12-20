@@ -151,6 +151,8 @@ struct FakePortalState {
     refuses: bool,
     /// The portal takes its time to answer that.
     slow: bool,
+    /// The portal is slow to say which question it asks.
+    late: bool,
     /// The user does not answer, and how many questions went away then.
     undecided: bool,
     withdrawn: usize,
@@ -226,15 +228,18 @@ impl FakePortal {
             ))
             .expect("session_handle OwnedVariant"),
         );
-        let (undecided, answer) = {
+        let (late, undecided, answer) = {
             let state = self.state.lock().unwrap();
-            (state.undecided, state.answer)
+            (state.late, state.undecided, state.answer)
         };
         let question = Question(self.state.clone());
         let objects = conn_for_signal.object_server();
         let _ = objects.at(request_path.as_str(), question).await;
         if !undecided {
             emit_response_signal(&conn_for_signal, &request_path, answer, results).await;
+        }
+        if late {
+            tokio::time::sleep(Duration::from_secs(1)).await;
         }
 
         Ok(zbus::wire::OwnedObjectPath::from(
@@ -1352,20 +1357,25 @@ impl Harness {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_question_goes_away_when_it_is_turned_off() {
     let _bus_lock = BUS.lock().await;
-    let (h, switches) = asking("/org/freedesktop/portal/desktop/session/undecided").await;
-    h.fake_state.lock().unwrap().undecided = true;
-    h.turn(&switches, true).await;
-    h.asked(1).await;
-    assert_eq!(h.fake_state.lock().unwrap().withdrawn, 0);
-    h.turn(&switches, false).await;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while h.fake_state.lock().unwrap().withdrawn == 0 {
-        assert!(Instant::now() < deadline, "the question is still there");
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    for late in [false, true] {
+        let (h, switches) = asking("/org/freedesktop/portal/desktop/session/undecided").await;
+        {
+            let mut state = h.fake_state.lock().unwrap();
+            (state.late, state.undecided) = (late, true);
+        }
+        h.turn(&switches, true).await;
+        h.asked(1).await;
+        assert_eq!(h.fake_state.lock().unwrap().withdrawn, 0);
+        h.turn(&switches, false).await;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while h.fake_state.lock().unwrap().withdrawn == 0 {
+            assert!(Instant::now() < deadline, "it is still there, late: {late}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        h.fake_state.lock().unwrap().undecided = false;
+        h.turn(&switches, true).await;
+        h.asked(2).await;
     }
-    h.fake_state.lock().unwrap().undecided = false;
-    h.turn(&switches, true).await;
-    h.asked(2).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1376,15 +1386,25 @@ async fn who_said_no_is_asked_again_once_it_is_turned_on_again() {
     h.turn(&switches, true).await;
     h.asked(1).await;
     broadcast_connected(&h.broadcaster, "peer");
-    // Of another device.
-    h.broadcaster.broadcast(DeviceEvent::PluginSettingsChanged {
-        device_id: "other".to_string(),
-        plugin: "shareinputdevices".to_string(),
-        enabled: false,
-    });
+    // Of another device, and of another edge of the screen for this one.
+    for (device_id, enabled) in [("other", false), ("other", true), ("peer", true)] {
+        h.broadcaster.broadcast(DeviceEvent::PluginSettingsChanged {
+            device_id: device_id.to_string(),
+            plugin: "shareinputdevices".to_string(),
+            enabled,
+        });
+    }
     h.asked(1).await;
-    h.fake_state.lock().unwrap().answer = 0;
     h.turn(&switches, false).await;
     h.turn(&switches, true).await;
     h.asked(2).await;
+    // For another device they may say something else.
+    h.fake_state.lock().unwrap().answer = 0;
+    make_capable_peer(&h.cm, "second").await;
+    switches
+        .set("second", "shareinputdevices", true)
+        .await
+        .expect("set");
+    broadcast_connected(&h.broadcaster, "second");
+    h.asked(3).await;
 }

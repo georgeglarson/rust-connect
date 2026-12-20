@@ -1262,9 +1262,9 @@ pub enum NotStarted {
 type Answered = std::result::Result<HashMap<String, OwnedVariant>, NotStarted>;
 
 /// Ask the user, who may take as long as they like.
-async fn allowed<B>(conn: &Connection, method: &str, body: &B) -> Answered
+async fn allowed<B>(conn: &Connection, method: &'static str, body: B) -> Answered
 where
-    B: serde::ser::Serialize + zbus::wire::DynamicType,
+    B: serde::ser::Serialize + zbus::wire::DynamicType + Send + Sync + 'static,
 {
     let answer = portal::ask(conn, INPUT_CAPTURE_IFACE, method, body).await;
     match answer.map_err(|e| internal(format!("{method}: {e}")))? {
@@ -1300,7 +1300,7 @@ async fn session_the_user_allows(
         .insert_str("handle_token", &token)
         .insert_str("session_handle_token", &token)
         .insert_u32("capabilities", KEYBOARD_AND_POINTER);
-    let made = allowed(conn, "CreateSession", &("", options.into_body())).await?;
+    let made = allowed(conn, "CreateSession", ("", options.into_body())).await?;
     session_in(conn, made)
 }
 
@@ -1330,8 +1330,8 @@ async fn session_that_is_remembered(
             options = options.insert_str("restore_token", &token);
         }
     }
-    let start = (&session.session_handle, "", options.into_body());
-    let mut started = match allowed(conn, "Start", &start).await {
+    let start = (session.session_handle.clone(), "", options.into_body());
+    let mut started = match allowed(conn, "Start", start).await {
         // The portal has ended the session with it.
         Err(NotStarted::Refused) => {
             session.defuse();

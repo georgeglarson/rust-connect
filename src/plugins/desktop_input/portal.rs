@@ -123,7 +123,7 @@ impl Portal {
 
     async fn open(&self) -> zbus::Result<(ObjectPath<'static>, u32)> {
         let options = Options::from([("session_handle_token", unique().into())]);
-        let mut made = self.agreed("CreateSession", &options).await?;
+        let mut made = self.agreed("CreateSession", options).await?;
         let session = made.remove("session_handle");
         let session = session.map(String::try_from).transpose()?;
         let session = session.ok_or_else(|| failure("there is no session"))?;
@@ -137,9 +137,10 @@ impl Portal {
         if let Ok(token) = tokio::fs::read_to_string(&self.token).await {
             options.insert("restore_token", token.into());
         }
-        self.agreed("SelectDevices", &(&session, options)).await?;
-        let start = (&session, "", Options::new());
-        let mut started = self.agreed("Start", &start).await?;
+        self.agreed("SelectDevices", (session.clone(), options))
+            .await?;
+        let start = (session.clone(), "", Options::new());
+        let mut started = self.agreed("Start", start).await?;
         let allowed = started.remove("devices").map(u32::try_from).transpose()?;
         let allowed = allowed.unwrap_or_default() & KEYBOARD_AND_POINTER;
         if allowed == 0 {
@@ -155,9 +156,13 @@ impl Portal {
         Ok((session, allowed))
     }
 
-    async fn agreed<B>(&self, method: &str, body: &B) -> zbus::Result<HashMap<String, OwnedVariant>>
+    async fn agreed<B>(
+        &self,
+        method: &'static str,
+        body: B,
+    ) -> zbus::Result<HashMap<String, OwnedVariant>>
     where
-        B: Serialize + DynamicType,
+        B: Serialize + DynamicType + Send + Sync + 'static,
     {
         match ask(&self.bus, REMOTE_DESKTOP, method, body).await? {
             (0, results) => Ok(results),
