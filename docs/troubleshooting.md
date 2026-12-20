@@ -120,7 +120,8 @@ daemon looks for it again every 3 s, so nothing has to be started again.
 The daemon types with the keyboard layout that is set. On X11 it gives a
 character without a key one (needs `xmodmap` and `xkbcomp`). With `/dev/uinput`
 on Wayland it asks the desktop's prompt for those: Plasma types all of them,
-GNOME those of the current layout. `input_untypable` in
+GNOME those of the current layout. Programs for X11 do not get them on Plasma;
+use the clipboard there. `input_untypable` in
 the log means that neither was there.
 
 ## Another computer does not become a monitor

@@ -351,9 +351,14 @@ impl NotificationPlugin {
 
     /// After the popups that are still to be shown.
     fn close_popup(&self, popup_id: u32) {
-        let bus = self.bus.clone();
-        self.popup_work
-            .add(async move { close_popup_on(&bus, popup_id).await });
+        let (bus, shown) = (self.bus.clone(), self.shown.clone());
+        let epoch = shown.epoch();
+        self.popup_work.add_always(async move {
+            // Another server has another one by that number.
+            if shown.epoch() == epoch {
+                close_popup_on(&bus, popup_id).await;
+            }
+        });
     }
 
     /// What it takes to show a popup.

@@ -493,6 +493,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_popup_without_an_id_goes_with_its_device() {
+        let s = Setup::new(&[], true).await;
+        let busy = s.desktop.keeps_waiting().await;
+        let body = serde_json::json!({ "appName": "App", "title": "T", "text": "x" });
+        s.arrives_meanwhile(body).await;
+        s.desktop.asked_for(1).await;
+        s.plugin.close_all_of(PHONE).await;
+        drop(busy);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_popup_is_closed_however_much_waits() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        for _ in 0..2000 {
+            s.plugin.popup_work.add(async {});
+        }
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_popup_of_an_earlier_server_is_not_closed_on_the_next() {
+        let s = Setup::new(&[], true).await;
+        s.arrives(chat()).await;
+        // Nothing queued runs before the next time this waits.
+        s.plugin.close_popup(1);
+        s.plugin.shown.forget_popups();
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [0; 0]);
+        s.plugin.close_popup(1);
+        s.plugin.popup_work.settled().await;
+        assert_eq!(s.desktop.closed(), [1]);
+    }
+
+    #[tokio::test]
     async fn what_popped_up_after_the_phone_left_is_remembered() {
         let s = Setup::new(&[], true).await;
         let says =

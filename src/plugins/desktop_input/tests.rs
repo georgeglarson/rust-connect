@@ -482,6 +482,8 @@ struct RemoteDesktop {
     refuses: Arc<std::sync::atomic::AtomicBool>,
     /// What the user leaves out: 1 keys, 2 the pointer.
     without: Arc<std::sync::atomic::AtomicU32>,
+    /// The connection ends before anything is said.
+    is_broken: Arc<std::sync::atomic::AtomicBool>,
     /// The other end of the last connection.
     connected: Arc<std::sync::Mutex<Option<std::os::unix::net::UnixStream>>>,
 }
@@ -552,6 +554,8 @@ impl RemoteDesktop {
                 while let Some(request) = requests.next_request() {
                     if let EisRequest::DeviceStartEmulating(it) = &request {
                         told.push(it.device.clone());
+                    } else if matches!(request, EisRequest::Ready(_)) {
+                        // Nothing is sent with it.
                     } else if let Some(device) = request.device() {
                         // A desktop takes nothing it was not told of.
                         assert!(told.contains(device), "{request:?}");
@@ -561,9 +565,12 @@ impl RemoteDesktop {
                             assert!(!bind.capabilities.contains(Can::Touch));
                             for can in bind.capabilities {
                                 let kind = eis::device::DeviceType::Virtual;
-                                let device = bind.seat.add_device(None, kind, can.into(), |_| {});
-                                device.resumed();
+                                bind.seat.add_device(None, kind, can.into(), |_| {});
                             }
+                            continue;
+                        }
+                        EisRequest::Ready(it) => {
+                            it.device.resumed();
                             continue;
                         }
                         EisRequest::PointerMotion(by) => format!("move {} {}", by.dx, by.dy),
@@ -587,13 +594,13 @@ impl RemoteDesktop {
     }
 }
 
-struct Layouts;
+struct Layouts(Arc<std::sync::atomic::AtomicU32>);
 
 #[zbus::interface(name = "org.kde.KeyboardLayouts")]
 impl Layouts {
     #[zbus(name = "getLayout")]
     fn get_layout(&self) -> u32 {
-        1
+        self.0.load(Ordering::SeqCst)
     }
 }
 
@@ -654,6 +661,9 @@ impl RemoteDesktop {
     #[zbus(name = "ConnectToEIS")]
     fn connect_to_eis(&self, _s: OwnedObjectPath, _o: Given) -> zbus::wire::OwnedFd {
         let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        if self.is_broken.load(Ordering::SeqCst) {
+            return std::os::fd::OwnedFd::from(theirs).into();
+        }
         *self.connected.lock().unwrap() = Some(ours.try_clone().unwrap());
         let this = self.clone();
         std::thread::spawn(move || this.listen(ours));
@@ -837,7 +847,9 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
     let objects = server.object_server();
     let path = crate::utils::portal::PATH;
     objects.at(path, portal.clone()).await.unwrap();
-    objects.at("/Layouts", Layouts).await.unwrap();
+    let layout = Arc::new(std::sync::atomic::AtomicU32::new(1));
+    let layouts_known = Layouts(layout.clone());
+    objects.at("/Layouts", layouts_known).await.unwrap();
     let name = crate::utils::portal::PORTAL;
     server.request_name(name).await.unwrap();
     server.request_name("org.kde.KWin").await.unwrap();
@@ -914,12 +926,22 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
         fake_bus::until(|| portal.seen.lock().unwrap().len() >= want.len()).await;
         assert_eq!(portal.said(), want);
 
-        // The user takes it back.
+        if is_known {
+            // The user switches to the other one, and goes on at once.
+            for (active, code) in [(0, KeyCode::KEY_Z), (1, KeyCode::KEY_Y)] {
+                layout.store(active, Ordering::SeqCst);
+                assert!(act(vec![typed('z', none)]).await.unwrap().is_ok());
+                let mut want = Vec::new();
+                key(code.0, &mut want);
+                fake_bus::until(|| portal.seen.lock().unwrap().len() >= 2).await;
+                assert_eq!(portal.said(), want, "layout {active}");
+            }
+        }
+
+        // The user takes it back. That is heard without sending anything.
         let connection = portal.connected.lock().unwrap().take().unwrap();
         connection.shutdown(std::net::Shutdown::Both).unwrap();
-        let refused = act(vec![typed('\u{436}', none)]);
-        assert!(refused.await.unwrap().is_err());
-        assert!(!found.is_open());
+        fake_bus::until(|| !found.is_open()).await;
         portal.said();
 
         // Somebody who has agreed is not asked: nothing is left out then.
@@ -929,4 +951,48 @@ async fn plasma_gets_the_keys_of_the_layout_in_use_and_the_rest_as_text() {
         fake_bus::until(|| portal.seen.lock().unwrap().len() > 1).await;
         assert_eq!(portal.said(), ["3 2 Some(\"next\")", "text \u{436}"]);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_plasma_lets_through_goes_its_way() {
+    use super::portal::{KEYBOARD, POINTER};
+    let desktop = fake_bus::Desktop::start().await;
+    let folder = tempfile::tempdir().unwrap();
+    let portal = RemoteDesktop::default();
+    let server = desktop.server();
+    let path = crate::utils::portal::PATH;
+    server
+        .object_server()
+        .at(path, portal.clone())
+        .await
+        .unwrap();
+    let name = crate::utils::portal::PORTAL;
+    server.request_name(name).await.unwrap();
+    server.request_name("org.kde.KWin").await.unwrap();
+    let open = || async {
+        let token = folder.path().join("token");
+        let found = Portal::find(desktop.connect().await, token, nobody()).await;
+        let found = found.unwrap();
+        let mut way = found.clone();
+        let first = tokio::task::spawn_blocking(move || way.character('a', Modifiers::default()));
+        first.await.unwrap().unwrap();
+        fake_bus::until(|| found.is_open()).await;
+        found
+    };
+
+    // Of a connection that is for keys only, the pointer is no part.
+    portal.without.store(2, Ordering::SeqCst);
+    let found = open().await;
+    let goes = [KEYBOARD, POINTER].map(|kind| found.has_connection(kind));
+    assert_eq!(goes, [true, false]);
+
+    // One that does not work leaves the calls.
+    portal.is_broken.store(true, Ordering::SeqCst);
+    portal.said();
+    let mut found = open().await;
+    assert!(!found.has_connection(KEYBOARD));
+    portal.said();
+    let typed = tokio::task::spawn_blocking(move || found.character('b', Modifiers::default()));
+    assert!(typed.await.unwrap().unwrap());
+    assert_eq!(portal.said(), ["sym 0x62 1", "sym 0x62 0"]);
 }

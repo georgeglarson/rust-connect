@@ -4,8 +4,9 @@
 //! of its own. It stays the same, as who looks at the monitor can have it
 //! remembered.
 
-use std::io::{Error, Result};
+use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use crate::utils::kept_files::write_private;
 
@@ -21,13 +22,22 @@ pub(super) async fn of(folder: PathBuf) -> Result<Certificate> {
     made.map_err(Error::other)?
 }
 
+/// Two monitors may start at the same time.
+static MAKING: Mutex<()> = Mutex::new(());
+
 fn kept_in(folder: &Path) -> Result<Certificate> {
+    let _making = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
     let kept = Certificate {
         file: folder.join("certificate.pem"),
         key: folder.join("key.pem"),
     };
     if !kept.file.is_file() || !kept.key.is_file() {
         let (certificate, key) = new().map_err(Error::other)?;
+        // The certificate comes last, so one that is there has its key.
+        match std::fs::remove_file(&kept.file) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
         write_private(&kept.key, key.as_bytes())?;
         write_private(&kept.file, certificate.as_bytes())?;
     }
@@ -67,7 +77,23 @@ mod tests {
         assert_eq!(read(), first);
         // One without its key is of no use.
         std::fs::remove_file(&made.key).unwrap();
-        of(folder).await.unwrap();
+        of(folder.clone()).await.unwrap();
         assert_ne!(read(), first);
+        // Nor one whose key could not be written.
+        std::fs::remove_file(&made.key).unwrap();
+        std::fs::create_dir(&made.key).unwrap();
+        assert!(of(folder).await.is_err());
+        assert!(!made.file.exists());
+    }
+
+    #[tokio::test]
+    async fn monitors_that_start_together_get_the_same() {
+        let folder = tempfile::tempdir().unwrap();
+        let read = || async {
+            let made = of(folder.path().join("monitor")).await.unwrap();
+            [&made.file, &made.key].map(|f| std::fs::read_to_string(f).unwrap())
+        };
+        let (a, b, c) = tokio::join!(read(), read(), read());
+        assert_eq!((&a, &a), (&b, &c));
     }
 }

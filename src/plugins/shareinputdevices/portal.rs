@@ -138,7 +138,7 @@ const SIGNAL_QUEUE: std::num::NonZeroUsize = std::num::NonZeroUsize::new(16).unw
 /// `backend_available`) is what gates the outgoing
 /// `kdeconnect.shareinputdevices.request` advertisement.
 ///
-/// Pure against a `Connection` (no `Arc`, no `Mutex`) so a fake
+/// Tells the portal first who is asking. Takes only a `Connection` (no `Arc`, no `Mutex`) so a fake
 /// portal fixture (used by tests) can be probed with the same code
 /// path. The brief's probe gate (lines 129-136) is the only caller.
 pub async fn probe_portal_available(conn: &Connection) -> bool {

@@ -6,10 +6,10 @@
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use futures::FutureExt;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Semaphore};
 use tracing::{error, warn};
 
 /// A device that goes on and on must not fill the memory.
@@ -17,16 +17,42 @@ const MOST: usize = 1000;
 
 type Work = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-#[derive(Default)]
 pub(crate) struct InOrder {
-    queue: OnceLock<mpsc::Sender<Work>>,
+    queue: OnceLock<mpsc::UnboundedSender<Work>>,
+    room: Arc<Semaphore>,
+}
+
+impl Default for InOrder {
+    fn default() -> Self {
+        Self {
+            queue: OnceLock::new(),
+            room: Arc::new(Semaphore::new(MOST)),
+        }
+    }
 }
 
 impl InOrder {
-    /// It is done once all that was added before is.
+    /// It is done once all that was added before is. Left out when too much
+    /// is waiting.
     pub(crate) fn add(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let Ok(place) = self.room.clone().try_acquire_owned() else {
+            warn!(
+                event = "work_dropped",
+                "Too much is waiting; this is left out"
+            );
+            return;
+        };
+        self.add_always(async move {
+            work.await;
+            drop(place);
+        });
+    }
+
+    /// The same for what must not be left out, such as the end of something
+    /// that was added before.
+    pub(crate) fn add_always(&self, work: impl Future<Output = ()> + Send + 'static) {
         let queue = self.queue.get_or_init(|| {
-            let (queue, mut waiting) = mpsc::channel::<Work>(MOST);
+            let (queue, mut waiting) = mpsc::unbounded_channel::<Work>();
             tokio::spawn(async move {
                 while let Some(work) = waiting.recv().await {
                     if let Err(panic) = AssertUnwindSafe(work).catch_unwind().await {
@@ -37,11 +63,8 @@ impl InOrder {
             });
             queue
         });
-        if queue.try_send(Box::pin(work)).is_err() {
-            warn!(
-                event = "work_dropped",
-                "Too much is waiting; this is left out"
-            );
+        if queue.send(Box::pin(work)).is_err() {
+            warn!(event = "work_dropped", "Nobody is left to do this");
         }
     }
 
@@ -49,10 +72,10 @@ impl InOrder {
     #[cfg(test)]
     pub(crate) async fn settled(&self) {
         let (done, is_done) = tokio::sync::oneshot::channel();
-        self.add(async move {
+        self.add_always(async move {
             let _ = done.send(());
         });
-        let _ = is_done.await;
+        assert!(is_done.await.is_ok(), "it was left out");
     }
 }
 
@@ -94,11 +117,15 @@ mod tests {
             let done = done.clone();
             work.add(async move { *done.lock().unwrap() += 1 });
         }
+        let end = done.clone();
+        work.add_always(async move { *end.lock().unwrap() += 10_000 });
         first.notify_one();
-        while *done.lock().unwrap() < MOST - 1 {
-            tokio::task::yield_now().await;
-        }
         work.settled().await;
-        assert!(*done.lock().unwrap() <= MOST);
+        // Without the first one, and with what must not be left out.
+        assert_eq!(*done.lock().unwrap(), MOST - 1 + 10_000);
+        let again = done.clone();
+        work.add(async move { *again.lock().unwrap() = 0 });
+        work.settled().await;
+        assert_eq!(*done.lock().unwrap(), 0, "there is room again");
     }
 }

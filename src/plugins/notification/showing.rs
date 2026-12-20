@@ -151,21 +151,26 @@ impl Showing {
             }
         };
         self.desktop.failures.on_success();
-        if id.is_empty() {
-            return;
-        }
-        // Should the device have left while the server answered, nothing is
-        // known of this one any more.
-        shown.track(device_id, id, signature);
-        shown.record_shown_since(device_id, id, popup_id, signature, epoch);
-        // Without any, it gets them when it is sent again.
-        if watched {
-            shown.record_buttons(device_id, id, popup_id, buttons);
+        if !id.is_empty() {
+            // Should the device have left while the server answered, nothing
+            // is known of this one any more.
+            shown.track(device_id, id, signature);
+            shown.record_shown_since(device_id, id, popup_id, signature, epoch);
+            // Without any, it gets them when it is sent again.
+            if watched {
+                shown.record_buttons(device_id, id, popup_id, buttons);
+            }
         }
         // It went while the server answered: nobody else knows this popup.
         if self.gone.load(Ordering::SeqCst) {
             shown.take(device_id, id);
-            close_popup_on(&self.desktop.bus, popup_id).await;
+            // Another server has another one by that number.
+            if shown.epoch() == epoch {
+                close_popup_on(&self.desktop.bus, popup_id).await;
+            }
+        }
+        if id.is_empty() {
+            return;
         }
         self.shelve_unless_kept();
         shown.save_logged();

@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use evdev::KeyCode;
@@ -27,7 +27,7 @@ use super::compositor::is_button;
 use super::layout::Layout;
 use super::sender::Sender;
 use super::{press, Desktop, Modifiers};
-use crate::utils::portal::{ask, PATH, PORTAL};
+use crate::utils::portal::{ask, end, PATH, PORTAL};
 use crate::utils::screens::Screen;
 
 const REMOTE_DESKTOP: &str = "org.freedesktop.portal.RemoteDesktop";
@@ -35,8 +35,8 @@ const REMOTE_DESKTOP: &str = "org.freedesktop.portal.RemoteDesktop";
 /// A desktop that does not answer for this long is stuck.
 const STUCK: Duration = Duration::from_secs(2);
 
-const KEYBOARD: u32 = 1;
-const POINTER: u32 = 2;
+pub(super) const KEYBOARD: u32 = 1;
+pub(super) const POINTER: u32 = 2;
 const KEYBOARD_AND_POINTER: u32 = KEYBOARD | POINTER;
 
 /// Somebody who said no is not asked again at the next movement.
@@ -159,13 +159,39 @@ impl Portal {
         }
     }
 
-    /// Whether all input has to go this way. What goes another way at the
-    /// same time would overtake it, or be overtaken.
-    pub(super) fn has_connection(&self) -> bool {
-        matches!(&*self.lock(), State::Open(Session::Connection(_), _))
+    /// Whether all input of this kind has to go this way. What goes another
+    /// way at the same time would overtake it, or be overtaken.
+    pub(super) fn has_connection(&self, kind: u32) -> bool {
+        match &*self.lock() {
+            State::Open(Session::Connection(_), allowed) => allowed & kind != 0,
+            _ => false,
+        }
     }
 
     async fn open(&self) -> zbus::Result<(Session, u32)> {
+        let (session, allowed) = self.start().await?;
+        if !self.is_plasma().await {
+            return Ok((Session::Calls(session), allowed));
+        }
+        match self.connect(&session).await {
+            Ok(Some(sender)) => Ok((Session::Connection(sender), allowed)),
+            Ok(None) => Ok((Session::Calls(session), allowed)),
+            Err(e) => {
+                warn!(error = %e, event = "input_connection_failed", "The connection for input does not work; using calls");
+                // This one takes no calls any more.
+                let interface = "org.freedesktop.portal.Session";
+                let ended = end(&self.bus, &session, interface, "Close", &()).await;
+                if let Err(e) = ended {
+                    debug!(error = %e, event = "input_session_stays", "Cannot close the session for input");
+                }
+                let (session, allowed) = self.start().await?;
+                Ok((Session::Calls(session), allowed))
+            }
+        }
+    }
+
+    /// Asks the user, unless they have agreed before.
+    async fn start(&self) -> zbus::Result<(ObjectPath<'static>, u32)> {
         let options = Options::from([("session_handle_token", unique().into())]);
         let mut made = self.agreed("CreateSession", options).await?;
         let session = made.remove("session_handle");
@@ -197,10 +223,15 @@ impl Portal {
                 warn!(error = %e, event = "input_token_not_kept", "The desktop will ask again after a restart");
             }
         }
-        if !self.is_plasma().await {
-            return Ok((Session::Calls(session), allowed));
-        }
-        let body = (&session, Options::new());
+        Ok((session, allowed))
+    }
+
+    /// `None` where there are only the calls.
+    async fn connect(
+        &self,
+        session: &ObjectPath<'static>,
+    ) -> zbus::Result<Option<Arc<Mutex<Sender>>>> {
+        let body = (session, Options::new());
         let connect = self
             .bus
             .call_method(
@@ -216,12 +247,32 @@ impl Portal {
             Err(e) => {
                 // An older one, which takes the calls.
                 debug!(error = %e, event = "input_no_connection", "The desktop opens no connection for input");
-                return Ok((Session::Calls(session), allowed));
+                return Ok(None);
             }
         };
-        let sender = Sender::over(socket.into()).await;
-        let sender = sender.map_err(|e| failure(&format!("the connection for input: {e}")))?;
-        Ok((Session::Connection(Arc::new(Mutex::new(sender))), allowed))
+        let opened = Sender::over(socket.into()).await;
+        let (sender, listener) = opened.map_err(|e| failure(&e.to_string()))?;
+        let sender = Arc::new(Mutex::new(sender));
+        let (this, heard) = (self.clone(), Arc::downgrade(&sender));
+        tokio::spawn(async move {
+            if let Err(e) = listener.listen(heard.clone()).await {
+                this.has_ended(&heard, &e);
+            }
+        });
+        Ok(Some(sender))
+    }
+
+    fn has_ended(&self, sender: &Weak<Mutex<Sender>>, why: &Error) {
+        let mut state = self.lock();
+        let is_it = match &*state {
+            State::Open(Session::Connection(ours), _) => sender.ptr_eq(&Arc::downgrade(ours)),
+            _ => false,
+        };
+        if is_it {
+            info!(error = %why, event = "input_ended", "The desktop takes no more input from devices");
+            let since = Some(Instant::now());
+            *state = State::Closed { since };
+        }
     }
 
     async fn is_plasma(&self) -> bool {
@@ -352,6 +403,14 @@ impl Portal {
     }
 }
 
+pub(super) fn kind_of(key: KeyCode) -> u32 {
+    if is_button(key) {
+        POINTER
+    } else {
+        KEYBOARD
+    }
+}
+
 /// All of them also when some fail: no key is to stay down.
 fn all_of(sender: &mut Sender, keys: &[(KeyCode, bool)]) -> Result<()> {
     let mut all = Ok(());
@@ -373,8 +432,7 @@ impl Desktop for Portal {
     fn keys(&mut self, keys: &[(KeyCode, bool)]) -> Result<()> {
         let mut all = Ok(());
         for (key, pressed) in keys {
-            let kind = if is_button(*key) { POINTER } else { KEYBOARD };
-            all = all.and(match self.session(kind) {
+            all = all.and(match self.session(kind_of(*key)) {
                 None => Ok(()),
                 Some(Session::Calls(session)) => self.key(&session, *key, *pressed),
                 Some(Session::Connection(sender)) => {

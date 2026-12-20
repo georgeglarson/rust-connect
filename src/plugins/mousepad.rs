@@ -920,6 +920,14 @@ mod tests {
             assert_eq!(plan_actions(&req), [InputAction::Type { ch: 'a', mods }]);
             assert!(handle(body).await.is_ok(), "code {code}");
         }
+        let (plugin, seen, go) = recording_plugin();
+        drop(go);
+        let body = serde_json::json!({ "specialKey": -1, "key": "a" });
+        let handled = plugin.handle_packet("device1", mousepad_packet(body));
+        handled.await.unwrap();
+        drop(plugin);
+        let typed = |step| matches!(step, Step::Did(InputAction::Type { ch: 'a', .. }));
+        assert!(seen.iter().any(typed));
         // Unusable (plugins::peer_value): the `key` beside it is not typed.
         for body in [
             serde_json::json!({ "specialKey": 33 }),

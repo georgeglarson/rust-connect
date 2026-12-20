@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text typed with `kdeconnect-cli --send-keys` on another computer arrives.
 - The euro sign can be typed on layouts without it.
 - Plasma: "Run a command" in the tray's menu opens.
-- Plasma: an extra monitor works without a certificate made by hand.
+- Plasma: an extra monitor connects without a certificate made by hand.
 - The folder in the popup about a received file is in your language.
 
 ## [0.8.1] - 2026-12-20

@@ -13,6 +13,7 @@ use evdev::{
 };
 
 use super::characters::Characters;
+use super::portal::{kind_of, KEYBOARD, POINTER};
 use super::{press, Desktop, Modifiers, Portal, FULL_WIDTH};
 
 pub(super) struct Kernel {
@@ -24,10 +25,10 @@ pub(super) struct Kernel {
 }
 
 impl Kernel {
-    /// The way that takes everything, while there is one.
-    fn connection(&self) -> Option<Portal> {
+    /// The way that takes everything of this kind, while there is one.
+    fn connection(&self, kind: u32) -> Option<Portal> {
         let portal = self.portal.get()?;
-        portal.has_connection().then(|| portal.clone())
+        portal.has_connection(kind).then(|| portal.clone())
     }
 
     /// `None` while `/dev/uinput` may not be opened.
@@ -103,7 +104,9 @@ impl Desktop for Kernel {
         let event = |(key, pressed): &(KeyCode, bool)| {
             InputEvent::new(EventType::KEY.0, key.0, i32::from(*pressed))
         };
-        if let Some(mut connection) = self.connection() {
+        // They come as they are pressed: keys, or a button.
+        let kind = keys.first().map_or(KEYBOARD, |(key, _)| kind_of(*key));
+        if let Some(mut connection) = self.connection(kind) {
             // One can have been pressed before there was a connection. The
             // kernel leaves out those that were not.
             let released = keys.iter().filter(|(_, pressed)| !pressed);
@@ -115,7 +118,7 @@ impl Desktop for Kernel {
     }
 
     fn wheel(&mut self, horizontal: bool, clicks: i32) -> Result<()> {
-        if let Some(mut connection) = self.connection() {
+        if let Some(mut connection) = self.connection(POINTER) {
             return connection.wheel(horizontal, clicks);
         }
         let axis = if horizontal {
@@ -128,7 +131,7 @@ impl Desktop for Kernel {
     }
 
     fn move_by(&mut self, dx: i32, dy: i32) -> Result<()> {
-        if let Some(mut connection) = self.connection() {
+        if let Some(mut connection) = self.connection(POINTER) {
             return connection.move_by(dx, dy);
         }
         self.device.emit(&[
@@ -138,7 +141,7 @@ impl Desktop for Kernel {
     }
 
     fn move_to(&mut self, x: i32, y: i32) -> Result<()> {
-        if let Some(mut connection) = self.connection() {
+        if let Some(mut connection) = self.connection(POINTER) {
             return connection.move_to(x, y);
         }
         if self.tablet.is_none() {
@@ -152,7 +155,7 @@ impl Desktop for Kernel {
     }
 
     fn character(&mut self, ch: char, held: Modifiers) -> Result<bool> {
-        if let Some(mut connection) = self.connection() {
+        if let Some(mut connection) = self.connection(KEYBOARD) {
             return connection.character(ch, held);
         }
         let (key, is_sure) = self

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Result};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
+use std::sync::{Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use evdev::KeyCode;
@@ -15,6 +16,7 @@ use reis::ei::{self, button::ButtonState, keyboard::KeyState};
 use reis::handshake::EiHandshaker;
 use reis::{Interface, PendingRequestResult};
 use tokio::io::Interest;
+use tokio::sync::oneshot;
 
 use super::compositor::is_button;
 
@@ -45,6 +47,47 @@ pub(super) struct Sender {
     devices: HashMap<ei::Device, Device>,
     /// It has said which devices there are.
     all_said: bool,
+    /// Its end tells the `Listener`.
+    _in_use: oneshot::Sender<()>,
+}
+
+/// Hears what the desktop says while nothing is sent. Nobody else would, and
+/// a desktop that is not heard ends the connection at some point.
+pub(super) struct Listener {
+    socket: tokio::net::UnixStream,
+    unused: oneshot::Receiver<()>,
+}
+
+impl Listener {
+    /// Until nobody has the sender any more, or, with an error, the desktop
+    /// has ended it.
+    pub async fn listen(mut self, sender: Weak<Mutex<Sender>>) -> Result<()> {
+        loop {
+            tokio::select! {
+                _ = &mut self.unused => return Ok(()),
+                readable = self.socket.readable() => readable?,
+            }
+            let Some(sender) = sender.upgrade() else {
+                return Ok(());
+            };
+            all_read(&self.socket, || {
+                sender
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .catch_up()
+            })?;
+        }
+    }
+}
+
+/// What reads all there is, so that the next thing has to be waited for.
+fn all_read(socket: &tokio::net::UnixStream, read: impl FnOnce() -> Result<()>) -> Result<()> {
+    let mut done = Ok(());
+    let _ = socket.try_io(Interest::READABLE, || {
+        done = read();
+        Err::<(), _>(ErrorKind::WouldBlock.into())
+    });
+    done
 }
 
 #[derive(Default)]
@@ -58,12 +101,12 @@ struct Device {
 
 impl Sender {
     /// Once the desktop has said what it takes.
-    pub async fn over(socket: OwnedFd) -> Result<Self> {
+    pub async fn over(socket: OwnedFd) -> Result<(Self, Listener)> {
         let opened = tokio::time::timeout(STUCK, Self::open(socket));
         opened.await.map_err(|_| ErrorKind::TimedOut)?
     }
 
-    async fn open(socket: OwnedFd) -> Result<Self> {
+    async fn open(socket: OwnedFd) -> Result<(Self, Listener)> {
         let socket = UnixStream::from(socket);
         socket.set_nonblocking(true)?;
         let watched = tokio::net::UnixStream::from_std(socket.try_clone()?)?;
@@ -71,35 +114,36 @@ impl Sender {
         let kind = ei::handshake::ContextType::Sender;
         let mut handshake = EiHandshaker::new("Rust Connect", kind);
         let mut this: Option<Self> = None;
+        let (in_use, unused) = oneshot::channel();
+        let mut in_use = Some(in_use);
         loop {
             watched.readable().await?;
-            let mut read = Ok(0);
-            // It reads all there is, so the next thing has to be waited for.
-            let _ = watched.try_io(Interest::READABLE, || {
-                read = context.read();
-                Err::<(), _>(ErrorKind::WouldBlock.into())
-            });
-            read?;
+            all_read(&watched, || context.read().map(drop))?;
             while let Some(event) = next(&context)? {
                 match &mut this {
                     Some(this) => this.hear(event)?,
                     None => {
                         let agreed = handshake.handle_event(event).map_err(Error::other)?;
-                        this = agreed.map(|agreed| Self {
-                            context: context.clone(),
-                            connection: agreed.connection,
-                            serial: agreed.serial,
-                            sequence: 0,
-                            seats: HashMap::new(),
-                            devices: HashMap::new(),
-                            all_said: false,
-                        });
+                        if let Some(agreed) = agreed {
+                            let _in_use = in_use.take().ok_or(ErrorKind::InvalidData)?;
+                            this = Some(Self {
+                                context: context.clone(),
+                                connection: agreed.connection,
+                                serial: agreed.serial,
+                                sequence: 0,
+                                seats: HashMap::new(),
+                                devices: HashMap::new(),
+                                all_said: false,
+                                _in_use,
+                            });
+                        }
                     }
                 }
             }
             context.flush()?;
             if let Some(this) = this.take_if(|this| this.is_ready()) {
-                return Ok(this);
+                let socket = watched;
+                return Ok((this, Listener { socket, unused }));
             }
         }
     }
@@ -158,6 +202,11 @@ impl Sender {
                     device::Event::Interface { object } => {
                         let name = object.interface().to_string();
                         known.parts.insert(name, object);
+                    }
+                    // It waits for that before it listens.
+                    device::Event::Done if device.version() >= 3 => {
+                        device.ready();
+                        self.context.flush()?;
                     }
                     device::Event::Resumed { serial } => {
                         self.serial = serial;
