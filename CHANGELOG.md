@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that is slow to show a popup.
 - Plasma: every character can be typed from a phone, also those that are not on
   the keyboard layout, and text is right when several layouts are set.
+- Text typed with `kdeconnect-cli --send-keys` on another computer arrives.
 - The euro sign can be typed on layouts without it.
 - Plasma: "Run a command" in the tray's menu opens.
 - Plasma: an extra monitor works without a certificate made by hand.
