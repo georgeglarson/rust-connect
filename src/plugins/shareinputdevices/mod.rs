@@ -962,7 +962,7 @@ impl ShareInputDevicesPlugin {
                     match rx.recv().await {
                         Ok(event) if !gate_re_evaluates(&event) => {}
                         Ok(event) => {
-                            if is_switched(&event) {
+                            if is_turned_on(&event) {
                                 asking.refused.store(false, Ordering::SeqCst);
                             }
                             break;
@@ -1139,10 +1139,10 @@ fn gate_re_evaluates(event: &crate::device::types::DeviceEvent) -> bool {
     )
 }
 
-/// Whether the user turned this plugin on or off for a device.
-fn is_switched(event: &crate::device::types::DeviceEvent) -> bool {
+/// Whether the user turned this plugin on for a device.
+fn is_turned_on(event: &crate::device::types::DeviceEvent) -> bool {
     use crate::device::types::DeviceEvent;
-    matches!(event, DeviceEvent::PluginSettingsChanged { plugin, .. } if plugin == PLUGIN_NAME)
+    matches!(event, DeviceEvent::PluginSettingsChanged { plugin, enabled: true, .. } if plugin == PLUGIN_NAME)
 }
 
 /// Waits until there is no device left to share with. Never over without a

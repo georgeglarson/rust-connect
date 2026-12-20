@@ -519,6 +519,26 @@ pub struct Crossing {
     devices: Option<Vec<String>>,
 }
 
+impl Crossing {
+    /// Where the pointer comes back: the other device counts from the
+    /// barrier's origin, and may send any number.
+    ///
+    /// It comes back inside the screen. On the barrier itself, GNOME takes
+    /// each move away from it for another crossing and keeps the pointer
+    /// there.
+    fn comes_back_at(&self, deltax: i32, deltay: i32) -> (f64, f64) {
+        let (left, top) = self.origin;
+        let (x, y) = (left.saturating_add(deltax), top.saturating_add(deltay));
+        let (x, y) = match self.edge {
+            Edge::Left => (x.max(left.saturating_add(1)), y),
+            Edge::Right => (x.min(left.saturating_sub(1)), y),
+            Edge::Top => (x, y.max(top.saturating_add(1))),
+            Edge::Bottom => (x, y.min(top.saturating_sub(1))),
+        };
+        (f64::from(x), f64::from(y))
+    }
+}
+
 impl Barriers {
     /// The pointer crossed the barrier with this id. An id of 0 is a
     /// barrier the portal could not tell, and no id a capture that no
@@ -683,21 +703,6 @@ pub struct ActivatedEvent {
     pub edge: Option<Edge>,
 }
 
-/// Pure computation behind `PortalSession::release`'s `cursor_position`.
-/// `deltax`/`deltay` are peer-controlled (the phone's release packet);
-/// `bx.saturating_add(deltax)` / `by.saturating_add(deltay)` clamp to the
-/// `i32` range instead of overflow-panicking a debug build (or silently
-/// wrapping to a nonsense screen position in release) when a malicious or
-/// buggy peer sends an extreme delta like `i32::MAX`. Extracted as a free
-/// function so the saturation behavior is unit-testable without a live
-/// portal `Connection`.
-fn release_cursor_position(bx: i32, by: i32, deltax: i32, deltay: i32) -> (f64, f64) {
-    (
-        f64::from(bx.saturating_add(deltax)),
-        f64::from(by.saturating_add(deltay)),
-    )
-}
-
 impl std::fmt::Debug for PortalSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PortalSession")
@@ -719,8 +724,12 @@ impl PortalSession {
         activated_tx: mpsc::UnboundedSender<ActivatedEvent>,
         permission: Option<&Path>,
     ) -> std::result::Result<Self, NotStarted> {
+        // 1. CreateSession. The user is asked here, where the desktop asks.
+        let close_guard = session_the_user_allows(&conn, permission).await?;
+        let session_handle = close_guard.session_handle.clone();
+
         // Subscribe to ALL Response signals from the portal BEFORE
-        // any method call. The match rule is path-less because the
+        // any further method call. The match rule is path-less because the
         // Request path is unknown until the call returns its reply —
         // and the portal emits the Response signal INLINE inside the
         // method handler, so a path-specific rule registered after
@@ -746,10 +755,6 @@ impl PortalSession {
         let mut stream = MessageStream::for_match_rule(rule, &conn, Some(SIGNAL_QUEUE))
             .await
             .map_err(|e| internal(format!("MessageStream::for_match_rule: {e}")))?;
-
-        // 1. CreateSession. The user is asked here, where the desktop asks.
-        let close_guard = session_the_user_allows(&conn, permission).await?;
-        let session_handle = close_guard.session_handle.clone();
 
         // 2. ConnectToEIS — MUST precede Enable (spec InputCapture.xml:359-360).
         //    Inlined (not via `call_input_capture`) because the
@@ -911,8 +916,7 @@ impl PortalSession {
     ///
     /// It names the capture: another one that began meanwhile goes on.
     pub async fn release(&self, crossing: &Crossing, deltax: i32, deltay: i32) -> Result<()> {
-        let (bx, by) = crossing.origin;
-        let (cx, cy) = release_cursor_position(bx, by, deltax, deltay);
+        let (cx, cy) = crossing.comes_back_at(deltax, deltay);
         let opts = Options::new()
             .insert_u32("activation_id", crossing.activation_id)
             .insert_doubles("cursor_position", cx, cy);
@@ -1327,7 +1331,14 @@ async fn session_that_is_remembered(
         }
     }
     let start = (&session.session_handle, "", options.into_body());
-    let mut started = allowed(conn, "Start", &start).await?;
+    let mut started = match allowed(conn, "Start", &start).await {
+        // The portal has ended the session with it.
+        Err(NotStarted::Refused) => {
+            session.defuse();
+            return Err(NotStarted::Refused);
+        }
+        started => started?,
+    };
     // Each is good for one time.
     let token = started.remove("restore_token").map(String::try_from);
     if let (Some(permission), Some(Ok(token))) = (permission, token) {
@@ -2116,35 +2127,45 @@ mod activated_id_tests {
 }
 
 #[cfg(test)]
-mod release_cursor_position_tests {
+mod comes_back_tests {
     use super::*;
 
-    /// A peer-supplied `deltax` of `i32::MAX` against a nonzero barrier
-    /// origin must not panic (a plain `bx + deltax` overflow-panics in a
-    /// debug build) and must saturate to `i32::MAX`, not wrap around to a
-    /// negative/nonsense position.
     #[test]
-    fn test_release_cursor_position_saturates_on_max_delta() {
-        let (cx, cy) = release_cursor_position(1000, 2000, i32::MAX, 0);
-        assert_eq!(cx, f64::from(i32::MAX));
-        assert_eq!(cy, f64::from(2000));
-    }
-
-    /// Same on the negative side — `i32::MIN` against a nonzero origin
-    /// saturates to `i32::MIN` instead of overflow-panicking or wrapping
-    /// positive.
-    #[test]
-    fn test_release_cursor_position_saturates_on_min_delta() {
-        let (cx, cy) = release_cursor_position(-1000, -2000, i32::MIN, i32::MIN);
-        assert_eq!(cx, f64::from(i32::MIN));
-        assert_eq!(cy, f64::from(i32::MIN));
-    }
-
-    /// Ordinary in-range deltas are unaffected by the saturating change.
-    #[test]
-    fn test_release_cursor_position_ordinary_delta_unchanged() {
-        let (cx, cy) = release_cursor_position(100, 200, 50, -30);
-        assert_eq!(cx, 150.0);
-        assert_eq!(cy, 170.0);
+    fn the_pointer_comes_back_inside_the_screen() {
+        // A screen of 1920x1080 at (100, 200).
+        for (edge, origin, delta, at) in [
+            (Edge::Left, (100, 200), (0, 413), (101, 613)),
+            (Edge::Left, (100, 200), (-7, 413), (101, 613)),
+            (Edge::Left, (100, 200), (50, -30), (150, 170)),
+            (Edge::Right, (2020, 200), (0, 413), (2019, 613)),
+            (Edge::Right, (2020, 200), (-10, 40), (2010, 240)),
+            (Edge::Top, (100, 200), (300, 0), (400, 201)),
+            (Edge::Top, (100, 200), (300, 9), (400, 209)),
+            (Edge::Bottom, (100, 1280), (300, 0), (400, 1279)),
+            (Edge::Bottom, (100, 1280), (300, -9), (400, 1271)),
+            // Whatever the other device sends.
+            (
+                Edge::Left,
+                (100, 200),
+                (i32::MAX, i32::MAX),
+                (i32::MAX, i32::MAX),
+            ),
+            (
+                Edge::Right,
+                (-100, -200),
+                (i32::MIN, i32::MIN),
+                (i32::MIN, i32::MIN),
+            ),
+        ] {
+            let crossing = Crossing {
+                activation_id: 1,
+                edge,
+                origin,
+                devices: None,
+            };
+            let back = crossing.comes_back_at(delta.0, delta.1);
+            let at = (f64::from(at.0), f64::from(at.1));
+            assert_eq!(back, at, "{edge:?} {delta:?}");
+        }
     }
 }

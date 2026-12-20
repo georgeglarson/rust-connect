@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sharing the mouse and keyboard over the edge of the screen gave up when the desktop's question was not answered within five seconds. It waits now, and takes the question back when the plugin is turned off. Where the desktop can remember the answer it asks once, not at every start, and it does not ask again after a no until the plugin is turned off and on.
 - A notification closed on GNOME also goes away on the devices when the program that sent it has ended.
 - A pointer that the other computer does not take stays where it left. It jumped to the corner of the screen.
+- On GNOME, a pointer that came back over the left or top edge was held there.
 
 ## [0.8.0] - 2026-12-19
 

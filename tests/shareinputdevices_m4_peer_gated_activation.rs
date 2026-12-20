@@ -1376,6 +1376,12 @@ async fn who_said_no_is_asked_again_once_it_is_turned_on_again() {
     h.turn(&switches, true).await;
     h.asked(1).await;
     broadcast_connected(&h.broadcaster, "peer");
+    // Of another device.
+    h.broadcaster.broadcast(DeviceEvent::PluginSettingsChanged {
+        device_id: "other".to_string(),
+        plugin: "shareinputdevices".to_string(),
+        enabled: false,
+    });
     h.asked(1).await;
     h.fake_state.lock().unwrap().answer = 0;
     h.turn(&switches, false).await;
