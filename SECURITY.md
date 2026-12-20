@@ -91,7 +91,9 @@ documented here so reviewers do not file them as bugs. See
 - REST API key authentication with constant-time comparison; key file
   written with owner-only permissions.
 - systemd hardening directives in `packaging/rust-connect.service`:
-  `ProtectSystem=strict` with explicit `ReadWritePaths`, `PrivateTmp`,
+  `ProtectSystem=strict` with explicit `ReadWritePaths` (so `/tmp` is
+  read-only, and the daemon's own temporary files go to an owner-only
+  `~/.cache/rust-connect`),
   `ProtectKernelTunables`, `ProtectControlGroups`, `ProtectHostname`,
   `PrivateUsers`, a hidden `/dev/kmsg`, `RestrictNamespaces`,
   `RestrictRealtime`, `RestrictAddressFamilies`, `SystemCallArchitectures=native`,

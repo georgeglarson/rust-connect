@@ -228,3 +228,39 @@ fn settings_by_section(unit: &str) -> Vec<(&str, &str)> {
     }
     out
 }
+
+/// A file the user sends may be in /tmp (KDE's share window, a player's
+/// picture, a copied file). A private /tmp hides those from the daemon,
+/// and the send fails (found on Plasma, 2026-12-20). /tmp stays read-only
+/// in the sandbox. The daemon's own temporary files go to a folder of its
+/// own instead, owner-only, on disk (an upload can be large), emptied and
+/// made before the sandbox forms: what an interrupted upload left there
+/// does not pile up.
+#[test]
+fn test_the_daemon_sees_the_users_tmp_and_keeps_its_own_files_apart() {
+    let unit = read("packaging/rust-connect.service");
+    let settings = settings_by_section(&unit);
+    let service: Vec<&str> = settings
+        .iter()
+        .filter(|(section, _)| *section == "[Service]")
+        .map(|(_, line)| *line)
+        .collect();
+    assert!(
+        !service.iter().any(|l| l.starts_with("PrivateTmp=")),
+        "no private /tmp: {service:?}"
+    );
+    assert!(service.contains(&"ProtectSystem=strict"));
+    assert!(service.contains(&"Environment=TMPDIR=%C/rust-connect/tmp"));
+    let emptied = "ExecStartPre=+/usr/bin/rm -rf %C/rust-connect/tmp";
+    let made = "ExecStartPre=+/usr/bin/install -d -m 0700 %C/rust-connect %C/rust-connect/tmp";
+    let at = |line: &str| service.iter().position(|l| *l == line);
+    assert!(
+        at(emptied).is_some() && at(emptied) < at(made),
+        "{service:?}"
+    );
+    let writable = service
+        .iter()
+        .find_map(|l| l.strip_prefix("ReadWritePaths="))
+        .expect("ReadWritePaths");
+    assert!(writable.split_whitespace().any(|p| p == "%C/rust-connect"));
+}

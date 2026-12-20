@@ -101,10 +101,10 @@ Code running as the same user (or root) on the host.
   auto-generated, stored owner-only (mode 0600), and never logged.
 - Per-IP API rate limiting.
 - systemd hardening in `packaging/rust-connect.service`:
-  `NoNewPrivileges`, a system call filter, `PrivateTmp`,
+  `NoNewPrivileges`, a system call filter,
   `ProtectSystem=strict`, `ProtectKernelTunables`, `ProtectControlGroups`,
   `ProtectHostname`, a hidden `/dev/kmsg`, and the `Restrict*` settings. Those
-  from `PrivateTmp` to `/dev/kmsg` need a namespace of the user's own. Where
+  from `ProtectSystem` to `/dev/kmsg` need a namespace of the user's own. Where
   the system does not allow that (Ubuntu 24.04) they have no effect; the
   others hold.
 
