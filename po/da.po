@@ -4362,3 +4362,8 @@ msgstr "{what} til {device}"
 #: src/api/ui/index.html
 msgid "— compare with the phone"
 msgstr "– sammenlign med telefonen"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr "Ikke forbundet til skrivebordet, så udklipsholderen og notifikationer virker måske ikke her. Forbind med: systemctl --user restart rust-connect"
