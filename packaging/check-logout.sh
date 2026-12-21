@@ -29,7 +29,8 @@ EOF
 cat > "$setup/prepare.sh" <<'EOF'
 set -e
 dnf install -y -q --setopt=install_weak_deps=False systemd systemd-pam \
-    dbus-daemon dbus-libs util-linux sway sway-systemd wl-clipboard >/dev/null 2>&1
+    dbus-daemon dbus-libs util-linux sway sway-systemd wl-clipboard >/tmp/dnf.log 2>&1 \
+    || { cat /tmp/dnf.log >&2; exit 1; }
 useradd -m newcomer
 mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/newcomer
 EOF
