@@ -1039,7 +1039,7 @@ feature_ledger:
     environment: PASS
     tests: "lifecycle tests/shareinputdevices_m4_peer_gated_activation.rs::last_capable_peer_disconnect_closes_and_reconnect_reactivates; hostile_input tests/shareinputdevices_m4_pairing_gate.rs::wrapper_excludes_unpaired_peer_with_both_caps tests/shareinputdevices_portal_lifecycle.rs::zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable tests/shareinputdevices_portal_lifecycle.rs::v1_session_aborts_on_empty_zones; fixture_provenance src/plugins/shareinputdevices/mod.rs::plan_shareinputdevices_request_default_edge_wire_shape src/plugins/shareinputdevices/mod.rs::plan_mousepad_buttons_wire_shape src/plugins/shareinputdevices/mod.rs::plan_shareinputdevices_request_all_qt_edges"
     status: PASS
-    cite: "see the shareinputdevices row above; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    cite: "tests/fixtures/upstream-wire/shareinputdevices/; docs/live-validation.md 2026-12-21 (two Plasma computers)"
     reason: "The producer half, built as the plugin `shareinputdevices`."
     owner: "vk #1042"
 
