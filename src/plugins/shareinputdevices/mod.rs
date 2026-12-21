@@ -2453,6 +2453,12 @@ mod tests {
         let back = plugin.last_release().expect("given back");
         let delta = (back.release_deltax, back.release_deltay);
         assert_eq!(delta, (-5, 300));
+
+        let body = serde_json::json!({ "releaseDeltax": -4.6, "releaseDeltay": 7.4 });
+        let packet = Packet::new("kdeconnect.shareinputdevices".to_string(), body);
+        plugin.handle_packet("laptop", packet).await.expect("taken");
+        let back = plugin.last_release().expect("given back");
+        assert_eq!((back.release_deltax, back.release_deltay), (-5, 7));
     }
 
     #[tokio::test]

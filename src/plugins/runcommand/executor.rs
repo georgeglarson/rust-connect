@@ -578,10 +578,25 @@ exec setsid --fork --wait "$@"
         let [inside, outside] = executors();
         let inside = run_in(inside, command).await;
         let outside = run_in(outside, command).await;
-        assert_eq!(inside.1, outside.1);
+        assert_eq!(together(&inside.1), together(&outside.1));
         assert_eq!(inside.0.stdout, outside.0.stdout);
         assert_eq!(inside.0.exit_code, outside.0.exit_code);
         inside
+    }
+
+    /// What was said, with each output in one piece: how many pieces it comes
+    /// in depends on when it is read.
+    fn together(said: &[Progress]) -> (Vec<&Progress>, [Vec<&String>; 2]) {
+        let (mut rest, mut outputs) = (Vec::new(), [Vec::new(), Vec::new()]);
+        for progress in said {
+            match progress {
+                Progress::Output { lines, is_error } => {
+                    outputs[usize::from(*is_error)].extend(lines);
+                }
+                other => rest.push(other),
+            }
+        }
+        (rest, outputs)
     }
 
     async fn run_in(executor: CommandExecutor, command: &str) -> (ExecutedCommand, Vec<Progress>) {

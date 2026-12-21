@@ -33,16 +33,18 @@ volume, locking, the screen edge and the extra monitor.
 | Pen | Position, pressure, the eraser and lifting it, in a window |
 | Another address | Back in 1 to 2 seconds |
 | Deep sleep | The clipboard went over again 8 seconds after waking |
-| 60 announcements at once | All read |
+| Many announcements at once | 60: all read. 3000: the queue kept a third, and the service went on |
 | A file of unknown size | 3 MB, SHA-256 equal; cut off without the end of TLS it was refused |
 | A file nobody collects | Given up after 30 seconds, with a message |
 | A device that announces nothing | Keeps what it could do |
 
 Found and fixed: the pointer could not come back from KDE Connect; a lock was
 reported as failed; commands could not use `sudo`, Flatpak or `/tmp`; a middle
-click came twice; the first crossing after a start came in at the wrong height.
+click made here was sent twice (KDE Connect still sends its own twice); the first
+crossing after a start came in at the wrong height.
 
-Not checked: a real mouse, a modem, a graphics card.
+Not checked: a real mouse, a modem, a graphics card, a network that refuses long
+announcements.
 
 ## 2026-12-20 — GNOME 51.2 and Plasma 6.8.1
 

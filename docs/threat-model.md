@@ -81,12 +81,12 @@ advertised capabilities for, plus payload (file) transfers.
 - Plugins only honor capabilities negotiated at handshake; runcommand
   and input injection are limited to what the local configuration
   exposes.
-- A device can run only the commands set up here. They run as the user and
-  outside the service's sandbox, as they would from a terminal.
+- A device can run only the commands set up here.
 
 **Residual risks.** Pairing is the trust boundary — a paired device can
 inject input, read notifications, and push files of any size, so it can
-fill the disk unless the user cancels the transfer. Resource exhaustion is
+fill the disk unless the user cancels the transfer. The commands set up for it
+run as the user and outside the service's sandbox, as from a terminal. Resource exhaustion is
 only partially mitigated by the packet size and rate caps. Pair deliberately; unpair aggressively.
 
 ## Adversary class C: malicious local process

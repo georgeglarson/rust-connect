@@ -20,10 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Mouse and keyboard over the screen edge: the pointer comes back from a computer
-  with KDE Connect, one middle click is no longer two, and the first crossing
-  after a start comes in at the right place.
+  with KDE Connect, a middle click made here is no longer sent twice, and the
+  first crossing after a start comes in at the right height.
 - Commands that a device runs here are no longer held back by the limits of the
-  service: `sudo`, programs from Flatpak and writing to `/tmp` work.
+  service: programs from Flatpak, writing to `/tmp`, and `sudo` where it needs no
+  password.
 - Locking a computer with KDE Connect no longer says that it failed when it did
   not.
 - What a device cannot do is said in plain words on the command line.
