@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `rust-connect media --player vlc` picks VLC when VLC [2] plays too, and
   `volume --output` does the same. A whole name typed in another case was
   called ambiguous when it was also part of another name.
+- A player that opens at the moment the service starts is no longer missed until
+  it is opened again.
 
 ## [0.8.4] - 2026-12-21
 
