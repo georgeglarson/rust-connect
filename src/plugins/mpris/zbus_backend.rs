@@ -577,6 +577,16 @@ async fn watch_loop(
         }
     };
 
+    // Watched first, as upstream (:40-46): one that comes while those
+    // already there are read is not missed.
+    let mut stream = match dbus.receive_name_owner_changed().await {
+        Ok(s) => s,
+        Err(e) => {
+            warn!(error = %e, event = "mpris_watch_failed", "Cannot subscribe to NameOwnerChanged");
+            return;
+        }
+    };
+
     // Add players that already exist (mpriscontrolplugin.cpp:44-49).
     match dbus.list_names().await {
         Ok(names) => {
@@ -591,14 +601,6 @@ async fn watch_loop(
             warn!(error = %e, event = "mpris_list_names_failed", "Cannot list bus names for MPRIS discovery");
         }
     }
-
-    let mut stream = match dbus.receive_name_owner_changed().await {
-        Ok(s) => s,
-        Err(e) => {
-            warn!(error = %e, event = "mpris_watch_failed", "Cannot subscribe to NameOwnerChanged");
-            return;
-        }
-    };
 
     while let Some(signal) = stream.next().await {
         let Ok(args) = signal.args() else { continue };
