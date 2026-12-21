@@ -250,7 +250,8 @@ fn list_in(data: &serde_json::Value, field: &str) -> Result<Vec<serde_json::Valu
     list.ok_or_else(|| CliError::Api(format!("daemon reply has no {field}")))
 }
 
-/// The one of `names` that is `wanted`, or the only one it is a part of.
+/// The one of `names` that is `wanted`, also in another case, or the only
+/// one it is a part of.
 fn match_one<'a>(names: impl Iterator<Item = &'a str>, wanted: &str) -> Result<&'a str, CliError> {
     let names: Vec<&str> = names.collect();
     if let Some(name) = names.iter().find(|name| **name == wanted) {
@@ -259,6 +260,13 @@ fn match_one<'a>(names: impl Iterator<Item = &'a str>, wanted: &str) -> Result<&
     let part = wanted.trim().to_lowercase();
     let has = |name: &&&str| !part.is_empty() && name.to_lowercase().contains(&part);
     let found: Vec<&&str> = names.iter().filter(has).collect();
+    // "vlc" is VLC, not also VLC [2].
+    let whole: Vec<&&str> = found
+        .iter()
+        .copied()
+        .filter(|name| name.to_lowercase() == part)
+        .collect();
+    let found = if whole.len() == 1 { whole } else { found };
     match found[..] {
         [name] => Ok(name),
         [] => Err(CliError::Usage(tr!("nothing matches '{wanted}'", wanted))),
@@ -1427,7 +1435,7 @@ mod tests {
 
     #[test]
     fn test_match_one() {
-        let names = ["0|app|1", "0|app|12", "Spotify"];
+        let names = ["0|app|1", "0|app|12", "Spotify", "VLC", "VLC [2]"];
         let one = |wanted: &str| match_one(names.into_iter(), wanted).ok();
         assert_eq!(
             one("0|app|1"),
@@ -1436,6 +1444,9 @@ mod tests {
         );
         assert_eq!(one("|12"), Some("0|app|12"));
         assert_eq!(one("spot"), Some("Spotify"));
+        assert_eq!(one("vlc"), Some("VLC"), "the whole name in another case");
+        let twice = ["VLC", "vlc"];
+        assert_eq!(match_one(twice.into_iter(), "Vlc").ok(), None, "which one?");
         assert_eq!(one("app"), None);
         assert_eq!(one(" "), None);
         assert_eq!(one("x"), None);

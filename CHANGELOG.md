@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to your desktop, so that the clipboard and notifications may not work, and how
   to connect it. The log has a warning.
 
+### Fixed
+
+- `rust-connect media --player` and `volume --output` take a whole name in
+  another case also when it is part of another name: `vlc` is VLC, where
+  VLC [2] plays too. It said that `vlc` matches more than one.
+
 ## [0.8.3] - 2026-12-21
 
 ### Fixed
