@@ -28,8 +28,8 @@ exec /usr/libexec/sway-systemd/session.sh
 EOF
 cat > "$setup/prepare.sh" <<'EOF'
 set -e
-dnf install -y -q --setopt=install_weak_deps=False systemd dbus-daemon util-linux \
-    dbus-libs sway sway-systemd wl-clipboard >/dev/null
+dnf install -y -q --setopt=install_weak_deps=False systemd systemd-pam \
+    dbus-daemon dbus-libs util-linux sway sway-systemd wl-clipboard >/dev/null 2>&1
 useradd -m newcomer
 mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/newcomer
 EOF
@@ -67,8 +67,9 @@ as_user() {
 
 fail() {
     echo "FAILED: $1" >&2
-    podman exec "$name" journalctl --no-pager -o short-precise -t rust-connect -t systemd \
-        | grep -E 'rust-connect|graphical-session' | grep -v ' API re' | tail -n 60 >&2 || true
+    as_user <<<'systemctl --user --no-pager --lines 0 status rust-connect' >&2 || true
+    podman exec "$name" journalctl --no-pager -o short-precise \
+        | grep -v ' API re' | tail -n 80 >&2 || true
     exit 1
 }
 
