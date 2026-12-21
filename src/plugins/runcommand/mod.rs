@@ -114,7 +114,7 @@ impl RuncommandPlugin {
         Self {
             device_settings: Arc::default(),
             global_commands: Arc::default(),
-            executor: CommandExecutor::default(),
+            executor: CommandExecutor::new(),
             connection_manager: None,
             registry: None,
             editor: None,
