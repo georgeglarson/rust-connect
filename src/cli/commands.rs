@@ -1445,8 +1445,9 @@ mod tests {
         assert_eq!(one("|12"), Some("0|app|12"));
         assert_eq!(one("spot"), Some("Spotify"));
         assert_eq!(one("vlc"), Some("VLC"), "the whole name in another case");
-        let twice = ["VLC", "vlc"];
-        assert_eq!(match_one(twice.into_iter(), "Vlc").ok(), None, "which one?");
+        let twice = match_one(["VLC", "vlc"].into_iter(), "Vlc").map_err(|e| e.to_string());
+        let twice = twice.expect_err("which one?");
+        assert!(twice.contains("matches more than one"), "{twice}");
         assert_eq!(one("app"), None);
         assert_eq!(one(" "), None);
         assert_eq!(one("x"), None);
