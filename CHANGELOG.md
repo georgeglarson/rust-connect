@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The clipboard and notifications work again after logging out of a desktop and
+  in again. The service took the closing desktop for the next one, and then did
+  not look for another.
+
 ## [0.8.2] - 2026-12-20
 
 ### Changed

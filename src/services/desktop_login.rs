@@ -135,7 +135,7 @@ impl Login {
         let Some(service) = self.service().await? else {
             return Ok(());
         };
-        if self.was_of_no_use()? {
+        if self.was_of_no_use().await? {
             info!(
                 event = "desktop_not_followed",
                 "The service has a screen of its own set; not looking for another"
@@ -143,7 +143,12 @@ impl Login {
             return Ok(());
         }
         if let Some(screen) = &self.ours {
-            if let Ok(mut connection) = screen.connect().await {
+            // One that is closing lets go of its programs first, and takes new
+            // ones until its screen is gone as well. The second ends with that.
+            for _ in 0..2 {
+                let Ok(mut connection) = screen.connect().await else {
+                    break;
+                };
                 // It may have something to say; only the end of it counts.
                 let mut said = [0; 256];
                 while connection.read(&mut said).await.is_ok_and(|n| n > 0) {}
@@ -200,16 +205,20 @@ impl Login {
 
     /// Whether it started anew for a screen and was not told of it all the
     /// same: something else says where the screen is. It would go on for
-    /// ever.
-    fn was_of_no_use(&self) -> zbus::Result<bool> {
+    /// ever. Where the others are not told of it any more either, that
+    /// desktop has gone, and the next one counts.
+    async fn was_of_no_use(&self) -> zbus::Result<bool> {
         let asked_for = match std::fs::read_to_string(self.note()) {
             Ok(asked_for) => asked_for,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
             Err(e) => return Err(zbus::Error::Failure(e.to_string())),
         };
         self.forget_note();
-        let ours = self.ours.as_ref().map(|screen| format!("{screen:?}"));
-        Ok(ours.as_deref() != Some(&*asked_for))
+        let is_it = |screen: &Option<Screen>| {
+            let screen = screen.as_ref().map(|screen| format!("{screen:?}"));
+            screen.as_deref() == Some(&*asked_for)
+        };
+        Ok(!is_it(&self.ours) && is_it(&self.told().await?))
     }
 
     /// Once there is one that can be shown on, and its desktop is ready.
@@ -458,6 +467,51 @@ mod tests {
         s.looks_on().await;
         assert_eq!(s.restarts(), 1);
         let _screen = s.compositor("wayland-1");
+        ended(follows).await;
+        assert_eq!(s.restarts(), 2);
+    }
+
+    /// Sway lets go of its programs first and only then of its screen.
+    #[tokio::test]
+    async fn a_desktop_that_is_closing_is_not_the_next_one() {
+        let s = Setup::new(std::process::id()).await;
+        let screen = s.compositor("wayland-0");
+        s.says("wayland-0");
+        s.session_becomes("active").await;
+        let follows = s.follow(Some("wayland-0"), s.desktop.connect().await, NEVER);
+        let screen = tokio::task::spawn_blocking(move || {
+            drop(screen.accept().unwrap());
+            screen
+        });
+        let screen = screen.await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(s.restarts(), 0, "it is still closing");
+        std::fs::remove_file(s.runtime.path().join("wayland-0")).unwrap();
+        drop(screen);
+        s.looks_on().await;
+        assert_eq!(s.restarts(), 0, "there is no screen");
+        let _screen = s.compositor("wayland-0");
+        ended(follows).await;
+        assert_eq!(s.restarts(), 1);
+    }
+
+    #[tokio::test]
+    async fn it_looks_on_where_the_desktop_went_while_it_started_anew() {
+        let s = Setup::new(std::process::id()).await;
+        let screen = s.compositor("wayland-0");
+        s.says("wayland-0");
+        s.session_becomes("active").await;
+        ended(s.follow(None, s.desktop.connect().await, NEVER)).await;
+        assert_eq!(s.restarts(), 1);
+
+        drop(screen);
+        std::fs::remove_file(s.runtime.path().join("wayland-0")).unwrap();
+        s.manager.0.lock().unwrap().environment.clear();
+        let follows = s.follow(None, s.desktop.connect().await, NEVER);
+        s.looks_on().await;
+        assert_eq!(s.restarts(), 1, "there is no screen");
+        let _screen = s.compositor("wayland-0");
+        s.says("wayland-0");
         ended(follows).await;
         assert_eq!(s.restarts(), 2);
     }
