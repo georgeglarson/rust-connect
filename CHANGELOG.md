@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-21
+
 ### Added
 
 - `rust-connect status` and the web page say when the service is not connected
@@ -961,7 +963,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/georgeglarson/rust-connect/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/georgeglarson/rust-connect/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/georgeglarson/rust-connect/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/georgeglarson/rust-connect/compare/v0.8.0...v0.8.1
