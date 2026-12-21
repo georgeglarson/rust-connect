@@ -81,6 +81,8 @@ advertised capabilities for, plus payload (file) transfers.
 - Plugins only honor capabilities negotiated at handshake; runcommand
   and input injection are limited to what the local configuration
   exposes.
+- A device can run only the commands set up here. They run as the user and
+  outside the service's sandbox, as they would from a terminal.
 
 **Residual risks.** Pairing is the trust boundary — a paired device can
 inject input, read notifications, and push files of any size, so it can

@@ -480,7 +480,7 @@ feature_ledger:
     tests: "fixture_provenance src/plugins/virtualmonitor/tests.rs::the_about_it_hears_and_the_about_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::the_request_it_hears_and_the_request_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::a_device_that_could_not_show_it_ends_it"
     status: PASS
     cite: "src/plugins/virtualmonitor/tests.rs: a_device_becomes_a_monitor_and_stops_being_one, it_tries_again_after_a_crash_and_says_why_it_gave_up, it_gives_up_on_one_that_always_crashes, a_monitor_of_a_device_is_opened_at_its_address (which also refuses other kinds of links), only_a_sensible_screen_is_passed_on; src/plugins/virtualmonitor/server.rs tests run a shell script in KRDP's place (virtualmonitorplugin.cpp:99-261); tests/fixtures/upstream-wire/virtualmonitor/; docs/live-validation.md 2026-12-21 (two Plasma computers)"
-    reason: "A second output appears and goes away, both ways with KDE Connect. FreeRDP shows its picture. KRDC garbles it where it has no H.264 decoder, also the one KDE Connect makes."
+    reason: "A second output appears and goes away, both ways with KDE Connect. FreeRDP shows its picture. KRDC garbled it on machines without a graphics card, also the one KDE Connect makes."
     owner: "vk #1041"
 
   - feature: mmtelephony
@@ -593,7 +593,7 @@ feature_ledger:
     environment: PASS
     status: PASS
     cite: "Task 2.1 (vk #997): src/protocol/discovery.rs RECV_BUFFER_SIZE (524288, matching LanLinkProvider.java:69) is now set explicitly as SO_RCVBUF via socket2's set_recv_buffer_size, and used as the userspace read-buffer size in listen(). test_recv_buffer_size_matches_android_target reads SO_RCVBUF back via socket2::SockRef (deterministic, getsockopt-based) and pins it >= 524288; captured red pre-fix (got 212992, the OS default net.core.rmem_default). test_receives_largest_possible_udp_identity_with_huge_capability_list sends the largest datagram IPv4 UDP can carry (65507 bytes, the hard IPv4 ceiling — verified empirically this session that anything past it fails sendto() with EMSGSIZE) end-to-end through the real DiscoveryService::new construction path and confirms it parses/registers correctly.; docs/live-validation.md 2026-12-21 (two Plasma computers)"
-    reason: "60 announcements at once were all read; of 3000 with 8 KB each the queue kept a third, and the service went on. One phone cannot send a burst."
+    reason: "60 announcements at once were all read; of 3000 the queue kept a third, and the service went on. One phone cannot send a burst."
     owner: "Sprint 2 / Task 2.1 (live burst soak = integrator)"
 
   - feature: payload-accept-timeout
