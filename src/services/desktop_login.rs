@@ -213,12 +213,13 @@ impl Login {
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
             Err(e) => return Err(zbus::Error::Failure(e.to_string())),
         };
-        self.forget_note();
         let is_it = |screen: &Option<Screen>| {
             let screen = screen.as_ref().map(|screen| format!("{screen:?}"));
             screen.as_deref() == Some(&*asked_for)
         };
-        Ok(!is_it(&self.ours) && is_it(&self.told().await?))
+        let was = !is_it(&self.ours) && is_it(&self.told().await?);
+        self.forget_note();
+        Ok(was)
     }
 
     /// Once there is one that can be shown on, and its desktop is ready.
@@ -298,6 +299,7 @@ mod tests {
         restarted: Vec<(String, String)>,
         refuses: bool,
         lookup_fails: bool,
+        says_nothing: bool,
     }
 
     #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
@@ -321,10 +323,13 @@ mod tests {
         }
 
         #[zbus(property)]
-        fn environment(&self) -> Vec<String> {
+        fn environment(&self) -> zbus::fdo::Result<Vec<String>> {
             let mut seen = self.0.lock().unwrap();
             seen.looks += 1;
-            seen.environment.clone()
+            if seen.says_nothing {
+                return Err(zbus::fdo::Error::Failed("busy".to_string()));
+            }
+            Ok(seen.environment.clone())
         }
     }
 
@@ -481,13 +486,12 @@ mod tests {
         let follows = s.follow(Some("wayland-0"), s.desktop.connect().await, NEVER);
         let screen = tokio::task::spawn_blocking(move || {
             drop(screen.accept().unwrap());
-            screen
+            let again = screen.accept().unwrap();
+            (screen, again)
         });
-        let screen = screen.await.unwrap();
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(s.restarts(), 0, "it is still closing");
+        let closing = screen.await.unwrap();
         std::fs::remove_file(s.runtime.path().join("wayland-0")).unwrap();
-        drop(screen);
+        drop(closing);
         s.looks_on().await;
         assert_eq!(s.restarts(), 0, "there is no screen");
         let _screen = s.compositor("wayland-0");
@@ -540,6 +544,17 @@ mod tests {
         }
         // The first time, and once more when it is started again later.
         assert_eq!(s.restarts(), 2);
+
+        // That it did not help is not forgotten where systemd fails.
+        let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
+        ended(follows).await;
+        s.manager.0.lock().unwrap().says_nothing = true;
+        let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
+        assert!(follows.await.unwrap().is_err());
+        s.manager.0.lock().unwrap().says_nothing = false;
+        let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
+        ended(follows).await;
+        assert_eq!(s.restarts(), 3);
     }
 
     #[tokio::test]
