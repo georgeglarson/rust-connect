@@ -299,7 +299,9 @@ impl Login {
         loop {
             tokio::time::sleep(every).await;
             let missed = self.is_missed().await?;
-            say(before && missed);
+            if before || !missed {
+                say(missed);
+            }
             before = missed;
         }
     }
@@ -598,9 +600,13 @@ mod tests {
         let said = Arc::new(Mutex::new(Vec::new()));
         let heard = said.clone();
         let say = move |missed| heard.lock().unwrap().push(missed);
-        let checks = tokio::spawn(login.keep_checking(Duration::from_millis(20), say));
-        until(|| said.lock().unwrap().len() > 2).await;
-        assert_eq!(said.lock().unwrap()[..3], [false, true, true]);
+        let every = Duration::from_millis(200);
+        let start = std::time::Instant::now();
+        let checks = tokio::spawn(login.keep_checking(every, say));
+        until(|| !said.lock().unwrap().is_empty()).await;
+        // Not that there is none either: an earlier check may have found one.
+        assert!(said.lock().unwrap()[0]);
+        assert!(start.elapsed() >= every * 2);
         drop(screen);
         until(|| said.lock().unwrap().last() == Some(&false)).await;
         checks.abort();

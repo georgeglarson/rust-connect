@@ -517,14 +517,17 @@ test('a desktop that is missed is told of, until it is not', async () => {
 });
 
 test('of two reads at once, the older does not say again that a desktop is missed', async () => {
-  const p = open(() => desk);
+  const p = open(() => ({ ...desk, desktop_missed: true }));
   p.ctx.knownDevices = [];
+  await p.ctx.askRinging();
+  assert.notEqual(p.el('desktop-missed').textContent, '');
   const answers = [];
   p.ctx.fetchAPI = () => new Promise((resolve) => { answers.push(resolve); });
   const older = p.ctx.askRinging();
   const newer = p.ctx.askRinging();
   answers[1]({ data: { ...desk, desktop_missed: false } });
   await newer;
+  assert.equal(p.el('desktop-missed').textContent, '');
   answers[0]({ data: { ...desk, desktop_missed: true } });
   await older;
   assert.equal(p.el('desktop-missed').textContent, '');
