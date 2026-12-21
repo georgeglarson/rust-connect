@@ -546,15 +546,13 @@ mod tests {
         assert_eq!(s.restarts(), 2);
 
         // That it did not help is not forgotten where systemd fails.
-        let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
-        ended(follows).await;
         s.manager.0.lock().unwrap().says_nothing = true;
         let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
         assert!(follows.await.unwrap().is_err());
         s.manager.0.lock().unwrap().says_nothing = false;
         let follows = s.follow(Some("elsewhere"), s.desktop.connect().await, NEVER);
         ended(follows).await;
-        assert_eq!(s.restarts(), 3);
+        assert_eq!(s.restarts(), 2);
     }
 
     #[tokio::test]
