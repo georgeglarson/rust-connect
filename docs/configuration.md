@@ -188,7 +188,9 @@ The list is made here, never on the phone; "Add a command" on the phone opens
 the web page on this computer. A connected device has every change at once,
 another when it connects. A device with no commands has every request refused.
 
-Commands run with `/bin/sh -c` for as long as they need, at most 32 at once. The
+Commands run with `/bin/sh -c` for as long as they need, at most 32 at once. They
+are not under the limits of the service, so `sudo`, Flatpak and `/tmp` work, and
+they end when it is stopped or restarted. The
 phone's Run Command screen shows the output while it comes (the first 64 KB of
 each stream). Its stop button ends the commands that phone started; pressing it
 again forces them to.

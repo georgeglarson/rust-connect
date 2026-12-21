@@ -60,7 +60,7 @@ pub enum Error {
     /// ignore the packet anyway, so this turns a fake success into a
     /// truthful error, matching this project's standing stance against
     /// silent drops.
-    #[error("Peer {device_id} does not support packet type {packet_type}")]
+    #[error("{device_id} cannot do that: it does not take {packet_type}")]
     CapabilityNotSupported {
         device_id: String,
         packet_type: String,

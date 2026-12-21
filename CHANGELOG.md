@@ -17,6 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to your desktop, so that the clipboard and notifications may not work, and how
   to connect it. The log has a warning.
 
+### Fixed
+
+- Mouse and keyboard over the screen edge: the pointer comes back from a computer
+  with KDE Connect, one middle click is no longer two, and the first crossing
+  after a start comes in at the right place.
+- Commands that a device runs here are no longer held back by the limits of the
+  service: `sudo`, programs from Flatpak and writing to `/tmp` work.
+- Locking a computer with KDE Connect no longer says that it failed when it did
+  not.
+- What a device cannot do is said in plain words on the command line.
+- Restarting the service no longer starts an extra monitor again by itself.
+- Games no longer see a joystick that is not there.
+
 ## [0.8.3] - 2026-12-21
 
 ### Fixed
