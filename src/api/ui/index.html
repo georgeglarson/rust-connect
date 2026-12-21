@@ -2627,16 +2627,21 @@
         async function askRinging() {
             const turn = ringingSeq;
             const updateTurn = updateSeq;
+            const missedTurn = missedSeq;
             const { data } = await fetchAPI('GET', '/computer');
             // An event since then knows better.
             if (turn === ringingSeq) showRinging(data.ringing_for);
-            showDesktopMissed(data.desktop_missed);
+            if (missedTurn === missedSeq) showDesktopMissed(data.desktop_missed);
             if (updateTurn !== updateSeq) return;
             showUpdate(data.update);
             showUpdateState(data.update, data.update_checked);
         }
 
+        // Counts what was shown: an answer from before it is old.
+        let missedSeq = 0;
+
         function showDesktopMissed(missed) {
+            missedSeq++;
             const words = missed ? tr('Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect') : '';
             const line = document.getElementById('desktop-missed');
             // The same words again would be read out again.

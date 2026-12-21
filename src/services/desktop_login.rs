@@ -65,42 +65,35 @@ pub(crate) fn watch(state: &Arc<AppState>) {
         return;
     };
     let ours = Screen::of(&runtime, |name| std::env::var(name).ok());
-    let of = (ours.clone(), runtime.clone());
-    tokio::spawn(until_done(PAUSE, move || {
-        let (ours, runtime) = of.clone();
+    let login = move || {
+        let (ours, runtime) = (ours.clone(), runtime.clone());
         async move {
-            let login = Login {
+            Ok::<_, zbus::Error>(Login {
                 bus: zbus::Connection::session().await?,
                 ours,
                 runtime,
                 look: LOOK,
                 quiet: QUIET,
-            };
-            login.follow().await
+            })
         }
+    };
+    let to_check = login.clone();
+    tokio::spawn(until_done(PAUSE, move || {
+        let login = login();
+        async move { login.await?.follow().await }
     }));
-    tokio::spawn(check(state.clone(), ours, runtime));
-}
-
-/// Whether the above did what it is for. It asks for itself, so that it does
-/// not take over a mistake.
-async fn check(state: Arc<AppState>, ours: Option<Screen>, runtime: PathBuf) {
-    let Ok(bus) = zbus::Connection::session().await else {
-        return;
-    };
-    let login = Login {
-        bus,
-        ours,
-        runtime,
-        look: LOOK,
-        quiet: QUIET,
-    };
-    let say = move |missed| {
-        if state.finding.set_desktop_missed(missed) && missed {
-            warn!(event = "desktop_missed", "There is a desktop, but this program is not connected to it: its clipboard and notifications may not work");
-        }
-    };
-    login.keep_checking(CHECK, say).await;
+    // Whether the above did what it is for. It asks for itself, so that it
+    // does not take over a mistake.
+    let state = state.clone();
+    tokio::spawn(until_done(PAUSE, move || {
+        let (login, state) = (to_check(), state.clone());
+        let say = move |missed| {
+            if state.finding.set_desktop_missed(missed) && missed {
+                warn!(event = "desktop_missed", "There is a desktop, but this program is not connected to it: its clipboard and notifications may not work");
+            }
+        };
+        async move { login.await?.keep_checking(CHECK, say).await }
+    }));
 }
 
 async fn until_done<F>(pause: Duration, follow: impl Fn() -> F)
@@ -299,12 +292,13 @@ impl Login {
         Ok(there.connect().await.is_ok())
     }
 
-    async fn keep_checking(self, every: Duration, say: impl Fn(bool)) {
+    /// Until it cannot tell.
+    async fn keep_checking(self, every: Duration, say: impl Fn(bool)) -> zbus::Result<()> {
         // It takes a moment to become part of a new one.
         let mut before = false;
         loop {
             tokio::time::sleep(every).await;
-            let missed = self.is_missed().await.unwrap_or(false);
+            let missed = self.is_missed().await?;
             say(before && missed);
             before = missed;
         }
@@ -610,6 +604,24 @@ mod tests {
         drop(screen);
         until(|| said.lock().unwrap().last() == Some(&false)).await;
         checks.abort();
+    }
+
+    /// It says nothing about the desktop. Whoever calls connects anew.
+    #[tokio::test]
+    async fn a_check_that_fails_changes_nothing() {
+        let s = Setup::new(std::process::id()).await;
+        s.says("wayland-1");
+        let _screen = s.compositor("wayland-1");
+        let bus = s.desktop.connect().await;
+        let login = s.login(None, bus.clone(), NEVER);
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let heard = said.clone();
+        let say = move |missed| heard.lock().unwrap().push(missed);
+        let checks = tokio::spawn(login.keep_checking(Duration::from_millis(20), say));
+        until(|| said.lock().unwrap().last() == Some(&true)).await;
+        bus.close().await.unwrap();
+        until(|| checks.is_finished() || said.lock().unwrap().last() == Some(&false)).await;
+        assert_eq!(said.lock().unwrap().last(), Some(&true));
     }
 
     /// As sway does where nothing starts the target.

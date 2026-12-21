@@ -516,6 +516,20 @@ test('a desktop that is missed is told of, until it is not', async () => {
   assert.equal(line(), '', 'a daemon from before does not say');
 });
 
+test('of two reads at once, the older does not say again that a desktop is missed', async () => {
+  const p = open(() => desk);
+  p.ctx.knownDevices = [];
+  const answers = [];
+  p.ctx.fetchAPI = () => new Promise((resolve) => { answers.push(resolve); });
+  const older = p.ctx.askRinging();
+  const newer = p.ctx.askRinging();
+  answers[1]({ data: { ...desk, desktop_missed: false } });
+  await newer;
+  answers[0]({ data: { ...desk, desktop_missed: true } });
+  await older;
+  assert.equal(p.el('desktop-missed').textContent, '');
+});
+
 test('an older answer does not replace a newer one', async () => {
   let held = { update: null, update_checked: '2026-12-19T19:00:00Z' };
   const p = open((method) => (method === 'GET' ? { ...desk, ...held } : { version: '9.0.0', update: newer, checked_at: '2026-12-19T20:00:00Z' }));

@@ -148,8 +148,10 @@ journalctl --user -u rust-connect EVENT=clipboard_backend_ready EVENT=clipboard_
 ```
 
 `rust-connect status` and the web page say when there is a desktop that the
-service is not connected to; they need a minute or two to notice. Restart it
-then: `systemctl --user restart rust-connect`.
+service is not connected to. That takes a minute or two, and up to ten more on a
+page that is already open. Restart it then:
+`systemctl --user restart rust-connect`. If you started the program yourself and
+not as a service, stop it and start it again from the desktop.
 
 The log shows how the last start went. "No usable session clipboard" means the
 daemon found none: it keeps what the phone sends and serves it over
