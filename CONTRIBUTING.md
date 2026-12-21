@@ -176,6 +176,10 @@ published, and stops if one does not work. If you change those steps,
 `packaging/check-install.sh <image> <directory>` does the same here; it needs
 podman, and the `.deb` and the binary of a release in the directory.
 
+A release also logs in to a real sway, out of it and in again, with the service
+running. `packaging/check-logout.sh <directory>` does the same here, where
+`<directory>` has the `rust-connect` binary to try; it needs `podman` as well.
+
 ## Getting help
 
 Open a GitHub issue. Bug reports and feature requests both have templates.
