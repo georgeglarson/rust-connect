@@ -289,7 +289,7 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
         .await;
 
     // Same gate for the desktop that starts after this program.
-    crate::services::desktop_login::watch();
+    crate::services::desktop_login::watch(&state);
 
     info!(
         device_name = %state.settings.device_name,

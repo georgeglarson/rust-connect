@@ -1865,6 +1865,40 @@ fn newer() -> serde_json::Value {
 }
 
 #[test]
+fn test_status_tells_of_a_desktop_that_is_missed() {
+    let status = |computer: serde_json::Value, json: bool| {
+        let server = MockServer::start(move |line, _| {
+            let answer = match line {
+                line if line.starts_with("GET /api/v1/computer ") => envelope(computer.clone()),
+                line if line.starts_with("GET /api/v1/health ") => r#"{"uptime_seconds":5}"#.into(),
+                _ => envelope(serde_json::json!({ "total": 0, "devices": [] })),
+            };
+            (200, answer)
+        });
+        let mut out = Vec::new();
+        execute(&server.client(), &Command::Status, json, &mut out).expect("status");
+        String::from_utf8(out).expect("utf8")
+    };
+    let missed = serde_json::json!({ "update": null, "desktop_missed": true });
+    let out = status(missed.clone(), false);
+    assert!(out.contains("Not connected to your desktop"), "{out}");
+    assert!(
+        out.contains("systemctl --user restart rust-connect"),
+        "{out}"
+    );
+    let json: serde_json::Value = serde_json::from_str(&status(missed, true)).expect("JSON");
+    assert_eq!(json["desktop_missed"], true);
+    // A daemon from before does not say.
+    for fine in [
+        serde_json::json!({ "desktop_missed": false }),
+        serde_json::json!({}),
+    ] {
+        let out = status(fine, false);
+        assert!(!out.contains("desktop"), "{out}");
+    }
+}
+
+#[test]
 fn test_status_tells_of_a_newer_version() {
     let status = |update: serde_json::Value, json: bool| {
         let server = MockServer::start(move |line, _| {

@@ -69,6 +69,8 @@ pub struct Finding {
     /// A newer version of this program, if there is one.
     /// With it, when GitHub last said which version is the latest.
     update: std::sync::Mutex<(Option<Update>, Option<jiff::Timestamp>)>,
+    /// Whether there is a desktop that this program is no part of.
+    desktop_missed: AtomicBool,
     /// To who does the checks, for one at once.
     pub(crate) checker: OnceLock<tokio::sync::mpsc::Sender<Asking>>,
     /// Told each time something set for this computer was changed.
@@ -112,6 +114,10 @@ pub struct Computer {
     /// check is turned off.
     #[serde(default)]
     pub update_checked: Option<jiff::Timestamp>,
+    /// Whether there is a desktop that the daemon is not connected to, so that
+    /// its clipboard and notifications do not work.
+    #[serde(default)]
+    pub desktop_missed: bool,
     /// What tells the user of each kind of event.
     pub alerts: Alerts,
     /// The port devices connect to.
@@ -181,6 +187,7 @@ impl Finding {
             bluetooth_problem: std::sync::Mutex::default(),
             update_check: tokio::sync::watch::Sender::new(settings.get().update_check),
             update: std::sync::Mutex::default(),
+            desktop_missed: AtomicBool::new(false),
             checker: OnceLock::new(),
             looking: tokio::sync::Notify::new(),
             changed: tokio::sync::watch::Sender::new(()),
@@ -261,6 +268,15 @@ impl Finding {
         update.clone()
     }
 
+    /// Whether that is news.
+    pub(crate) fn set_desktop_missed(&self, missed: bool) -> bool {
+        let is_news = self.desktop_missed.swap(missed, Ordering::Relaxed) != missed;
+        if is_news {
+            self.changed.send_replace(());
+        }
+        is_news
+    }
+
     pub(crate) fn tray(&self) -> tokio::sync::watch::Receiver<bool> {
         self.tray.subscribe()
     }
@@ -292,6 +308,7 @@ pub fn computer(state: &AppState) -> Result<Computer> {
         update_check: settings.update_check,
         update,
         update_checked,
+        desktop_missed: state.finding.desktop_missed.load(Ordering::Relaxed),
         alerts: alerts::all(&settings.alerts),
         port: identity.tcp_port,
         ringing_for: state.plugins.findthisdevice.ringing_for(),
