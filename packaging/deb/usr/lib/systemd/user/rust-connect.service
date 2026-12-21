@@ -51,8 +51,10 @@ SyslogIdentifier=rust-connect
 # work in here: in a user unit every option below brings a private user
 # namespace or no-new-privileges, whatever NoNewPrivileges= says. The daemon
 # has the user's systemd run the mount outside this sandbox instead
-# (src/plugins/sftp/mounter.rs), so nothing here is loosened for it. This
-# line allows that; without it, browsing a phone's files does not work.
+# (src/plugins/sftp/mounter.rs), so nothing here is loosened for it. The
+# commands a device may run go the same way: sudo, Flatpak and /tmp do not work
+# in here. This line allows that; without it, browsing a phone's files does not
+# work, and commands run under the limits below.
 Environment=RUST_CONNECT_MOUNT_OUTSIDE_SANDBOX=1
 #
 # ProtectKernelModules, ProtectKernelLogs and ProtectClock are left out on
