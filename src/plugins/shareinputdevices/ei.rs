@@ -992,9 +992,7 @@ impl EiReceiver {
 }
 
 /// Map a Linux input-event-codes button number + state into our
-/// `Button` + `ButtonEdge`. Mirrors the cpp's :80-91 switch — the
-/// BTN_MIDDLE quirk (BOTH press and release fire `middleclick`) is
-/// replicated by the planner (`plan_button`), not here.
+/// `Button` + `ButtonEdge`. What is sent for them is up to `plan_button`.
 fn map_button(button: u32, is_press: bool) -> Option<(Button, ButtonEdge)> {
     let edge = if is_press {
         ButtonEdge::Press

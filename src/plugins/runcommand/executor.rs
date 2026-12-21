@@ -9,6 +9,7 @@
 //! commands run at once.
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock as StdRwLock};
 use std::time::Duration;
@@ -18,6 +19,7 @@ use tokio::sync::{mpsc, Notify};
 use tracing::{debug, info, warn};
 
 use super::ExecutedCommand;
+use crate::utils::outside;
 
 /// How much of each of a command's two outputs is kept and sent.
 pub(super) const MAX_OUTPUT_SIZE: usize = 64 * 1024;
@@ -34,6 +36,10 @@ const LAST_OUTPUT: Duration = Duration::from_millis(500);
 
 /// How often to look whether a stopped command's group is gone.
 const LEFT_IN_GROUP: Duration = Duration::from_millis(50);
+
+/// What the shell is given where systemd starts it: it says its id first,
+/// which is that of its group too.
+const SAYS_ITS_ID: &str = r#"echo $$; exec /bin/sh -c "$1""#;
 
 /// What a running command reports, with the id of its run.
 #[derive(Debug, PartialEq)]
@@ -174,9 +180,30 @@ pub(super) struct CommandExecutor {
     executed: Arc<StdRwLock<Vec<ExecutedCommand>>>,
     running: Arc<Mutex<HashMap<u32, Running>>>,
     next_id: Arc<AtomicU32>,
+    /// The `systemd-run` that starts them outside the service's sandbox, in
+    /// which `sudo`, Flatpak and writing to `/tmp` do not work.
+    systemd_run: Option<PathBuf>,
 }
 
 impl CommandExecutor {
+    pub(super) fn new() -> Self {
+        Self {
+            systemd_run: outside::is_wanted().then(|| "systemd-run".into()),
+            ..Self::default()
+        }
+    }
+
+    fn shell(&self, device: &StartedBy, command: &str) -> tokio::process::Command {
+        let Some(systemd_run) = &self.systemd_run else {
+            let mut shell = tokio::process::Command::new("/bin/sh");
+            shell.arg("-c").arg(command).envs(device.environment());
+            return shell;
+        };
+        let what = "rust-connect runs a command";
+        let args = ["-c", SAYS_ITS_ID, "sh", command].map(Into::into);
+        outside::with_the_service(systemd_run, what, device.environment(), "/bin/sh", &args).into()
+    }
+
     pub(super) fn executed_commands(&self) -> Vec<ExecutedCommand> {
         self.executed
             .read()
@@ -306,10 +333,8 @@ impl CommandExecutor {
         }
         // In a process group of its own, so that stopping it reaches what it
         // started too: the shell alone would leave `( … ) &` running.
-        let spawn = tokio::process::Command::new("/bin/sh")
-            .arg("-c")
-            .arg(command)
-            .envs(device.environment())
+        let spawn = self
+            .shell(device, command)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -336,17 +361,21 @@ impl CommandExecutor {
             }
         };
 
+        // Its own id is the id of its group as well.
+        let mut group = child.id().and_then(|id| libc::pid_t::try_from(id).ok());
         let (stdout, stderr) = (Captured::default(), Captured::default());
         let mut readers = tokio::task::JoinSet::new();
-        if let Some(pipe) = child.stdout.take() {
+        if let Some(mut pipe) = child.stdout.take() {
+            if self.systemd_run.is_some() {
+                group = said_id(&mut pipe).await;
+            }
             readers.spawn(pass_on(pipe, stdout.clone(), false, say.clone()));
         }
         if let Some(pipe) = child.stderr.take() {
             readers.spawn(pass_on(pipe, stderr.clone(), true, say.clone()));
         }
 
-        // Its own id is the id of its group as well.
-        let group = Group(child.id().and_then(|id| libc::pid_t::try_from(id).ok()));
+        let group = Group(group);
         let pass_on_stop = || {
             group.signal(libc::SIGTERM);
             if stop.asked() > 1 {
@@ -411,6 +440,19 @@ impl CommandExecutor {
 }
 
 type Captured = Arc<Mutex<Vec<u8>>>;
+
+/// The id in the first line, and nothing read past that. `None`: there was
+/// no shell to say it.
+async fn said_id(pipe: &mut (impl AsyncRead + Unpin)) -> Option<libc::pid_t> {
+    let mut line = String::new();
+    loop {
+        match pipe.read_u8().await.ok()? {
+            // 0 and 1 would stand for other processes than its own.
+            b'\n' => return line.parse().ok().filter(|id| *id > 1),
+            byte => line.push(byte.into()),
+        }
+    }
+}
 
 /// Read one of a command's outputs to its end, keeping and passing on only
 /// the first MAX_OUTPUT_SIZE bytes. Reading on past that keeps the command
@@ -500,14 +542,71 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
 
-    /// Run a command to its end and return the outcome with what it said.
+    /// One that starts commands itself, and one that has them started by
+    /// systemd, for which a script stands in: it takes the options, puts back
+    /// the dollars and waits for a process that is not its own.
+    fn executors() -> [CommandExecutor; 2] {
+        static SYSTEMD_RUN: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+        let dir = SYSTEMD_RUN.get_or_init(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let script = r#"#!/bin/sh
+until [ "$1" = -- ]; do
+    case $1 in --setenv=*) export "${1#--setenv=}" ;; esac
+    shift
+done
+shift
+for arg; do
+    shift
+    set -- "$@" "$(printf %s "$arg" | sed 's/\$\$/$/g')"
+done
+exec setsid --fork --wait "$@"
+"#;
+            crate::utils::test_support::write_program(&dir.path().join("systemd-run"), script);
+            dir
+        });
+        let systemd_run = Some(dir.path().join("systemd-run"));
+        let outside = CommandExecutor {
+            systemd_run,
+            ..Default::default()
+        };
+        [CommandExecutor::default(), outside]
+    }
+
+    /// Run a command to its end, in both ways, and return the outcome with
+    /// what it said.
     async fn run(command: &str) -> (ExecutedCommand, Vec<Progress>) {
+        let [inside, outside] = executors();
+        let inside = run_in(inside, command).await;
+        let outside = run_in(outside, command).await;
+        assert_eq!(together(&inside.1), together(&outside.1));
+        assert_eq!(inside.0.stdout, outside.0.stdout);
+        assert_eq!(inside.0.exit_code, outside.0.exit_code);
+        inside
+    }
+
+    /// What was said, with each output in one piece: how many pieces it comes
+    /// in depends on when it is read.
+    fn together(said: &[Progress]) -> (Vec<&Progress>, [Vec<&String>; 2]) {
+        let (mut rest, mut outputs) = (Vec::new(), [Vec::new(), Vec::new()]);
+        for progress in said {
+            match progress {
+                Progress::Output { lines, is_error } => {
+                    outputs[usize::from(*is_error)].extend(lines);
+                }
+                other => rest.push(other),
+            }
+        }
+        (rest, outputs)
+    }
+
+    async fn run_in(executor: CommandExecutor, command: &str) -> (ExecutedCommand, Vec<Progress>) {
         let (report, mut said) = mpsc::unbounded_channel();
-        let executor = CommandExecutor::default();
         let run = executor.admit("dev").unwrap();
-        let result = executor
-            .execute(&run, &StartedBy::default(), "k", command, report)
-            .await;
+        let device = StartedBy {
+            name: Some("Ann's $HOME phone".to_string()),
+            ..Default::default()
+        };
+        let result = executor.execute(&run, &device, "k", command, report).await;
         let mut all = Vec::new();
         while let Ok((_, progress)) = said.try_recv() {
             all.push(progress);
@@ -568,6 +667,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_command_sees_who_started_it_and_its_dollars_are_its_own() {
+        let (result, _) = run("a=$RUST_CONNECT_DEVICE_NAME; echo \"$a\" '$a' '$$'").await;
+        assert_eq!(result.stdout, "Ann's $HOME phone $a $$\n");
+    }
+
+    /// As where there is no systemd to ask.
+    #[tokio::test]
+    async fn why_systemd_did_not_start_it_is_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let systemd_run = dir.path().join("systemd-run");
+        let script = "#!/bin/sh\necho no bus >&2; exit 1\n";
+        crate::utils::test_support::write_program(&systemd_run, script);
+        let executor = CommandExecutor {
+            systemd_run: Some(systemd_run),
+            ..Default::default()
+        };
+        let (result, said) = run_in(executor, "true").await;
+        assert!(!result.success);
+        assert_eq!(said[1], output(&["no bus"], true));
+    }
+
+    #[tokio::test]
     async fn test_output_past_the_limit_is_cut_and_marked() {
         let (_, said) = run("echo; head -c 100000 /dev/zero | tr '\\0' a").await;
         let mut lines = Vec::new();
@@ -586,35 +707,36 @@ mod tests {
     /// is over.
     #[tokio::test]
     async fn test_a_program_left_in_the_background_does_not_hold_up_the_end() {
-        let dir = tempfile::tempdir().unwrap();
-        let mark = dir.path().join("mark");
-        let command = format!(
-            "(sleep 1.5; echo late; touch '{}') & echo now",
-            mark.display()
-        );
-        let start = std::time::Instant::now();
-        let executor = CommandExecutor::default();
-        let (report, mut reports) = mpsc::unbounded_channel();
-        let run = executor.admit("dev").unwrap();
-        let result = executor
-            .execute(&run, &StartedBy::default(), "k", &command, report)
-            .await;
-        assert!(result.success);
-        // The channel ends here, not when the program lets go of the output.
-        let mut said = Vec::new();
-        while let Some((_, progress)) = reports.recv().await {
-            said.push(progress);
-        }
-        assert!(start.elapsed() < Duration::from_millis(1400));
-        assert_eq!(said[1], output(&["now"], false));
-        assert!(matches!(said.last(), Some(Progress::Finished { .. })));
-        for _ in 0..500 {
-            if mark.exists() {
-                return;
+        for executor in executors() {
+            let dir = tempfile::tempdir().unwrap();
+            let mark = dir.path().join("mark");
+            let command = format!(
+                "(sleep 1.5; echo late; touch '{}') & echo now",
+                mark.display()
+            );
+            let start = std::time::Instant::now();
+            let (report, mut reports) = mpsc::unbounded_channel();
+            let run = executor.admit("dev").unwrap();
+            let result = executor
+                .execute(&run, &StartedBy::default(), "k", &command, report)
+                .await;
+            assert!(result.success);
+            // The channel ends here, not when the program lets go of the output.
+            let mut said = Vec::new();
+            while let Some((_, progress)) = reports.recv().await {
+                said.push(progress);
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            assert!(start.elapsed() < Duration::from_millis(1400));
+            assert_eq!(said[1], output(&["now"], false));
+            assert!(matches!(said.last(), Some(Progress::Finished { .. })));
+            for _ in 0..500 {
+                if mark.exists() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(mark.exists(), "the background program did not survive");
         }
-        panic!("the background program did not survive writing");
     }
 
     #[tokio::test]
@@ -633,7 +755,10 @@ mod tests {
     /// row count as two.
     #[tokio::test]
     async fn test_a_stop_is_not_done_until_all_the_command_started_is_gone() {
-        for at_once in [false, true] {
+        for (at_once, executor) in [false, true, false, true]
+            .into_iter()
+            .zip(executors().into_iter().flat_map(|e| [e.clone(), e]))
+        {
             let dir = tempfile::tempdir().unwrap();
             let pid = dir.path().join("pid");
             let command = format!(
@@ -641,7 +766,6 @@ mod tests {
                  while [ ! -e {0}.deaf ]; do sleep 0.01; done; touch {0}.ready; wait",
                 pid.display()
             );
-            let executor = CommandExecutor::default();
             let run = executor.admit("dev").unwrap();
             let (report, _said) = mpsc::unbounded_channel();
             let device = StartedBy::default();
@@ -668,32 +792,33 @@ mod tests {
 
     #[tokio::test]
     async fn test_a_second_stop_ends_a_command_that_ignores_the_first() {
-        let dir = tempfile::tempdir().unwrap();
-        let mark = dir.path().join("asked");
-        let command = format!(
-            "trap 'touch {0}' TERM; echo ready; while :; do sleep 0.05; done",
-            mark.display()
-        );
-        let executor = CommandExecutor::default();
-        let run = executor.admit("dev").unwrap();
-        let (report, mut said) = mpsc::unbounded_channel();
-        let device = StartedBy::default();
-        let execute = executor.execute(&run, &device, "k", &command, report);
-        let press = async {
-            while !matches!(said.recv().await, Some((_, Progress::Output { .. }))) {}
-            executor.stop_all("dev");
-            while !mark.exists() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            assert_eq!(executor.executed_commands().len(), 0, "still running");
-            executor.stop_all("dev");
-        };
-        // The command never ends by itself: if the second stop does nothing,
-        // fail instead of waiting for it.
-        let both = async { tokio::join!(execute, press) };
-        let ended = tokio::time::timeout(Duration::from_secs(20), both).await;
-        let (result, ()) = ended.expect("still running after a second stop");
-        assert_eq!(result.exit_code, None, "ended by a signal");
+        for executor in executors() {
+            let dir = tempfile::tempdir().unwrap();
+            let mark = dir.path().join("asked");
+            let command = format!(
+                "trap 'touch {0}' TERM; echo ready; while :; do sleep 0.05; done",
+                mark.display()
+            );
+            let run = executor.admit("dev").unwrap();
+            let (report, mut said) = mpsc::unbounded_channel();
+            let device = StartedBy::default();
+            let execute = executor.execute(&run, &device, "k", &command, report);
+            let press = async {
+                while !matches!(said.recv().await, Some((_, Progress::Output { .. }))) {}
+                executor.stop_all("dev");
+                while !mark.exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                assert_eq!(executor.executed_commands().len(), 0, "still running");
+                executor.stop_all("dev");
+            };
+            // The command never ends by itself: if the second stop does nothing,
+            // fail instead of waiting for it.
+            let both = async { tokio::join!(execute, press) };
+            let ended = tokio::time::timeout(Duration::from_secs(20), both).await;
+            let (result, ()) = ended.expect("still running after a second stop");
+            assert!(!result.success, "ended by a signal");
+        }
     }
 
     /// The phone can press Run and Stop before the command has started.
@@ -728,7 +853,10 @@ mod tests {
     /// started, also when a stop has ended the shell already.
     #[tokio::test]
     async fn test_a_command_ends_with_the_daemon() {
-        for stopped in [false, true] {
+        for (stopped, executor) in [false, true, false, true]
+            .into_iter()
+            .zip(executors().into_iter().flat_map(|e| [e.clone(), e]))
+        {
             let dir = tempfile::tempdir().unwrap();
             let pids = dir.path().join("pids");
             let command = format!(
@@ -737,7 +865,6 @@ mod tests {
                  echo $$ $! > {0}.part; mv {0}.part {0}; wait",
                 pids.display()
             );
-            let executor = CommandExecutor::default();
             let run = executor.admit("dev").unwrap();
             let (report, _said) = mpsc::unbounded_channel();
             let task = {

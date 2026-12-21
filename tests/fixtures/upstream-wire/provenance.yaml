@@ -582,7 +582,7 @@ fixtures:
     source_file: plugins/shareinputdevices/shareinputdevicesplugin.cpp
     source_lines: "80-91"
     extraction_date: "2026-08-20"
-    note: "Two upstream quirks captured: (1) BTN_LEFT release goes through as `singlerelease` even though the comment at :82 acknowledges that's 'not entirely correct' — the only desktop peer that can act on a button release is the upstream mousepad consumer, and it treats the field as drag-end. (2) BTN_MIDDLE on BOTH press and release fires `middleclick` — the cpp's :87-89 branch is `if (button == BTN_MIDDLE)` with no press check. Replicated exactly; if a phone-side consumer ever breaks on the duplicate we will know to revisit."
+    note: "Two upstream quirks captured: (1) BTN_LEFT release goes through as `singlerelease` even though the comment at :82 acknowledges that's 'not entirely correct' — the only desktop peer that can act on a button release is the upstream mousepad consumer, and it treats the field as drag-end. (2) BTN_MIDDLE on BOTH press and release fires `middleclick` — the cpp's :87-89 branch is `if (button == BTN_MIDDLE)` with no press check. We send it for the press only: to KDE Connect on a computer each is a whole click (seen 2026-12-21)."
     used_by: "src/plugins/shareinputdevices/mod.rs::plan_mousepad_buttons_wire_shape"
 
   - file: shareinputdevices/mousepad_request_scroll_delta.json

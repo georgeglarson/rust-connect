@@ -22,10 +22,10 @@ the existing KDE Connect Android app.
   (desktop to phone) shipped 2026-08-26.
 - REST API (`/api/v1/`) as the single control surface, with an SSE event
   stream at `/api/v1/events`; the primary consumers are automated agents.
-- Verified-against-a-real-peer coverage, per the ledger in
-  `docs/functional-coverage.md` (2026-12-14): 27 rows of features PASS,
-  16 UNVERIFIED, 67 NOT-APPLICABLE, 1 INTENTIONAL-DIVERGENCE. Each UNVERIFIED row
-  says what would prove it: most want a real desktop or a second computer.
+- Verified against a real peer or desktop, per the ledger in
+  `docs/functional-coverage.md` (2026-12-21): 58 rows PASS, 2 UNVERIFIED,
+  67 NOT-APPLICABLE, 1 INTENTIONAL-DIVERGENCE. The two that are open need a modem in a
+  computer, and a system that refuses a long broadcast.
   All ten checks on the Galaxy A15 passed.
 - Plugins can be switched on or off per device through the API or the
   CLI, and for every device at once in `config.toml` (read at start; a
@@ -64,7 +64,7 @@ GSConnect sometimes do the same thing in two ways; where the list names one, a
 way that fits any desktop will do. A tick means built; what still has to be seen
 working is the last group.
 
-**Being built now: settings**
+**Settings**
 ([#110](https://github.com/georgeglarson/rust-connect/issues/110))
 
 - [x] Desktop notifications sent to the phone: their icon, which apps and which
@@ -236,7 +236,8 @@ working is the last group.
 
 **Seen working**
 
-- [ ] The rows still UNVERIFIED in `docs/functional-coverage.md`.
+- [ ] The rows still UNVERIFIED in `docs/functional-coverage.md`: calls of a real
+      modem, and the short announcement where a long one is refused.
 
 ## Functional completeness
 
@@ -264,7 +265,7 @@ peer, upstream-derived fixture, or applicable environment proves the behavior.
 
 ## Next
 
-- The list above, settings first. The
+- The two rows above that are open. The
   kdeconnectd independent-peer interop harness (`tests/interop/`) exists
   and is source-pinned.
 - Then Sprint 4 (device/desktop/soak matrices) and Sprint 5 (evidence

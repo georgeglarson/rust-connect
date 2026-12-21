@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `rust-connect media --player vlc` picks VLC when VLC [2] plays too, and
+  `volume --output` does the same. A whole name typed in another case was
+  called ambiguous when it was also part of another name.
+
+## [0.8.4] - 2026-12-21
+
 ### Added
 
 - `rust-connect status` and the web page say when the service is not connected
@@ -19,9 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `rust-connect media --player vlc` picks VLC when VLC [2] plays too, and
-  `volume --output` does the same. A whole name typed in another case was
-  called ambiguous when it was also part of another name.
+- Mouse and keyboard over the screen edge: the pointer comes back from a computer
+  with KDE Connect, a middle click made here is no longer sent twice, and the
+  first crossing after a start comes in at the right height.
+- Commands that a device runs here are no longer held back by the limits of the
+  service: programs from Flatpak, writing to `/tmp`, and `sudo` where it needs no
+  password.
+- Locking a computer with KDE Connect no longer says that it failed when it did
+  not.
+- What a device cannot do is said in plain words on the command line.
+- Restarting the service no longer starts an extra monitor again by itself.
+- Games no longer see a joystick that is not there.
 
 ## [0.8.3] - 2026-12-21
 
@@ -953,7 +969,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/georgeglarson/rust-connect/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/georgeglarson/rust-connect/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/georgeglarson/rust-connect/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/georgeglarson/rust-connect/compare/v0.8.0...v0.8.1

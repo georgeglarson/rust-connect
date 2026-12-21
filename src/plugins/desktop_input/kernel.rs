@@ -3,7 +3,7 @@
 //! Single Responsibility: be a keyboard and a mouse plugged into this
 //! computer, made with `/dev/uinput`.
 
-use std::io::{Error, Result};
+use std::io::Result;
 use std::sync::{Arc, OnceLock};
 
 use evdev::uinput::VirtualDevice;
@@ -16,10 +16,13 @@ use super::characters::Characters;
 use super::portal::{kind_of, KEYBOARD, POINTER};
 use super::{press, Desktop, Modifiers, Portal, FULL_WIDTH};
 
+const BUTTONS: [KeyCode; 3] = [KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT, KeyCode::BTN_MIDDLE];
+
 pub(super) struct Kernel {
     device: VirtualDevice,
-    /// For places on the screen. Most desktops never need it.
-    tablet: Option<VirtualDevice>,
+    /// For places on the screen. It is there from the start: a desktop needs
+    /// a moment to notice a device, and misses what that does before.
+    tablet: VirtualDevice,
     characters: Characters,
     portal: Arc<OnceLock<Portal>>,
 }
@@ -35,7 +38,7 @@ impl Kernel {
     pub fn open(characters: Characters, portal: Arc<OnceLock<Portal>>) -> Option<Self> {
         Some(Self {
             device: keyboard_and_mouse().ok()?,
-            tablet: None,
+            tablet: tablet().ok()?,
             characters,
             portal,
         })
@@ -48,7 +51,7 @@ impl Kernel {
 
     #[cfg(test)]
     pub(super) fn tablet(&mut self) -> &mut VirtualDevice {
-        self.tablet.get_or_insert_with(|| tablet().expect("uinput"))
+        &mut self.tablet
     }
 }
 
@@ -58,11 +61,10 @@ impl Kernel {
 /// and those that can get a character: see `characters`.
 pub(super) fn registered_keys() -> impl Iterator<Item = KeyCode> {
     let keyboard = (1..=111).chain(117..=127).map(KeyCode);
-    let buttons = [KeyCode::BTN_LEFT, KeyCode::BTN_RIGHT, KeyCode::BTN_MIDDLE];
     keyboard
         .chain(super::characters::SPARE_KEYS)
         .chain(super::layout::MONEY)
-        .chain(buttons)
+        .chain(BUTTONS)
 }
 
 fn keyboard_and_mouse() -> Result<VirtualDevice> {
@@ -91,8 +93,8 @@ fn tablet() -> Result<VirtualDevice> {
     VirtualDevice::builder()?
         .name("rust-connect-mousepad-absolute")
         // Without a button it is no pointer to the kernel, and its movements
-        // go nowhere.
-        .with_keys(&[KeyCode::BTN_LEFT].into_iter().collect::<AttributeSet<_>>())?
+        // go nowhere. With any but these three it is a joystick as well.
+        .with_keys(&BUTTONS.into_iter().collect::<AttributeSet<_>>())?
         .with_absolute_axis(&axis(AbsoluteAxisCode::ABS_X))?
         .with_absolute_axis(&axis(AbsoluteAxisCode::ABS_Y))?
         .build()
@@ -144,11 +146,7 @@ impl Desktop for Kernel {
         if let Some(mut connection) = self.connection(POINTER) {
             return connection.move_to(x, y);
         }
-        if self.tablet.is_none() {
-            self.tablet = Some(tablet()?);
-        }
-        let tablet = self.tablet.as_mut().ok_or(Error::other("no tablet"))?;
-        tablet.emit(&[
+        self.tablet.emit(&[
             InputEvent::new(EventType::ABSOLUTE.0, AbsoluteAxisCode::ABS_X.0, x),
             InputEvent::new(EventType::ABSOLUTE.0, AbsoluteAxisCode::ABS_Y.0, y),
         ])

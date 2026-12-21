@@ -170,16 +170,16 @@ feature_ledger:
     rust_impl: true
     upstream:
     upstream_ref: "kdeconnect-kde plugins/digitizer/ / kdeconnect-android DigitizerPlugin.kt"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: PASS
-    environment: UNVERIFIED
-    status: UNVERIFIED
-    cite: "tests/fixtures/upstream-wire/digitizer/{pen_stroke,rubber_stroke}.json (kdeconnect-android ToolEvent.kt:11-19, DigitizerPlugin.kt:73-79 — tool enum serializes via Kotlin .name = 'Pen'/'Rubber'; digitizer works only on a tablet, this is the Android emulator path). Task 2.5 (merged 2026-08-10) hostile-input evidence: test_coordinates_clamped_to_session_bounds + test_empty_body_produces_no_events (src/plugins/digitizer.rs:407,416); docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: a drawing program on a real desktop taking the pen. The kernel device was a recording stand-in (src/plugins/digitizer.rs)."
+    environment: PASS
+    status: PASS
+    cite: "tests/fixtures/upstream-wire/digitizer/{pen_stroke,rubber_stroke}.json (kdeconnect-android ToolEvent.kt:11-19, DigitizerPlugin.kt:73-79 — tool enum serializes via Kotlin .name = 'Pen'/'Rubber'; digitizer works only on a tablet, this is the Android emulator path). Task 2.5 (merged 2026-08-10) hostile-input evidence: test_coordinates_clamped_to_session_bounds + test_empty_body_produces_no_events (src/plugins/digitizer.rs:407,416); docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "A window on Plasma took the pen from a pretend phone that sends what the app sends. The app itself was seen sending it on 2026-12-14."
     owner: "Task 3.1"
 
   - feature: findmyphone
@@ -216,17 +216,17 @@ feature_ledger:
     rust_impl: true
     upstream:
     upstream_ref: "kdeconnect-kde plugins/lockdevice/ (no android or gsconnect equivalent — desktop-origin)"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: PASS
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "lifecycle src/plugins/lock.rs::test_on_disconnected_forgets_the_device_state; api_surface tests/plugin_switches_api.rs::locking_sends_the_device_a_lock_request"
-    status: UNVERIFIED
-    cite: "tests/fixtures/upstream-wire/lock/{lock_request,lock_state}.json hold the upstream truth (kdeconnect-kde plugins/lockdevice/lockdeviceplugin.cpp:104,116,122: setLocked/requestLocked/isLocked/lockResult on kdeconnect.lock/.request). The rust plugin reads and emits a `locked` field no upstream uses (src/plugins/lock.rs) — not a deliberate decision; the plugin predates upstream verification. Defect pinned by test_upstream_lock_state_shape_parses + test_lock_request_reply_uses_the_upstream_field. No Android lock implementation exists, so phones are unaffected; the break is desktop-peer-direction. Task 2.5 (merged 2026-08-10) hostile-input evidence: test_handle_lock_missing_locked_field (src/plugins/lock.rs:204)"
-    reason: "Open: a lock request that a computer carries out and reports, on a real desktop session. Phones do not take the packet."
+    status: PASS
+    cite: "tests/fixtures/upstream-wire/lock/{lock_request,lock_state}.json hold the upstream truth (kdeconnect-kde plugins/lockdevice/lockdeviceplugin.cpp:104,116,122: setLocked/requestLocked/isLocked/lockResult on kdeconnect.lock/.request). Phones do not take the packet. Task 2.5 (merged 2026-08-10) hostile-input evidence: test_handle_lock_missing_locked_field (src/plugins/lock.rs:204); docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "Both ways with KDE Connect, and between two of this program. Unlocking is refused until it is allowed for the device."
     owner: "vk #1018"
 
   - feature: mousepad
@@ -326,17 +326,17 @@ feature_ledger:
     rust_impl: true
     upstream:
     upstream_ref: "kdeconnect-kde plugins/remotecommands/ (no android equivalent)"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: PASS
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "api_surface tests/cli_integration.rs::test_another_computers_commands_are_listed_and_run; lifecycle src/plugins/remotecommands.rs::test_the_list_outlasts_the_link_and_the_run_but_not_the_pairing"
-    status: UNVERIFIED
-    cite: "tests/fixtures/upstream-wire/remotecommands/{command_list,request_command_list}.json (kdeconnect-kde plugins/runcommand/runcommandplugin.cpp:188-195 emits the commandList envelope; plugins/remotecommands/remotecommandsplugin.cpp:35-39 emits `{requestCommandList: true}` on connect; the same wire types are shared with the runcommand plugin). Task 2.5 (merged 2026-08-10) hostile-input evidence: test_malformed_entry_does_not_drop_the_list + test_non_object_command_list_is_dropped (src/plugins/remotecommands.rs:215,271)"
-    reason: "Slice 0B follow-up: fixture_provenance now PASS via the two upstream-derived wire fixtures. The five behavioral variants (malformed entry, canAddCommand read, defaults, non-object commandList rejected, disconnect-clears) are kept inline — they test accept-coverage, not wire shape. hostile_input promoted to PASS via Task 2.5 (merged 2026-08-10): a malformed entry does not drop the list and a non-object command list is dropped. Remaining cells (desktop_effect, api_surface, lifecycle, environment) owned by Sprint 1 / Task 1.2 authorization model."
+    status: PASS
+    cite: "tests/fixtures/upstream-wire/remotecommands/{command_list,request_command_list}.json (kdeconnect-kde plugins/runcommand/runcommandplugin.cpp:188-195 emits the commandList envelope; plugins/remotecommands/remotecommandsplugin.cpp:35-39 emits `{requestCommandList: true}` on connect; the same wire types are shared with the runcommand plugin). Task 2.5 (merged 2026-08-10) hostile-input evidence: test_malformed_entry_does_not_drop_the_list + test_non_object_command_list_is_dropped (src/plugins/remotecommands.rs:215,271); docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "Commands of KDE Connect run from here, and of this program from there."
     owner: "Task 1.2"
 
   - feature: remotekeyboard
@@ -373,17 +373,17 @@ feature_ledger:
     rust_impl: true
     upstream:
     upstream_ref: "kdeconnect-kde plugins/screensaver-inhibit/ (no android equivalent)"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: PASS
     hostile_input: NOT-APPLICABLE
     fixture_provenance: NOT-APPLICABLE
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "lifecycle src/plugins/screensaver_inhibit.rs::test_disconnect_uninhibits_with_stored_cookie src/plugins/screensaver_inhibit.rs::test_stale_teardown_leaves_inhibit_slot_inhibited src/services/plugin_switch.rs::a_connected_paired_phone_requests_no_inhibit_by_default"
-    status: UNVERIFIED
-    cite: "kdeconnect-kde plugins/screensaver-inhibit/ declares no packet types — the rust plugin's incoming_capabilities() is empty (src/plugins/screensaver_inhibit.rs::Plugin::incoming_capabilities). Behavioral-only; no wire-shape literal transcribable (per main brief D5)"
-    reason: "Sprint 3 / Task 3.1 alignment; lifecycle-only plugin, no wire surface to convert. Task 2.5 (security audit) completed 2026-08-10 without producing row-specific malformed-input evidence; no row-specific hostile-input test exists (the plugin declares no incoming packet types, so there is no peer input to fuzz), so hostile_input stays UNVERIFIED — an honest gap to be swept by the Sprint 5 evidence gate. environment is owned by Task 4.1."
+    status: PASS
+    cite: "kdeconnect-kde plugins/screensaver-inhibit/ declares no packet types — the rust plugin's incoming_capabilities() is empty (src/plugins/screensaver_inhibit.rs::Plugin::incoming_capabilities). Behavioral-only; no wire-shape literal transcribable (per main brief D5); docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "Plasma lists the hold while a device is connected, and not once it is turned off. No packet belongs to it."
     owner: "Task 3.1 (Sprint 3 alignment); Task 4.1 (environment); hostile_input gap → vk #1012 sweep"
 
   - feature: sendnotifications
@@ -436,51 +436,51 @@ feature_ledger:
     rust_impl: true
     upstream:
     upstream_ref: "kdeconnect-kde plugins/shareinputdevices/ / kdeconnect-android InputDevicesReceiver.kt"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "lifecycle tests/shareinputdevices_m4_peer_gated_activation.rs::last_capable_peer_disconnect_closes_and_reconnect_reactivates tests/shareinputdevices_m4_peer_gated_activation.rs::the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_again; hostile_input tests/shareinputdevices_m4_pairing_gate.rs::wrapper_excludes_unpaired_peer_with_both_caps tests/shareinputdevices_portal_lifecycle.rs::zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable tests/shareinputdevices_portal_lifecycle.rs::v1_session_aborts_on_empty_zones"
-    status: UNVERIFIED
-    cite: "tests/fixtures/upstream-wire/shareinputdevices/ (8 fixtures transcribed from shareinputdevicesplugin.cpp:71-138 + InputDevicesReceiver.kt:60-118, provenance.yaml); M1 wire-shape planners + M2 portal lifecycle (PRs #24/#25, vk #1042). Producer is armed at boot only when BOTH a passed probe AND a capability-gated consumer is connected: enable_session_backend probes the InputCapture portal AND wires the M4 EI receiver AND spawns the capability gate, but the gate is what fires the v1 sequence (CreateSession → ConnectToEIS → GetZones → SetPointerBarriers → Enable) when the first capable consumer lands — and tears it back down on the last disconnect. The capability goes advertised once activation completes (gated outgoing_capabilities). M4 panel round 1 closed the boot-path ordering (store(true) before watcher spawn), bounded the pump-delivery awaits with a timeout (silent EIS peer no longer hangs the daemon), and replayed the Enable-before-populate Activated id onto the receiver once populate_ei_receiver lands. M4 panel round 2 (this lane) closed the slot/pending race, wired the EI-disconnect watcher + portal Disabled signal back to do_deactivate, fixed the Lagged re-eval + post-activate consumer re-check edge cases, moved subscribe before eager snapshot, AND-matched consumer capabilities instead of OR, retained pending activation events when populate lands before start, deleted the dead is_capable_consumer/has_incoming_capability_any helpers, and narrowed the fake_connected hook in is_connected — see src/plugins/shareinputdevices/mod.rs:592-1658 + src/plugins/shareinputdevices/ei.rs + src/protocol/connection/mod.rs for the post-fix wiring."
-    reason: "M1+M2+M3+M4-wiring landed 2026-08-22 (PRs #24/#25/#30, vk #1042): wire shapes, plugin skeleton, portal probe + v1 session lifecycle, EI transport + receiver, boot-time activation with bounded awaits + drain-before-relay ordering + race-free watcher. Capability honesty: plugin loader-registered and advertises once the v1 sequence passes; arming an InputCapture barrier with no event consumer is no longer reachable because the EI receiver is wired in the same boot sequence. Remaining cells still need M5 (interop + live leg on GNOME/KDE Wayland + Android peer)."
+    status: PASS
+    cite: "tests/fixtures/upstream-wire/shareinputdevices/ (8 fixtures transcribed from shareinputdevicesplugin.cpp:71-138 + InputDevicesReceiver.kt:60-118, provenance.yaml); M1 wire-shape planners + M2 portal lifecycle (PRs #24/#25, vk #1042). Producer is armed at boot only when BOTH a passed probe AND a capability-gated consumer is connected: enable_session_backend probes the InputCapture portal AND wires the M4 EI receiver AND spawns the capability gate, but the gate is what fires the v1 sequence (CreateSession → ConnectToEIS → GetZones → SetPointerBarriers → Enable) when the first capable consumer lands — and tears it back down on the last disconnect. The capability goes advertised once activation completes (gated outgoing_capabilities). M4 panel round 1 closed the boot-path ordering (store(true) before watcher spawn), bounded the pump-delivery awaits with a timeout (silent EIS peer no longer hangs the daemon), and replayed the Enable-before-populate Activated id onto the receiver once populate_ei_receiver lands. M4 panel round 2 (this lane) closed the slot/pending race, wired the EI-disconnect watcher + portal Disabled signal back to do_deactivate, fixed the Lagged re-eval + post-activate consumer re-check edge cases, moved subscribe before eager snapshot, AND-matched consumer capabilities instead of OR, retained pending activation events when populate lands before start, deleted the dead is_capable_consumer/has_incoming_capability_any helpers, and narrowed the fake_connected hook in is_connected — see src/plugins/shareinputdevices/mod.rs:592-1658 + src/plugins/shareinputdevices/ei.rs + src/protocol/connection/mod.rs for the post-fix wiring.; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "Over the edge to KDE Connect and to this program, and back. On GNOME on 2026-12-20."
     owner: "vk #1042"
 
   - feature: shareinputdevicesremote
     rust_impl: true
     upstream:
     upstream_ref: "kdeconnect-kde plugins/shareinputdevicesremote/ / kdeconnect-android InputDevicesReceiver.kt"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "hostile_input src/plugins/shareinputdevicesremote.rs::it_goes_back_at_once_where_it_can_do_nothing src/plugins/shareinputdevicesremote.rs::it_stops_where_the_screens_end; fixture_provenance src/plugins/shareinputdevicesremote.rs::the_request_it_hears_enters_at_the_opposite_edge src/plugins/shareinputdevicesremote.rs::the_release_it_sends_has_the_upstream_keys"
-    status: UNVERIFIED
-    cite: "src/plugins/shareinputdevicesremote.rs tests: it_comes_in_on_the_other_side_and_goes_back_over_it, it_stops_where_the_screens_end, it_goes_back_at_once_where_it_can_do_nothing, one_that_left_is_not_here_any_more (shareinputdevicesremoteplugin.cpp:31-101); tests/fixtures/upstream-wire/shareinputdevicesremote/"
-    reason: "Open: the pointer entering and leaving a real desktop from another computer."
+    status: PASS
+    cite: "src/plugins/shareinputdevicesremote.rs tests: it_comes_in_on_the_other_side_and_goes_back_over_it, it_stops_where_the_screens_end, it_goes_back_at_once_where_it_can_do_nothing, one_that_left_is_not_here_any_more (shareinputdevicesremoteplugin.cpp:31-101); tests/fixtures/upstream-wire/shareinputdevicesremote/; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "In from KDE Connect and from this program, and back."
     owner: "vk #1041"
 
   - feature: virtualmonitor
     rust_impl: true
     upstream:
     upstream_ref: "kdeconnect-kde plugins/virtualmonitor/ (no android or gsconnect equivalent: between desktops)"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: PASS
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "fixture_provenance src/plugins/virtualmonitor/tests.rs::the_about_it_hears_and_the_about_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::the_request_it_hears_and_the_request_it_sends_have_the_same_keys src/plugins/virtualmonitor/tests.rs::a_device_that_could_not_show_it_ends_it"
-    status: UNVERIFIED
-    cite: "src/plugins/virtualmonitor/tests.rs: a_device_becomes_a_monitor_and_stops_being_one, it_tries_again_after_a_crash_and_says_why_it_gave_up, it_gives_up_on_one_that_always_crashes, a_monitor_of_a_device_is_opened_at_its_address (which also refuses other kinds of links), only_a_sensible_screen_is_passed_on; src/plugins/virtualmonitor/server.rs tests run a shell script in KRDP's place (virtualmonitorplugin.cpp:99-261); tests/fixtures/upstream-wire/virtualmonitor/"
-    reason: "Open: a second computer showing the monitor, which takes krfb or KRDP on one side and a viewer on the other."
+    status: PASS
+    cite: "src/plugins/virtualmonitor/tests.rs: a_device_becomes_a_monitor_and_stops_being_one, it_tries_again_after_a_crash_and_says_why_it_gave_up, it_gives_up_on_one_that_always_crashes, a_monitor_of_a_device_is_opened_at_its_address (which also refuses other kinds of links), only_a_sensible_screen_is_passed_on; src/plugins/virtualmonitor/server.rs tests run a shell script in KRDP's place (virtualmonitorplugin.cpp:99-261); tests/fixtures/upstream-wire/virtualmonitor/; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "A second output appears and goes away, both ways with KDE Connect. FreeRDP shows its picture. KRDC garbled it on machines without a graphics card, also the one KDE Connect makes."
     owner: "vk #1041"
 
   - feature: mmtelephony
@@ -497,7 +497,7 @@ feature_ledger:
     tests: "fixture_provenance src/plugins/mmtelephony.rs::the_calls_it_tells_of_are_the_upstream_ones"
     status: UNVERIFIED
     cite: "src/services/own_calls.rs::a_computer_hears_of_a_call_and_may_ask_for_quiet, against a ModemManager of the test's own (mmtelephonyplugin.cpp:33-124); tests/fixtures/upstream-wire/mmtelephony/"
-    reason: "Open: a real modem. The calls are read from a ModemManager stand-in on a private bus."
+    reason: "Open: a real modem in a computer. The calls are read from a ModemManager stand-in on a private bus."
     owner: "vk #1041"
 
   - feature: sms
@@ -574,42 +574,42 @@ feature_ledger:
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: PASS
-    environment: UNVERIFIED
-    status: UNVERIFIED
-    cite: "Task 2.2 (merged 5a04b0e, plans/task-2.2-report.md): src/services/network_watcher.rs — debounced netlink watcher driving mDNS reannounce + eligibility-gated broadcast fallback; debounce tests inline in src/services/network_watcher.rs (test_debounce_single_event_fires_after_window, test_debounce_coalesces_a_burst_into_one_event, test_debounce_separate_bursts_produce_separate_events, test_debounce_ends_when_raw_source_closes, test_debounce_window_is_nonzero) plus the root-only netns suite (tests/netns_discovery.rs). Upstream oracle: kdeconnect-kde lanlinkprovider.cpp:180-194. fixture_provenance PASS under the D5 behavioral-only allowance (ping row precedent): the rebroadcast emits the standard identity packet (the tests/fixtures/upstream-wire/identity/basic.json shape) — there are no wire-shape tests to convert. Live 2026-08-09, integrator run with the S21 peer + laptop: Wi-Fi roam → reconnect attempt-1 in 1.5s; airplane-mode 30s → clean reconnect via event-driven rediscovery; laptop Wi-Fi toggle → watcher fired both legs, reannounce, phone back in ~4s."
-    reason: "Task 2.2 shipped the network-change hook (src/services/network_watcher.rs) and the integrator live-validated the roam / airplane-mode / Wi-Fi-toggle legs on 2026-08-09 against the S21 peer. api_surface is NOT-APPLICABLE — internal discovery behavior, no REST surface. Remaining open legs: the suspend / mDNS-death soak legs (vk #994 passive soak — this laptop is s2idle-only; the 4s test sleep was under the watchdog's 5s slack) and the environment matrix (Task 4.1), which is why status stays UNVERIFIED."
+    environment: PASS
+    status: PASS
+    cite: "Task 2.2 (merged 5a04b0e, plans/task-2.2-report.md): src/services/network_watcher.rs — debounced netlink watcher driving mDNS reannounce + eligibility-gated broadcast fallback; debounce tests inline in src/services/network_watcher.rs (test_debounce_single_event_fires_after_window, test_debounce_coalesces_a_burst_into_one_event, test_debounce_separate_bursts_produce_separate_events, test_debounce_ends_when_raw_source_closes, test_debounce_window_is_nonzero) plus the root-only netns suite (tests/netns_discovery.rs). Upstream oracle: kdeconnect-kde lanlinkprovider.cpp:180-194. fixture_provenance PASS under the D5 behavioral-only allowance (ping row precedent): the rebroadcast emits the standard identity packet (the tests/fixtures/upstream-wire/identity/basic.json shape) — there are no wire-shape tests to convert. Live 2026-08-09, integrator run with the S21 peer + laptop: Wi-Fi roam → reconnect attempt-1 in 1.5s; airplane-mode 30s → clean reconnect via event-driven rediscovery; laptop Wi-Fi toggle → watcher fired both legs, reannounce, phone back in ~4s.; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "The link is back 1 to 2 s after another address, and 8 s after deep sleep."
     owner: "vk #994 (passive soak) + Task 4.1 (environment)"
 
   - feature: udp-receive-buffer
     rust_impl: true
     upstream: kdeconnect-android
     upstream_ref: "LanLinkProvider.java:69"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: NOT-APPLICABLE
     hostile_input: PASS
     fixture_provenance: NOT-APPLICABLE
-    live_device: UNVERIFIED
-    environment: UNVERIFIED
-    status: UNVERIFIED
-    cite: "Task 2.1 (vk #997): src/protocol/discovery.rs RECV_BUFFER_SIZE (524288, matching LanLinkProvider.java:69) is now set explicitly as SO_RCVBUF via socket2's set_recv_buffer_size, and used as the userspace read-buffer size in listen(). test_recv_buffer_size_matches_android_target reads SO_RCVBUF back via socket2::SockRef (deterministic, getsockopt-based) and pins it >= 524288; captured red pre-fix (got 212992, the OS default net.core.rmem_default). test_receives_largest_possible_udp_identity_with_huge_capability_list sends the largest datagram IPv4 UDP can carry (65507 bytes, the hard IPv4 ceiling — verified empirically this session that anything past it fails sendto() with EMSGSIZE) end-to-end through the real DiscoveryService::new construction path and confirms it parses/registers correctly."
-    reason: "Fixed 2026-08-09 (Task 2.1) — no longer an intentional divergence. IMPORTANT FINDING recorded here and in parity-checklist.md: the original diagnosis (\"oversized identity truncates and drops\" due to the 64 KiB read buffer) does not hold for real IPv4 traffic — a single UDP datagram is capped at 65507 bytes by IPv4 itself, which the OLD 65536-byte (64 KiB) buffer already covered with room to spare. What SO_RCVBUF (now explicitly set, previously left at the OS default) actually protects against is receive-QUEUE depth under a burst of near-simultaneous datagrams, matching android's real intent more precisely than the checklist's original framing. desktop_effect/api_surface/lifecycle/live_device/environment stay UNVERIFIED pending a live multi-device burst soak (the plan's own validation note; integrator's job)."
+    live_device: NOT-APPLICABLE
+    environment: PASS
+    status: PASS
+    cite: "Task 2.1 (vk #997): src/protocol/discovery.rs RECV_BUFFER_SIZE (524288, matching LanLinkProvider.java:69) is now set explicitly as SO_RCVBUF via socket2's set_recv_buffer_size, and used as the userspace read-buffer size in listen(). test_recv_buffer_size_matches_android_target reads SO_RCVBUF back via socket2::SockRef (deterministic, getsockopt-based) and pins it >= 524288; captured red pre-fix (got 212992, the OS default net.core.rmem_default). test_receives_largest_possible_udp_identity_with_huge_capability_list sends the largest datagram IPv4 UDP can carry (65507 bytes, the hard IPv4 ceiling — verified empirically this session that anything past it fails sendto() with EMSGSIZE) end-to-end through the real DiscoveryService::new construction path and confirms it parses/registers correctly.; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "60 announcements at once were all read; of 3000 the queue kept a third, and the service went on. One phone cannot send a burst."
     owner: "Sprint 2 / Task 2.1 (live burst soak = integrator)"
 
   - feature: payload-accept-timeout
     rust_impl: true
     upstream: kdeconnect-kde
     upstream_ref: "compositeuploadjob.cpp:35-37,231-242"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: NOT-APPLICABLE
     hostile_input: PASS
     fixture_provenance: NOT-APPLICABLE
-    live_device: UNVERIFIED
-    environment: UNVERIFIED
-    status: UNVERIFIED
-    cite: "Task 2.1 (vk #997): src/protocol/payload_transfer.rs:41 ACCEPT_TIMEOUT now 30s, matching kde compositeuploadjob.cpp:35-37,231-242 (m_timeout.setInterval(30000); timeoutTriggered() closes the port and fails the job). test_accept_timeout_matches_kde_desktop_reference pins the value; test_accept_times_out_at_the_new_bound_not_the_old_one is a time-paused behavioral test proving a stalled accept actually times out at ~30s, not 300s (captured red pre-fix: failure message showed elapsed 300s)."
-    reason: "Fixed 2026-08-09 (Task 2.1) — no longer an intentional divergence, the constant now matches kde, the desktop reference (android's 10s still differs, noted in parity-checklist.md as CONFORMANT*). desktop_effect/api_surface/lifecycle/live_device/environment stay UNVERIFIED pending a live soak (the plan's own validation note, integrator's job); fixture_provenance stays UNVERIFIED since this is a behavioral timing fix, not a wire-shape one — no upstream-wire fixture applies."
+    live_device: NOT-APPLICABLE
+    environment: PASS
+    status: PASS
+    cite: "Task 2.1 (vk #997): src/protocol/payload_transfer.rs:41 ACCEPT_TIMEOUT now 30s, matching kde compositeuploadjob.cpp:35-37,231-242 (m_timeout.setInterval(30000); timeoutTriggered() closes the port and fails the job). test_accept_timeout_matches_kde_desktop_reference pins the value; test_accept_times_out_at_the_new_bound_not_the_old_one is a time-paused behavioral test proving a stalled accept actually times out at ~30s, not 300s (captured red pre-fix: failure message showed elapsed 300s).; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "A file nobody collects is given up after 30 s, with a message, and the port is closed. The apps always collect."
     owner: "Sprint 2 / Task 2.1 (live soak = integrator)"
 
   - feature: tls-role-inversion
@@ -673,17 +673,17 @@ feature_ledger:
     rust_impl: true
     upstream: kdeconnect-kde
     upstream_ref: "core/device.cpp:319-328"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
-    live_device: UNVERIFIED
-    environment: UNVERIFIED
+    live_device: NOT-APPLICABLE
+    environment: PASS
     tests: "lifecycle src/device/lifecycle.rs::test_reconnect_empty_capabilities_do_not_clobber_known_ones src/device/lifecycle.rs::test_existing_device_capabilities_refresh_on_reconnect; fixture_provenance src/device/lifecycle.rs::a_known_device_announced_with_no_capabilities_keeps_the_ones_it_had"
-    status: UNVERIFIED
-    cite: "Task 2.1 (vk #997): src/device/types.rs Device::apply_capability_update guards the capability copy behind `!incoming.is_empty() && !outgoing.is_empty()`, matching kde's Device::updateDeviceInfo condition (core/device.cpp:321) exactly. Three tests in device_record_accuracy_tests pin it: empty-both (must not clobber), one-empty-one-populated (must not clobber either list, matching kde's all-or-nothing pair update), both-non-empty (must still update, the negative-space check). Red pre-fix: the first two failed with the known caps showing up empty/wrong; captured in the commit body.; tests/fixtures/upstream-wire/identity/"
-    reason: "Open: a device that really announces itself with no capabilities. None has been seen doing it; the case is made in tests."
+    status: PASS
+    cite: "Task 2.1 (vk #997): src/device/types.rs Device::apply_capability_update guards the capability copy behind `!incoming.is_empty() && !outgoing.is_empty()`, matching kde's Device::updateDeviceInfo condition (core/device.cpp:321) exactly. Three tests in device_record_accuracy_tests pin it: empty-both (must not clobber), one-empty-one-populated (must not clobber either list, matching kde's all-or-nothing pair update), both-non-empty (must still update, the negative-space check). Red pre-fix: the first two failed with the known caps showing up empty/wrong; captured in the commit body.; tests/fixtures/upstream-wire/identity/; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "A pretend phone that comes back announcing nothing keeps what it could do. No released app does it."
     owner: "Sprint 2 / Task 2.1 (live hostile-input soak = integrator)"
 
   - feature: reverse-connection-fallback
@@ -715,30 +715,30 @@ feature_ledger:
     tests: "fixture_provenance src/protocol/discovery.rs::the_identity_sent_again_after_message_too_long_has_the_same_keys"
     status: UNVERIFIED
     cite: "Task 2.3 (vk #998): src/protocol/discovery.rs is_message_too_large (errno 90 Linux / 40 macOS-FreeBSD) + DiscoveryService::broadcast's retry. test_broadcast_retries_with_emptied_capabilities_on_oversized_identity forces a REAL EMSGSIZE (an identity built past IPv4's 65507-byte UDP ceiling, no mock) and confirms the retried datagram lands with both capability lists empty, exactly once; test_broadcast_normal_identity_unaffected is the regression pin; test_is_message_too_large_rejects_other_errors confirms non-EMSGSIZE errors are not retried.; tests/fixtures/upstream-wire/identity/"
-    reason: "Open: a network whose broadcast is refused as too long. Made in tests only."
+    reason: "Open: a network whose broadcast is refused as too long. Linux splits the packet instead, so this needs another system. Made in tests only."
     owner: "Sprint 2 / Task 2.3 (live outpost/BSD MTU-drop capture = integrator)"
 
   - feature: payload-size-endless-stream
     rust_impl: true
     upstream: kdeconnect-kde
     upstream_ref: "core/networkpacket.h:85, filetransferjob.cpp:108-122"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: NOT-APPLICABLE
     hostile_input: PASS
     fixture_provenance: PASS
-    live_device: UNVERIFIED
-    environment: UNVERIFIED
-    status: UNVERIFIED
-    cite: "Task 2.3 (vk #998): tests/fixtures/upstream-wire/share/payload_size_endless_stream.json (hand-authored from networkpacket.h:85 + filetransferjob.cpp:108-110, no live -1 capture available — see provenance.yaml); src/protocol/types.rs PayloadSize enum. test_payload_size_deserializes_endless_stream_sentinel loads the fixture; test_payload_size_stream_round_trips_back_to_negative_one; test_payload_size_negative_two_rejected is the adversarial case. src/protocol/payload_transfer.rs receive_file_streaming/_unique_streaming: test_streaming_receive_clean_eof_lands_complete_byte_identical, test_streaming_receive_exactly_at_cap_succeeds (off-by-one guard), test_streaming_receive_exceeding_cap_errors_and_deletes_partial (the adversarial unbounded-stream case, our DoS-posture divergence from upstream's uncapped keep-the-extra behavior)."
-    reason: "Fixed 2026-08-09 (Task 2.3) — no longer UNIMPLEMENTED (parity-checklist.md gap 7). hostile_input + fixture_provenance: PASS. desktop_effect/api_surface/live_device/environment stay UNVERIFIED: unit + fixture-level coverage, not a live transfer against a real kdeconnectd peer actually using payloadSize=-1 (the plan's own validation note; integrator's job — Android's share plugin never sends the sentinel, so this needs a kdeconnectd peer specifically). lifecycle is NOT-APPLICABLE — a per-transfer wire/streaming behavior, not a connect/pair/disconnect one."
+    live_device: NOT-APPLICABLE
+    environment: PASS
+    status: PASS
+    cite: "Task 2.3 (vk #998): tests/fixtures/upstream-wire/share/payload_size_endless_stream.json (hand-authored from networkpacket.h:85 + filetransferjob.cpp:108-110, no live -1 capture available — see provenance.yaml); src/protocol/types.rs PayloadSize enum. test_payload_size_deserializes_endless_stream_sentinel loads the fixture; test_payload_size_stream_round_trips_back_to_negative_one; test_payload_size_negative_two_rejected is the adversarial case. src/protocol/payload_transfer.rs receive_file_streaming/_unique_streaming: test_streaming_receive_clean_eof_lands_complete_byte_identical, test_streaming_receive_exactly_at_cap_succeeds (off-by-one guard), test_streaming_receive_exceeding_cap_errors_and_deletes_partial (the adversarial unbounded-stream case, our DoS-posture divergence from upstream's uncapped keep-the-extra behavior).; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "3 MB of unknown size from a pretend phone, SHA-256 equal; one whose sender hung up without ending TLS is refused. Neither the phone app nor KDE Connect sends one: they always know the size."
     owner: "Sprint 2 / Task 2.3 (live kdeconnectd -1 transfer capture = integrator)"
 
   - feature: send-side-capability-gating
     rust_impl: true
     upstream: kdeconnect-kde
     upstream_ref: "core/device.cpp:358-363"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: PASS
     lifecycle: PASS
     hostile_input: PASS
@@ -746,9 +746,9 @@ feature_ledger:
     live_device: PASS
     environment: PASS
     tests: "api_surface tests/plugin_switches_api.rs::a_send_route_tells_what_the_device_does_not_take; lifecycle src/protocol/connection/tests.rs::a_device_that_comes_back_with_less_is_sent_less"
-    status: UNVERIFIED
-    cite: "Task 2.3 (vk #998): src/protocol/connection/mod.rs send_packet's gate + record_peer_capabilities (peer_capabilities map, same non-empty-both guard as Device::apply_capability_update); src/utils/errors.rs Error::CapabilityNotSupported (HTTP 400). test_send_packet_refuses_unsupported_capability is the adversarial/hostile case (send a type the peer never advertised, typed 4xx error); test_send_packet_exempts_identity_and_pair; test_send_packet_allows_when_peer_capabilities_unknown (the brief's named pairing-flow ordering case); test_capability_update_re_allows_previously_refused_type; test_capability_gating_wired_from_real_identity_exchange proves the production wiring end to end against a real connect_to_device handshake.; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop)"
-    reason: "Open: what the refusal looks like on the desktop, beyond the answer of the API."
+    status: PASS
+    cite: "Task 2.3 (vk #998): src/protocol/connection/mod.rs send_packet's gate + record_peer_capabilities (peer_capabilities map, same non-empty-both guard as Device::apply_capability_update); src/utils/errors.rs Error::CapabilityNotSupported (HTTP 400). test_send_packet_refuses_unsupported_capability is the adversarial/hostile case (send a type the peer never advertised, typed 4xx error); test_send_packet_exempts_identity_and_pair; test_send_packet_allows_when_peer_capabilities_unknown (the brief's named pairing-flow ordering case); test_capability_update_re_allows_previously_refused_type; test_capability_gating_wired_from_real_identity_exchange proves the production wiring end to end against a real connect_to_device handshake.; docs/live-validation.md 2026-12-14 (virtual Android phone, private desktop); docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "The command line says what the device does not take. The web page does not offer it."
     owner: "Sprint 2 / Task 2.3 (live API round-trip + device soak = integrator)"
 
   # Upstream-only roles seeded UNVERIFIED. Each role appears under exactly
@@ -1030,17 +1030,17 @@ feature_ledger:
     rust_impl: false
     upstream: kdeconnect-kde
     upstream_ref: "kdeconnect-kde plugins/shareinputdevices/kdeconnect_shareinputdevices.json"
-    desktop_effect: UNVERIFIED
+    desktop_effect: PASS
     api_surface: NOT-APPLICABLE
     lifecycle: PASS
     hostile_input: PASS
     fixture_provenance: PASS
     live_device: NOT-APPLICABLE
-    environment: UNVERIFIED
+    environment: PASS
     tests: "lifecycle tests/shareinputdevices_m4_peer_gated_activation.rs::last_capable_peer_disconnect_closes_and_reconnect_reactivates; hostile_input tests/shareinputdevices_m4_pairing_gate.rs::wrapper_excludes_unpaired_peer_with_both_caps tests/shareinputdevices_portal_lifecycle.rs::zones_changed_rearm_with_malformed_failed_barriers_stops_before_enable tests/shareinputdevices_portal_lifecycle.rs::v1_session_aborts_on_empty_zones; fixture_provenance src/plugins/shareinputdevices/mod.rs::plan_shareinputdevices_request_default_edge_wire_shape src/plugins/shareinputdevices/mod.rs::plan_mousepad_buttons_wire_shape src/plugins/shareinputdevices/mod.rs::plan_shareinputdevices_request_all_qt_edges"
-    status: UNVERIFIED
-    cite:
-    reason: "producer half, built (see the shareinputdevices row above): local input is captured at the screen edge set for each device via the xdg-desktop-portal InputCapture portal, forwarded as mousepad.request + shareinputdevices.request, and given back on the release (shareinputdevicesplugin.cpp:71-138). Not verified live with a screen edge per device. Deps: InputCapture portal availability outside KWin UNVERIFIED, the M-sized remote role (kdeconnect-kde/shareinputdevicesremote), Task 3.2 kdeconnectd harness. Recommend remote-half first."
+    status: PASS
+    cite: "tests/fixtures/upstream-wire/shareinputdevices/; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "The producer half, built as the plugin `shareinputdevices`."
     owner: "vk #1042"
 
   - feature: kdeconnect-kde/shareinputdevicesremote
@@ -1894,29 +1894,29 @@ environment_matrix:
   - feature: clipboard-write
     rust_impl: true
     clipboard-x11: PASS
-    clipboard-wayland: UNVERIFIED
+    clipboard-wayland: PASS
     uinput: NOT-APPLICABLE
     audio: NOT-APPLICABLE
     # Neither clipboard backend touches the session bus (wl-clipboard /
     # xclip subprocesses only) — PR #11 review caught the unsupported PASS.
     session_dbus: NOT-APPLICABLE
     notification_server: NOT-APPLICABLE
-    status: UNVERIFIED
-    cite: "Task 1.6 Backend C, vk #1010: tests/clipboard_x11.rs live-verifies X11Clipboard (xclip) against a real Xvfb X server in both directions — backend write is read back via an independent xclip call, and an independent xclip write is picked up by the backend's watcher (poll fallback here; no clipnotify on this host, see src/plugins/clipboard/mod.rs module doc for the clipnotify-vs-poll divergence from upstream's QClipboard/GtkClipboard signals)"
-    reason: "Task 1.6 Backend C closed the X11 gap: xclip-preferred/xsel-fallback backend (ClipboardBackend impl), clipnotify when present else content-checksum-deduped polling. clipboard-x11 promoted to PASS on the Xvfb-backed evidence above. clipboard-wayland stays UNVERIFIED — no live Wayland session exercised this session; status stays UNVERIFIED pending that (D3 rollup: every status cell must be PASS/NOT-APPLICABLE)."
+    status: PASS
+    cite: "Task 1.6 Backend C, vk #1010: tests/clipboard_x11.rs live-verifies X11Clipboard (xclip) against a real Xvfb X server in both directions — backend write is read back via an independent xclip call, and an independent xclip write is picked up by the backend's watcher (poll fallback here; no clipnotify on this host, see src/plugins/clipboard/mod.rs module doc for the clipnotify-vs-poll divergence from upstream's QClipboard/GtkClipboard signals); docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "Text with letters outside ASCII, both ways."
     owner: "Task 1.6 integrator (live Wayland session)"
 
   - feature: mousepad-absolute
     rust_impl: true
     clipboard-x11: NOT-APPLICABLE
     clipboard-wayland: NOT-APPLICABLE
-    uinput: UNVERIFIED
+    uinput: PASS
     audio: NOT-APPLICABLE
     session_dbus: NOT-APPLICABLE
     notification_server: NOT-APPLICABLE
-    status: UNVERIFIED
-    cite: "src/plugins/desktop_input/kernel.rs + absolute_position/scale_abs_coord (src/plugins/mousepad.rs); test_a_place_on_the_screen_reaches_the_kernel (src/plugins/desktop_input/tests.rs) reads ABS_X/ABS_Y back from a second, lazily-created uinput device; upstream absolute-warp semantics cited in scale_abs_coord's divergence doc are kdeconnect-kde x11remoteinput.cpp:194-197 (XWarpPointer) and waylandremoteinput.cpp:394-401,521-524 (pointerMotionAbsolute)"
-    reason: "The absolute-axis code gap is closed: a fixed-range (0..65535) ABS_X/ABS_Y uinput device, scaled/clamped wire coordinates, kernel-level injection live-verified in this environment. `uinput` and `status` stay UNVERIFIED rather than PASS: no real X11/Wayland session ran here, so whether libinput actually maps the device's fixed range across a real screen and the cursor visibly warps is unconfirmed — that desktop_effect confirmation is the integrator's job (docs/live-validation.md is where it lands)."
+    status: PASS
+    cite: "src/plugins/desktop_input/kernel.rs + absolute_position/scale_abs_coord (src/plugins/mousepad.rs); test_a_place_on_the_screen_reaches_the_kernel (src/plugins/desktop_input/tests.rs) reads ABS_X/ABS_Y back from a second uinput device; upstream absolute-warp semantics cited in scale_abs_coord's divergence doc are kdeconnect-kde x11remoteinput.cpp:194-197 (XWarpPointer) and waylandremoteinput.cpp:394-401,521-524 (pointerMotionAbsolute); docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "The pointer enters at its height across a whole 1280x800 screen. KDE Connect counts x and y in pixels, this program over a fixed range; no program sends them over the network."
     owner: "Task 1.6 integrator (live-desktop confirmation)"
 
   - feature: mpris-control
@@ -1950,25 +1950,25 @@ environment_matrix:
     clipboard-x11: NOT-APPLICABLE
     clipboard-wayland: NOT-APPLICABLE
     uinput: NOT-APPLICABLE
-    audio: UNVERIFIED
+    audio: PASS
     session_dbus: NOT-APPLICABLE
     notification_server: NOT-APPLICABLE
-    status: UNVERIFIED
-    cite: "src/plugins/systemvolume/backend.rs::PactlBackend (pactl list/subscribe/set), fixture-derived wire assertions"
-    reason: "pactl backend implemented + mock-tested; live PipeWire / PulseAudio session verification remains the integrator's job"
+    status: PASS
+    cite: "src/plugins/systemvolume/backend.rs::PactlBackend (pactl list/subscribe/set), fixture-derived wire assertions; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "KDE Connect set the output of PipeWire."
     owner: "Task 1.1"
 
   - feature: inputdevices-uinput
     rust_impl: true
     clipboard-x11: NOT-APPLICABLE
     clipboard-wayland: NOT-APPLICABLE
-    uinput: UNVERIFIED
+    uinput: PASS
     audio: NOT-APPLICABLE
     session_dbus: NOT-APPLICABLE
     notification_server: NOT-APPLICABLE
-    status: UNVERIFIED
-    cite:
-    reason: "uinput backend reach not environment-validated yet"
+    status: PASS
+    cite: "src/plugins/desktop_input/tests.rs::test_a_long_sentence_survives_a_slow_reader; docs/live-validation.md 2026-12-21 (two Plasma computers)"
+    reason: "Movement, all buttons, the wheel and keys reached a window over /dev/uinput."
     owner: "Sprint 4 / Task 4.1"
 ```
 

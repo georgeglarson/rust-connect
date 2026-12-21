@@ -37,8 +37,8 @@
 //!   the phone sends the desktop in the consumer role, reversed
 //!   (shareinputdevicesplugin.cpp:76-116). Relative motion: `{dx, dy}`
 //!   (:76-79). Buttons (:80-91): BTN_LEFT press→`singlehold`, release
-//!   →`singlerelease`; BTN_RIGHT press→`rightclick`; BTN_MIDDLE on BOTH
-//!   press and release→`middleclick` (upstream quirk, see
+//!   →`singlerelease`; BTN_RIGHT press→`rightclick`; BTN_MIDDLE
+//!   press→`middleclick` (upstream sends it on release too, see
 //!   `plan_button`). Scroll (:92-103): smooth delta passes through as
 //!   `{scroll: true, dx, dy}` (:95); discrete applies `anglePer120Step =
 //!   15/120` AND negates y (:100-101) — upstream asymmetry, see
@@ -343,14 +343,22 @@ pub struct ShareInputDevicesRequest {
     pub deltay: f64,
 }
 
-/// Body of a `kdeconnect.shareinputdevices` release packet from the
-/// phone, mirroring InputDevicesReceiver.kt:60-68. deltas are integers
-/// on the wire (Android's `np.getInt` at :85-86).
+/// Body of a `kdeconnect.shareinputdevices` release packet. A phone sends
+/// whole numbers (InputDevicesReceiver.kt:60-68), a computer decimals
+/// (shareinputdevicesremoteplugin.cpp:84).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareInputDevicesRelease {
+    #[serde(deserialize_with = "whole")]
     pub release_deltax: i32,
+    #[serde(deserialize_with = "whole")]
     pub release_deltay: i32,
+}
+
+/// The nearest whole number.
+fn whole<'de, D: serde::Deserializer<'de>>(number: D) -> std::result::Result<i32, D::Error> {
+    // One out of range becomes the highest or lowest there is.
+    f64::deserialize(number).map(|number| number.round() as i32)
 }
 
 /// Pure: event→packet-body for the activation announcement.
@@ -379,20 +387,17 @@ pub fn plan_motion(dx: f64, dy: f64) -> serde_json::Value {
 
 /// Pure: button event → mousepad.request body.
 ///
-/// Mirrors the cpp producer at shareinputdevicesplugin.cpp:80-91. Two
-/// upstream quirks are reproduced exactly:
+/// Mirrors the cpp producer at shareinputdevicesplugin.cpp:80-91, but for
+/// the middle button:
 ///
 /// 1. BTN_LEFT release goes through as `singlerelease` even though the
 ///    comment at :82 says that's "not entirely correct" — the upstream
 ///    author acknowledged the asymmetry and kept it. Mousepad consumers
 ///    treat `singlerelease` as drag-end, so the release event on its
 ///    own (no drag prior) is inert except as a forced-up.
-/// 2. BTN_MIDDLE on BOTH press and release fires `middleclick` — the
-///    cpp's :87-89 branch is `if (button == BTN_MIDDLE)` with no press
-///    discriminator. The phone therefore sees a middle-click on every
-///    middle click, and another on every release. Replicated exactly;
-///    if a phone-side consumer ever breaks on the duplicate we will
-///    know to revisit.
+/// 2. Upstream sends `middleclick` for the press and for the release of
+///    BTN_MIDDLE (:87-89 does not ask which). Each is a whole click to the
+///    device, so one click pasted twice. Here only the press is sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Button {
     Left,
@@ -416,9 +421,8 @@ pub fn plan_button(button: Button, edge: ButtonEdge) -> serde_json::Value {
         // :85 elif tests `pressed && button == BTN_RIGHT`).
         (Button::Right, ButtonEdge::Press) => serde_json::json!({ "rightclick": true }),
         (Button::Right, ButtonEdge::Release) => serde_json::Value::Null,
-        // BTN_MIDDLE: BOTH press and release fire middleclick (:87-89).
-        // Upstream quirk — see module doc.
-        (Button::Middle, _) => serde_json::json!({ "middleclick": true }),
+        (Button::Middle, ButtonEdge::Press) => serde_json::json!({ "middleclick": true }),
+        (Button::Middle, ButtonEdge::Release) => serde_json::Value::Null,
     }
 }
 
@@ -2325,19 +2329,11 @@ mod tests {
     }
 
     #[test]
-    fn plan_middle_button_fires_on_both_press_and_release() {
-        // UPSTREAM QUIRK, replicated: BTN_MIDDLE on BOTH press and
-        // release fires `middleclick` (shareinputdevicesplugin.cpp:87-89
-        // — the `if` has no press check). If a phone-side consumer
-        // ever breaks on the duplicate we will know to revisit.
-        assert_eq!(
-            plan_button(Button::Middle, ButtonEdge::Press),
-            serde_json::json!({ "middleclick": true })
-        );
-        assert_eq!(
-            plan_button(Button::Middle, ButtonEdge::Release),
-            serde_json::json!({ "middleclick": true })
-        );
+    fn a_middle_click_is_sent_once() {
+        let press = plan_button(Button::Middle, ButtonEdge::Press);
+        assert_eq!(press, serde_json::json!({ "middleclick": true }));
+        let release = plan_button(Button::Middle, ButtonEdge::Release);
+        assert_eq!(release, serde_json::Value::Null);
     }
 
     #[test]
@@ -2441,6 +2437,28 @@ mod tests {
             serde_json::from_value(body.clone()).expect("release must deserialize");
         assert_eq!(release.release_deltax, 8);
         assert_eq!(release.release_deltay, -3);
+    }
+
+    /// A computer gives the pointer back with decimals, a phone without.
+    #[tokio::test]
+    async fn a_computer_gives_the_pointer_back() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/upstream-wire/shareinputdevicesremote/release.json"
+        );
+        let packet: Packet =
+            serde_json::from_str(&std::fs::read_to_string(file).expect("read")).expect("packet");
+        let plugin = ShareInputDevicesPlugin::new();
+        plugin.handle_packet("laptop", packet).await.expect("taken");
+        let back = plugin.last_release().expect("given back");
+        let delta = (back.release_deltax, back.release_deltay);
+        assert_eq!(delta, (-5, 300));
+
+        let body = serde_json::json!({ "releaseDeltax": -4.6, "releaseDeltay": 7.4 });
+        let packet = Packet::new("kdeconnect.shareinputdevices".to_string(), body);
+        plugin.handle_packet("laptop", packet).await.expect("taken");
+        let back = plugin.last_release().expect("given back");
+        assert_eq!((back.release_deltax, back.release_deltay), (-5, 7));
     }
 
     #[tokio::test]
