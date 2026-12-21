@@ -4,6 +4,63 @@ Results from hands-on testing against real hardware, newest first. The
 point of this file: protocol-conformance claims in this repo are backed by
 observed behavior against real devices, not only by loopback tests.
 
+## 2026-12-21 — two Plasma computers
+
+Two virtual machines with the Fedora 45 KDE live image (Plasma 6.8.1, Wayland,
+PipeWire, no graphics card) and a cable between them: a release build of this
+branch on one, KDE Connect 26.08.2 on the other, and then this program on both.
+A window that writes down what it is sent stood in for a program. The rare cases
+came from a pretend phone, a script that speaks the protocol.
+
+With KDE Connect on the other computer:
+
+| Checked | Observed |
+|---|---|
+| Locking | Both ways, the screen really locked, and each knew the state of the other. Unlocking from there was refused until allowed |
+| Commands | Both ways. Those of this computer now run as in the user's own session |
+| Volume | Both ways, read on the computer it was set on |
+| Clipboard | Both ways, with letters outside ASCII |
+| Holding off the screen lock | Listed by Plasma while a device is connected, and not once it was turned off |
+| Over the screen edge to KDE Connect, and back | Movement, left, right and middle button, wheel, keys; the local window got none of it, and the pointer came back |
+| Over the edge from KDE Connect, and back | The same. A middle click arrives twice, as KDE Connect sends it twice |
+| Extra monitor | A second output of 1280x800 appeared on either side and went away again. FreeRDP showed its picture; KRDC garbled it, that of KDE Connect too |
+
+With this program on both: pairing, clipboard, 50 MB (SHA-256 equal), a command,
+volume, locking, the screen edge and the extra monitor.
+
+| Checked | Observed |
+|---|---|
+| Pen | Position, pressure, the eraser and lifting it, in a window |
+| Another address | Back in 1 to 2 seconds |
+| Deep sleep | The clipboard went over again 8 seconds after waking |
+| Many announcements at once | 60: all read. 3000: the queue kept a third, and the service went on |
+| A file of unknown size | 3 MB, SHA-256 equal; cut off without the end of TLS it was refused |
+| A file nobody collects | Given up after 30 seconds, with a message |
+| A device that announces nothing | Keeps what it could do |
+
+Found and fixed: the pointer could not come back from KDE Connect; a lock was
+reported as failed; commands could not use `sudo`, Flatpak or `/tmp`; a middle
+click made here was sent twice (KDE Connect still sends its own twice); the first
+crossing after a start came in at the wrong height.
+
+Not checked: a real mouse, a modem, a graphics card, a network that refuses long
+announcements.
+
+## 2026-12-20 — GNOME 51.2 and Plasma 6.8.1
+
+GNOME ran without a screen in a sandbox, Plasma in a virtual machine. The other
+device was a second copy of this program and, on Plasma, KDE Connect too. No
+phone took part.
+
+| Checked | Observed |
+|---|---|
+| GNOME | Pairing with the popup, ping, files, notifications to devices, do not disturb, typing and pointing with GNOME's question (remembered after a restart), shortcuts, the pointer over the screen edge and back, media, the tray menu with the AppIndicator extension |
+| Plasma | Pairing, ping, files, clipboard, typing with two layouts, volume, the tray menu |
+
+What broke was fixed in #205, #207 and #208. Letters that are not on the keyboard
+layout are dropped by GNOME itself (`docs/desktop.md`). Not checked: the lock
+screen of GNOME, a phone on either.
+
 ## 2026-12-19 — Bluetooth and the browser extension, with a Galaxy A15
 
 KDE Connect 1.37.6 on Android 16, and a Fedora 45 laptop with sway and BlueZ

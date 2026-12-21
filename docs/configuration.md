@@ -189,6 +189,10 @@ the web page on this computer. A connected device has every change at once,
 another when it connects. A device with no commands has every request refused.
 
 Commands run with `/bin/sh -c` for as long as they need, at most 32 at once. The
+packaged service has them run outside its own limits, so Flatpak and `/tmp` work,
+and `sudo` where it needs no password: there is no terminal to ask for one. They
+end when the service is stopped or restarted; what a finished command left in the
+background goes on. The
 phone's Run Command screen shows the output while it comes (the first 64 KB of
 each stream). Its stop button ends the commands that phone started; pressing it
 again forces them to.

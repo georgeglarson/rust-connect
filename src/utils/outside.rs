@@ -4,7 +4,7 @@
 //! where the packaged unit's limits would get in its way.
 
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Set to `1` by the packaged unit: what is named here runs outside the
@@ -33,12 +33,36 @@ pub(crate) fn command(program: impl AsRef<OsStr>, args: &[OsString]) -> Command 
     command
 }
 
+/// It ends with the service. When that is restarted, systemd would start it
+/// again as well, with nobody there who asked for it: once is all it gets.
+const WITH_THE_SERVICE: [&str; 3] = [
+    "--property=BindsTo=rust-connect.service",
+    "--property=StartLimitIntervalSec=infinity",
+    "--property=StartLimitBurst=1",
+];
+
 /// Like [`command`] in the packaged service, as a unit with a name, to stop
 /// it by. It ends with the service.
 pub(crate) fn unit(name: &str, description: &str, program: &str, args: &[OsString]) -> Command {
     let mut command = Command::new("systemd-run");
     command.arg(format!("--unit={name}"));
-    command.arg("--property=BindsTo=rust-connect.service");
+    command.args(WITH_THE_SERVICE);
+    command.args(self::args(description, program.as_ref(), args));
+    command
+}
+
+/// `program args...` with these variables, run by the user's systemd through
+/// this `systemd-run`. It ends with the service.
+pub(crate) fn with_the_service(
+    systemd_run: &Path,
+    description: &str,
+    variables: impl Iterator<Item = (&'static str, String)>,
+    program: &str,
+    args: &[OsString],
+) -> Command {
+    let mut command = Command::new(systemd_run);
+    command.args(WITH_THE_SERVICE);
+    command.args(variables.map(|(name, value)| format!("--setenv={name}={value}")));
     command.args(self::args(description, program.as_ref(), args));
     command
 }
@@ -130,7 +154,24 @@ pub(crate) fn args(description: &str, program: &OsStr, args: &[OsString]) -> Vec
 
 #[cfg(test)]
 mod tests {
-    use super::{finds, installed};
+    use super::{finds, installed, unit, with_the_service};
+
+    #[test]
+    fn what_ends_with_the_service_does_not_start_again_with_it() {
+        let named = unit("a", "b", "true", &[]);
+        let unnamed = with_the_service("x".as_ref(), "b", std::iter::empty(), "true", &[]);
+        for command in [named, unnamed] {
+            let options: Vec<_> = command.get_args().take_while(|a| *a != "--").collect();
+            for property in [
+                "BindsTo=rust-connect.service",
+                "StartLimitIntervalSec=infinity",
+                "StartLimitBurst=1",
+            ] {
+                let option = format!("--property={property}");
+                assert!(options.contains(&option.as_ref()), "{property}");
+            }
+        }
+    }
 
     #[test]
     fn programs_are_found_by_name() {

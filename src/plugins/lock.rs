@@ -25,6 +25,9 @@ pub const PLUGIN_NAME: &str = "lock";
 /// What a device is told, and what it is asked.
 pub const STATE: &str = "kdeconnect.lock";
 pub const REQUEST: &str = "kdeconnect.lock.request";
+/// KDE Connect says how it went before its screen had the time to lock, so
+/// its no can be wrong (lockdeviceplugin.cpp:99-102). How long the screen gets.
+const LOCKS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 pub struct LockPlugin {
     /// Last known lock state per device.
@@ -111,7 +114,7 @@ impl LockPlugin {
 
     /// How it went is for who asked: a popup, as upstream
     /// (lockdeviceplugin.cpp:82-95).
-    async fn tell_result(&self, device_id: &str, locked: bool) {
+    async fn tell_result(popups: &Arc<DesktopPopups>, device_id: &str, locked: bool) {
         if locked {
             info!(device_id = %device_id, event = "remote_lock_result", "Remote lock succeeded");
         } else {
@@ -123,9 +126,19 @@ impl LockPlugin {
             tr!("It could not be locked.")
         };
         let summary = |name: &str| name.to_string();
-        self.popups
-            .show(device_id, Occasion::Lock, summary, body)
-            .await;
+        popups.show(device_id, Occasion::Lock, summary, body).await;
+    }
+
+    /// The device says that it did not lock. That stands unless it says soon
+    /// that it is locked.
+    fn tell_failure_later(&self, device_id: &str) {
+        let (states, popups) = (self.states.clone(), self.popups.clone());
+        let device_id = device_id.to_string();
+        tokio::spawn(async move {
+            tokio::time::sleep(LOCKS_WITHIN).await;
+            let locked = states.read().await.get(&device_id) == Some(&true);
+            Self::tell_result(&popups, &device_id, locked).await;
+        });
     }
 
     /// The device wants this computer locked, or unlocked. Upstream locks and
@@ -196,8 +209,10 @@ impl Plugin for LockPlugin {
         if let Some(is_locked) = is_locked {
             self.is_now(device_id, is_locked).await;
         }
-        if let Some(locked) = lock_result {
-            self.tell_result(device_id, locked).await;
+        match lock_result {
+            Some(true) => Self::tell_result(&self.popups, device_id, true).await,
+            Some(false) => self.tell_failure_later(device_id),
+            None => {}
         }
         let mut replies = Vec::new();
         if let Some(lock) = set_locked {
@@ -505,7 +520,28 @@ mod tests {
         assert_eq!(asked(&plugin, json!({ "setLocked": true })).await, failed);
     }
 
-    #[tokio::test]
+    /// What KDE Connect sends when it does lock.
+    #[tokio::test(start_paused = true)]
+    async fn a_no_is_not_believed_when_it_locks_after_all() {
+        use crate::plugins::desktop_popup::registry_with;
+        let plugin = LockPlugin::new();
+        plugin
+            .popups
+            .enable(registry_with("laptop", "My laptop").await);
+        for body in [
+            serde_json::json!({ "lockResult": false }),
+            serde_json::json!({ "isLocked": false }),
+            serde_json::json!({ "isLocked": true }),
+        ] {
+            assert!(asked(&plugin, body).await.is_empty());
+        }
+        tokio::time::sleep(LOCKS_WITHIN * 2).await;
+        let shown = plugin.popups.shown.lock().unwrap().clone();
+        let says = ("My laptop".to_string(), "It is locked now.".to_string());
+        assert_eq!(shown, [says]);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn how_it_went_pops_up_and_a_change_is_told_once() {
         use crate::plugins::desktop_popup::registry_with;
         let events = Arc::new(PluginEventBroadcaster::new(8, "plugin"));
@@ -526,6 +562,7 @@ mod tests {
         ] {
             assert!(asked(&plugin, body).await.is_empty());
         }
+        tokio::time::sleep(LOCKS_WITHIN * 2).await;
         let shown = plugin.popups.shown.lock().unwrap().clone();
         let says = |body: &str| ("My laptop".to_string(), body.to_string());
         let expected = [says("It is locked now."), says("It could not be locked.")];

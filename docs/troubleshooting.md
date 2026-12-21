@@ -131,6 +131,8 @@ the log means that neither was there.
   installing one: they tell each other only then.
 - KRDP waits for the other computer on TCP port 5901, or the next free one,
   which the firewall has to let in: `sudo ufw allow 5901:5910/tcp`.
+- KRDC opens, but its picture is garbled: seen on computers without a graphics
+  card, also with KDE Connect's own monitor. FreeRDP showed the picture there.
 - KRDP needs a desktop that can make virtual monitors, as Plasma can. What it
   said when it ended:
 

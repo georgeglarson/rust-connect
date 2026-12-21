@@ -138,6 +138,12 @@ fn test_a_long_sentence_survives_a_slow_reader() {
 #[ignore = "Requires read access to /dev/uinput and /dev/input"]
 fn test_a_place_on_the_screen_reaches_the_kernel() {
     let mut kernel = Kernel::open(Characters::of(Place::Unknown), Arc::default()).expect("uinput");
+    // Games would list it.
+    let device = kernel.tablet().get_syspath().expect("its folder");
+    let parts = std::fs::read_dir(device).unwrap().flatten();
+    let is_joystick =
+        |part: std::fs::DirEntry| part.file_name().to_string_lossy().starts_with("js");
+    assert!(!parts.into_iter().any(is_joystick), "is a joystick");
     let mut reader = grabbed(kernel.tablet());
     carry_out(&mut kernel, InputAction::MoveTo { x: 1000, y: 70 }).unwrap();
     let start = Instant::now();
