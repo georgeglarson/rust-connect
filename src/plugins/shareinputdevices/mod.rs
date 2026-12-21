@@ -343,14 +343,22 @@ pub struct ShareInputDevicesRequest {
     pub deltay: f64,
 }
 
-/// Body of a `kdeconnect.shareinputdevices` release packet from the
-/// phone, mirroring InputDevicesReceiver.kt:60-68. deltas are integers
-/// on the wire (Android's `np.getInt` at :85-86).
+/// Body of a `kdeconnect.shareinputdevices` release packet. A phone sends
+/// whole numbers (InputDevicesReceiver.kt:60-68), a computer decimals
+/// (shareinputdevicesremoteplugin.cpp:84).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareInputDevicesRelease {
+    #[serde(deserialize_with = "whole")]
     pub release_deltax: i32,
+    #[serde(deserialize_with = "whole")]
     pub release_deltay: i32,
+}
+
+/// The nearest whole number.
+fn whole<'de, D: serde::Deserializer<'de>>(number: D) -> std::result::Result<i32, D::Error> {
+    // One out of range becomes the highest or lowest there is.
+    f64::deserialize(number).map(|number| number.round() as i32)
 }
 
 /// Pure: event→packet-body for the activation announcement.
@@ -2441,6 +2449,22 @@ mod tests {
             serde_json::from_value(body.clone()).expect("release must deserialize");
         assert_eq!(release.release_deltax, 8);
         assert_eq!(release.release_deltay, -3);
+    }
+
+    /// A computer gives the pointer back with decimals, a phone without.
+    #[tokio::test]
+    async fn a_computer_gives_the_pointer_back() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/upstream-wire/shareinputdevicesremote/release.json"
+        );
+        let packet: Packet =
+            serde_json::from_str(&std::fs::read_to_string(file).expect("read")).expect("packet");
+        let plugin = ShareInputDevicesPlugin::new();
+        plugin.handle_packet("laptop", packet).await.expect("taken");
+        let back = plugin.last_release().expect("given back");
+        let delta = (back.release_deltax, back.release_deltay);
+        assert_eq!(delta, (-5, 300));
     }
 
     #[tokio::test]
