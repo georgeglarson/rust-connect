@@ -1363,6 +1363,10 @@ msgstr ""
 msgid "Normal"
 msgstr ""
 
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr ""
+
 #: src/cli/commands.rs
 msgid "Not on the network: that is turned off (`rust-connect computer --lan on`)."
 msgstr ""

@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::io::{ErrorKind, Result};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::AsyncReadExt;
@@ -20,6 +21,7 @@ use tokio::time::Instant;
 use tracing::{debug, info, warn};
 use zbus::wire::{OwnedObjectPath, OwnedVariant};
 
+use crate::app::AppState;
 use crate::utils::x11::Server;
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -50,28 +52,47 @@ fn is_no_unit(error: &zbus::Error) -> bool {
     }
 }
 
+/// How often to see whether this program is part of the desktop.
+const CHECK: Duration = Duration::from_secs(60);
+
 /// How long to leave systemd or the bus alone after a failure.
 const PAUSE: Duration = Duration::from_secs(60);
 
 /// Called from the production entry point only: a test must not restart the
 /// service of whoever runs it.
-pub(crate) fn watch() {
+pub(crate) fn watch(state: &Arc<AppState>) {
     let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
         return;
     };
     let ours = Screen::of(&runtime, |name| std::env::var(name).ok());
-    tokio::spawn(until_done(PAUSE, move || {
+    let login = move || {
         let (ours, runtime) = (ours.clone(), runtime.clone());
         async move {
-            let login = Login {
+            Ok::<_, zbus::Error>(Login {
                 bus: zbus::Connection::session().await?,
                 ours,
                 runtime,
                 look: LOOK,
                 quiet: QUIET,
-            };
-            login.follow().await
+            })
         }
+    };
+    let to_check = login.clone();
+    tokio::spawn(until_done(PAUSE, move || {
+        let login = login();
+        async move { login.await?.follow().await }
+    }));
+    // Whether the above did what it is for. It asks for itself, so that it
+    // does not take over a mistake.
+    let state = state.clone();
+    tokio::spawn(until_done(PAUSE, move || {
+        let (login, state) = (to_check(), state.clone());
+        let say = move |missed| {
+            if state.finding.set_desktop_missed(missed) && missed {
+                warn!(event = "desktop_missed", "There is a desktop, but this program is not connected to it: its clipboard and notifications may not work");
+            }
+        };
+        async move { login.await?.keep_checking(CHECK, say).await }
     }));
 }
 
@@ -258,6 +279,33 @@ impl Login {
         Ok(Screen::of(&self.runtime, set))
     }
 
+    /// Whether there is a desktop that this program is no part of.
+    async fn is_missed(&self) -> zbus::Result<bool> {
+        let Some(there) = self.told().await? else {
+            return Ok(false);
+        };
+        if let Some(ours) = &self.ours {
+            if ours.connect().await.is_ok() {
+                return Ok(false);
+            }
+        }
+        Ok(there.connect().await.is_ok())
+    }
+
+    /// Until it cannot tell.
+    async fn keep_checking(self, every: Duration, say: impl Fn(bool)) -> zbus::Result<()> {
+        // It takes a moment to become part of a new one.
+        let mut before = false;
+        loop {
+            tokio::time::sleep(every).await;
+            let missed = self.is_missed().await?;
+            if before || !missed {
+                say(missed);
+            }
+            before = missed;
+        }
+    }
+
     async fn ask<B>(&self, method: &str, body: &B) -> zbus::Result<zbus::Message>
     where
         B: zbus::export::serde::Serialize + zbus::wire::DynamicType,
@@ -282,7 +330,7 @@ impl Login {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use std::os::unix::net::UnixListener;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Mutex;
 
     use super::*;
     use crate::plugins::desktop_popup::fake::{until, Desktop};
@@ -385,21 +433,24 @@ mod tests {
             }
         }
 
+        fn login(&self, ours: Option<&str>, bus: zbus::Connection, quiet: Duration) -> Login {
+            let runtime = self.runtime.path().to_path_buf();
+            Login {
+                bus,
+                ours: ours.map(|name| Screen::Wayland(runtime.join(name))),
+                runtime,
+                look: Duration::from_millis(5),
+                quiet,
+            }
+        }
+
         fn follow(
             &self,
             ours: Option<&str>,
             bus: zbus::Connection,
             quiet: Duration,
         ) -> tokio::task::JoinHandle<zbus::Result<()>> {
-            let runtime = self.runtime.path().to_path_buf();
-            let login = Login {
-                bus,
-                ours: ours.map(|name| Screen::Wayland(runtime.join(name))),
-                runtime,
-                look: Duration::from_millis(5),
-                quiet,
-            };
-            tokio::spawn(login.follow())
+            tokio::spawn(self.login(ours, bus, quiet).follow())
         }
 
         fn compositor(&self, name: &str) -> UnixListener {
@@ -518,6 +569,65 @@ mod tests {
         s.says("wayland-0");
         ended(follows).await;
         assert_eq!(s.restarts(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_desktop_it_is_no_part_of_is_missed() {
+        let s = Setup::new(std::process::id()).await;
+        let bus = s.desktop.connect().await;
+        let is_missed = |ours: Option<&str>| {
+            let login = s.login(ours, bus.clone(), NEVER);
+            async move { login.is_missed().await.unwrap() }
+        };
+        assert!(!is_missed(None).await, "there is none");
+        s.says("wayland-1");
+        assert!(!is_missed(None).await, "that one has gone");
+        let _screen = s.compositor("wayland-1");
+        assert!(is_missed(None).await);
+        assert!(is_missed(Some("wayland-0")).await, "its own has gone");
+        assert!(!is_missed(Some("wayland-1")).await);
+        let _own = s.compositor("wayland-0");
+        assert!(!is_missed(Some("wayland-0")).await, "it was given another");
+    }
+
+    /// It takes a moment to become part of one.
+    #[tokio::test]
+    async fn a_desktop_is_missed_the_second_time_only() {
+        let s = Setup::new(std::process::id()).await;
+        s.says("wayland-1");
+        let screen = s.compositor("wayland-1");
+        let login = s.login(None, s.desktop.connect().await, NEVER);
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let heard = said.clone();
+        let say = move |missed| heard.lock().unwrap().push(missed);
+        let every = Duration::from_millis(200);
+        let start = std::time::Instant::now();
+        let checks = tokio::spawn(login.keep_checking(every, say));
+        until(|| !said.lock().unwrap().is_empty()).await;
+        // Not that there is none either: an earlier check may have found one.
+        assert!(said.lock().unwrap()[0]);
+        assert!(start.elapsed() >= every * 2);
+        drop(screen);
+        until(|| said.lock().unwrap().last() == Some(&false)).await;
+        checks.abort();
+    }
+
+    /// It says nothing about the desktop. Whoever calls connects anew.
+    #[tokio::test]
+    async fn a_check_that_fails_changes_nothing() {
+        let s = Setup::new(std::process::id()).await;
+        s.says("wayland-1");
+        let _screen = s.compositor("wayland-1");
+        let bus = s.desktop.connect().await;
+        let login = s.login(None, bus.clone(), NEVER);
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let heard = said.clone();
+        let say = move |missed| heard.lock().unwrap().push(missed);
+        let checks = tokio::spawn(login.keep_checking(Duration::from_millis(20), say));
+        until(|| said.lock().unwrap().last() == Some(&true)).await;
+        bus.close().await.unwrap();
+        until(|| checks.is_finished() || said.lock().unwrap().last() == Some(&false)).await;
+        assert_eq!(said.lock().unwrap().last(), Some(&true));
     }
 
     /// As sway does where nothing starts the target.

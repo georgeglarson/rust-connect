@@ -116,6 +116,7 @@
         .ringing { padding: 1rem; background: var(--warn); color: var(--on-accent); }
         .update { padding: 0.75rem 2rem; border-bottom: 1px solid var(--border); }
         .update:empty { display: none; }
+        .missed { background: var(--warn); color: var(--on-accent); }
         .sidebar, #sidebar-more { display: flex; flex-direction: column; }
         .sidebar > *, #sidebar-more > * { flex-shrink: 0; }
         .sidebar > #sidebar-more { flex: 1 0 auto; }
@@ -258,6 +259,7 @@
             <span id="ringing-status" role="status"></span>
         </div>
 
+        <p id="desktop-missed" class="update missed" role="status"></p>
         <p id="update" class="update" role="status"></p>
 
         <div class="layout">
@@ -2409,6 +2411,7 @@
             }
             showShortcuts(computer.shortcuts);
             showWays(computer);
+            showDesktopMissed(computer.desktop_missed);
             showUpdate(computer.update);
             showUpdateState(computer.update, computer.update_checked);
             const alerts = document.getElementById('computer-alerts');
@@ -2624,12 +2627,25 @@
         async function askRinging() {
             const turn = ringingSeq;
             const updateTurn = updateSeq;
+            const missedTurn = missedSeq;
             const { data } = await fetchAPI('GET', '/computer');
             // An event since then knows better.
             if (turn === ringingSeq) showRinging(data.ringing_for);
+            if (missedTurn === missedSeq) showDesktopMissed(data.desktop_missed);
             if (updateTurn !== updateSeq) return;
             showUpdate(data.update);
             showUpdateState(data.update, data.update_checked);
+        }
+
+        // Counts what was shown: an answer from before it is old.
+        let missedSeq = 0;
+
+        function showDesktopMissed(missed) {
+            missedSeq++;
+            const words = missed ? tr('Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect') : '';
+            const line = document.getElementById('desktop-missed');
+            // The same words again would be read out again.
+            if (line.textContent !== words) line.textContent = words;
         }
 
         // Counts what was shown: an answer from before it is old.

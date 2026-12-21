@@ -147,7 +147,13 @@ while the monitor is in use. It is another one each time.
 journalctl --user -u rust-connect EVENT=clipboard_backend_ready EVENT=clipboard_backend_unavailable EVENT=clipboard_watcher_unavailable -n 2
 ```
 
-This shows how the last start went. "No usable session clipboard" means the
+`rust-connect status` and the web page say when there is a desktop that the
+service is not connected to. That takes a minute or two, and up to ten more on a
+page that is already open. Restart it then:
+`systemctl --user restart rust-connect`. If you started the program yourself and
+not as a service, stop it and start it again from the desktop.
+
+The log shows how the last start went. "No usable session clipboard" means the
 daemon found none: it keeps what the phone sends and serves it over
 `GET /api/v1/clipboard`, but does not touch the desktop's clipboard. Two
 causes:

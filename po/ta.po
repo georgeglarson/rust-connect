@@ -4369,3 +4369,8 @@ msgstr "{device} தற்கு {what}"
 #: src/api/ui/index.html
 msgid "— compare with the phone"
 msgstr "— திறன்பேசியுடன் ஒப்பிடவும்"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr "உங்கள் மேசையுடன் இணைக்கப்படவில்லை, எனவே பிடிப்புப்பலகையும் அறிவிப்புகளும் இங்கே செயல்படாமல் போகலாம். இணைக்க: systemctl --user restart rust-connect"

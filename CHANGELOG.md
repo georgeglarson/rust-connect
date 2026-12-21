@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `rust-connect status` and the web page say when the service is not connected
+  to your desktop, so that the clipboard and notifications may not work, and how
+  to connect it. The log has a warning.
+
 ## [0.8.3] - 2026-12-21
 
 ### Fixed

@@ -370,11 +370,17 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     // How the daemon is does not depend on this one.
     let computer = client.get("/api/v1/computer").ok();
     let computer = computer.and_then(|body| envelope_data(&body).ok());
+    // A daemon from before does not say.
+    let missed = |computer: &serde_json::Value| computer.get("desktop_missed")?.as_bool();
+    let desktop_missed = computer.as_ref().and_then(missed).unwrap_or(false);
     let update = computer.and_then(|computer| computer.get("update").cloned());
     let update: Option<Update> = update.and_then(|update| serde_json::from_value(update).ok());
 
     if json {
-        let combined = json!({ "health": health, "devices": devices, "update": update });
+        let combined = json!({
+            "health": health, "devices": devices, "update": update,
+            "desktop_missed": desktop_missed,
+        });
         writeln!(
             out,
             "{}",
@@ -392,6 +398,10 @@ fn cmd_status(client: &ApiClient, json: bool, out: &mut impl Write) -> Result<()
     let uptime = format_uptime(uptime);
     writeln!(out, "{}", tr!("Daemon:  ok (up {uptime})", uptime))?;
     writeln!(out, "{}", tr!("Devices: {total} known", total))?;
+    if desktop_missed {
+        let words = tr!("Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect");
+        writeln!(out, "{words}")?;
+    }
     if let Some(update) = update {
         writeln!(out, "{}", update_line(&update))?;
     }

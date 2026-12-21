@@ -4362,3 +4362,8 @@ msgstr "{what} 傳送到 {device}"
 #: src/api/ui/index.html
 msgid "— compare with the phone"
 msgstr "— 與手機比較"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr "未連線到您的桌面，因此剪貼簿和通知在這裡可能無法使用。若要連線，請執行：systemctl --user restart rust-connect"

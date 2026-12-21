@@ -4361,3 +4361,8 @@ msgstr "{what} ide: {device}"
 #: src/api/ui/index.html
 msgid "— compare with the phone"
 msgstr "— összehasonlítás a telefonnal"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr "Nincs kapcsolat az asztali környezettel, ezért a vágólap és az értesítések itt lehet, hogy nem működnek. Csatlakoztatás: systemctl --user restart rust-connect"

@@ -501,6 +501,38 @@ test('one button checks for updates, says the answer, and opens what is new', as
   assert.equal(p.asked.length, before);
 });
 
+test('a desktop that is missed is told of, until it is not', async () => {
+  let held = { desktop_missed: true };
+  const p = open(() => ({ ...desk, ...held }));
+  p.ctx.knownDevices = [];
+  await p.ctx.askRinging();
+  const line = () => p.el('desktop-missed').textContent;
+  assert.match(line(), /^Not connected to your desktop.*systemctl --user restart rust-connect$/);
+  held = { desktop_missed: false };
+  await p.ctx.saveComputer();
+  assert.equal(line(), '');
+  held = {};
+  await p.ctx.askRinging();
+  assert.equal(line(), '', 'a daemon from before does not say');
+});
+
+test('of two reads at once, the older does not say again that a desktop is missed', async () => {
+  const p = open(() => ({ ...desk, desktop_missed: true }));
+  p.ctx.knownDevices = [];
+  await p.ctx.askRinging();
+  assert.notEqual(p.el('desktop-missed').textContent, '');
+  const answers = [];
+  p.ctx.fetchAPI = () => new Promise((resolve) => { answers.push(resolve); });
+  const older = p.ctx.askRinging();
+  const newer = p.ctx.askRinging();
+  answers[1]({ data: { ...desk, desktop_missed: false } });
+  await newer;
+  assert.equal(p.el('desktop-missed').textContent, '');
+  answers[0]({ data: { ...desk, desktop_missed: true } });
+  await older;
+  assert.equal(p.el('desktop-missed').textContent, '');
+});
+
 test('an older answer does not replace a newer one', async () => {
   let held = { update: null, update_checked: '2026-12-19T19:00:00Z' };
   const p = open((method) => (method === 'GET' ? { ...desk, ...held } : { version: '9.0.0', update: newer, checked_at: '2026-12-19T20:00:00Z' }));
@@ -548,7 +580,7 @@ test('with the hourly check off, the answer to the button stays', async () => {
 function alertsWorld(alert) {
   const w = world();
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showDesktopMissed() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   w.els['computer-form'] = w.node();
   w.ctx.fetchAPI = async () => ({ data: computer });
@@ -775,7 +807,7 @@ test('a saved sound file shows what the daemon answered, also where an element h
   w.doc.createElement = (tag) => Object.defineProperty(make(tag), 'part', { get: () => ({ value: '' }), set() {} });
   const alert = { popup: true, sound: true, sound_file: 'a.ogg' };
   const computer = { name: 'n', visible: true, tray: true, browser: true, shortcuts: {}, addresses: [], alerts: { ping: alert } };
-  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
+  Object.assign(w.ctx, { showShortcuts() {}, showWays() {}, showDesktopMissed() {}, showUpdate() {}, showUpdateState() {}, EVENTS: { ping: 'Ping' }, askComputer: async () => {} });
   w.els.computer = w.node({ open: true });
   vm.runInContext('let computerVisit = 0;', w.ctx);
   w.run('showComputer', 'showAddresses', 'alertRow', 'showAlertRow', 'saveComputer', 'enterSaves', 'beingUsed', 'typedOtherThan', 'markRefused', 'accepted', 'putBack');

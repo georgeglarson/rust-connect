@@ -4367,3 +4367,8 @@ msgstr "{what} seadmesse {device}"
 #: src/api/ui/index.html
 msgid "— compare with the phone"
 msgstr "— võrdle telefoniga"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr "Töölauaga ühendus puudub, seega ei pruugi lõikelaud ja teated siin toimida. Ühendamiseks: systemctl --user restart rust-connect"

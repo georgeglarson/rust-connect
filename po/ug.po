@@ -4392,3 +4392,8 @@ msgstr "{device} غا {what}"
 #: src/api/ui/index.html
 msgid "— compare with the phone"
 msgstr "— تېلېفون بىلەن سېلىشتۇرۇڭ"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr "ئۈستەلئۈستىڭىزگە باغلانمىغان، شۇڭا چاپلاش تاختىسى ۋە ئۇقتۇرۇش بۇ يەردە ئىشلىمەسلىكى مۇمكىن. باغلاش ئۈچۈن: systemctl --user restart rust-connect"

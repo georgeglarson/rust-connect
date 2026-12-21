@@ -4404,3 +4404,8 @@ msgstr "{what} ба {device}"
 #: src/api/ui/index.html
 msgid "— compare with the phone"
 msgstr "— бо телефон муқоиса кунед"
+
+# Machine translation.
+#: src/api/ui/index.html src/cli/commands.rs
+msgid "Not connected to your desktop, so the clipboard and notifications may not work here. To connect: systemctl --user restart rust-connect"
+msgstr "Ба мизи кории шумо пайваст нест, бинобар ин буфер ва огоҳиҳо метавонанд дар ин ҷо кор накунанд. Барои пайваст кардан: systemctl --user restart rust-connect"
