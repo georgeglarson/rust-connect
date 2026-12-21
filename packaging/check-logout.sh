@@ -19,7 +19,7 @@ PACKAGING=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 name=rust-connect-logout-$$
 setup=$(mktemp -d)
-trap 'podman rm -f -t 0 "$name" >/dev/null 2>&1; podman rmi -f "$name" >/dev/null 2>&1 || true; rm -r -- "$setup"' EXIT
+trap 'podman rm -f -t 0 "$name" >/dev/null 2>&1 || true; podman rmi -f "$name" >/dev/null 2>&1 || true; rm -r -- "$setup"' EXIT
 
 cp "$PACKAGING/rust-connect.service" "$FILES/rust-connect" "$setup"
 cat > "$setup/sway.conf" <<'EOF'
@@ -129,6 +129,9 @@ for login in 1 2 3; do
     has_started $((login + 1)) "after login $login"
     is_part_of_the_desktop "$login"
     log_out
+    # Time to look for a desktop once more, and to find none.
+    sleep 4
+    until_it_works "after logout $login the service does not run" 'rust-connect status'
     has_started $((login + 1)) "after logout $login"
 done
 echo "==> The service is part of the desktop after each login"
