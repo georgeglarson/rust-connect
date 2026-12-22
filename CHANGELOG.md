@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A relative `data_dir` or `cert_dir` in `config.toml` is in your home directory.
+  It was looked for where the program was started, so a command could miss the
+  service's API key. Nothing changes for a service that systemd starts.
+- With a damaged API key file, commands say so and what to do. They sent what
+  was in it, and the service refused it.
+- When `api_bind` is an address this computer does not have any more, or a name
+  that now means another computer, commands no longer send the API key there.
+- `rust-connect devices` no longer cuts a letter from its accent when it
+  shortens a name.
+- Contact names that a phone sends in another charset than UTF-8 are readable.
+
 ## [0.8.6] - 2026-12-21
 
 ### Fixed

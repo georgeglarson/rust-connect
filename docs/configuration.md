@@ -10,7 +10,8 @@ daemon runs, and for commands and plugins of every device at once.
 ## The config file
 
 `~/.config/rust-connect/config.toml`. It need not exist: what is missing has its
-default. It is read once, when the daemon starts.
+default. It is read once, when the daemon starts. A relative `data_dir` or
+`cert_dir` is in your home directory.
 
 | Key | Default | |
 |---|---|---|

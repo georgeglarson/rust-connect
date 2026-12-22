@@ -816,6 +816,14 @@ fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
             path = path.display()
         )));
     }
+    // The daemon takes nothing else from this file.
+    if uuid::Uuid::parse_str(key).is_err() {
+        return Err(CliError::Usage(tr!(
+            "cannot read the API key file {path}: {why}",
+            path = path.display(),
+            why = "there is no valid key in it; restart the service, which writes a new one"
+        )));
+    }
     Ok(Some(key.to_string()))
 }
 
@@ -1192,12 +1200,16 @@ mod tests {
             .expect("a missing key file is not an error")
             .is_none());
 
-        std::fs::write(temp.path().join("api_key"), "  some-key\n").expect("write");
+        std::fs::write(
+            temp.path().join("api_key"),
+            "  6f9619ff-8b86-4d01-b42d-00cf4fc964ff\n",
+        )
+        .expect("write");
         assert_eq!(
             read_api_key_file(temp.path())
                 .expect("a readable key file is not an error")
                 .as_deref(),
-            Some("some-key")
+            Some("6f9619ff-8b86-4d01-b42d-00cf4fc964ff")
         );
     }
 
@@ -1210,6 +1222,19 @@ mod tests {
         let err = read_api_key_file(temp.path()).expect_err("an empty key file is an error");
         assert!(
             err.to_string().contains("is empty"),
+            "unexpected error: {err}"
+        );
+    }
+
+    /// The service would refuse what is in it, and not say why.
+    #[test]
+    fn test_read_api_key_file_without_a_key_is_an_error() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        std::fs::write(temp.path().join("api_key"), "3f2a\u{fffd}broken").expect("write");
+        let err = read_api_key_file(temp.path()).expect_err("a damaged key file is an error");
+        assert!(
+            err.to_string().contains("cannot read the API key file")
+                && !err.to_string().contains("3f2a"),
             "unexpected error: {err}"
         );
     }

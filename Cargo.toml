@@ -131,6 +131,8 @@ regex = "1.13.2"
 # image.
 flate2 = "1"
 unicode-width = { version = "0.2", default-features = false }
+# Contacts in another charset than UTF-8. In the tree through axum.
+encoding_rs = "0.8"
 
 [build-dependencies]
 flate2 = "1"
