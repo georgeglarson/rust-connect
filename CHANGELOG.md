@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-21
+
 ### Fixed
 
 - `rust-connect media --player vlc` picks VLC when VLC [2] plays too, and
@@ -970,7 +972,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.4...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.5...HEAD
+[0.8.5]: https://github.com/georgeglarson/rust-connect/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/georgeglarson/rust-connect/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/georgeglarson/rust-connect/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/georgeglarson/rust-connect/compare/v0.8.1...v0.8.2
