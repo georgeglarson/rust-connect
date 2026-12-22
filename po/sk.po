@@ -4008,8 +4008,8 @@ msgstr "pripojených je viacero zariadení a žiadne oznámenie sa nemôže opý
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "súbor s kľúčom API {path} je prázdny"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "súbor s kľúčom API {path} neobsahuje platný kľúč. Nový získate príkazom: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

@@ -4019,8 +4019,8 @@ msgstr "Συνδέονται πολλές συσκευές και καμία ε�
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "το αρχείο κλειδιού API {path} είναι κενό"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "το αρχείο κλειδιού API {path} δεν έχει έγκυρο κλειδί. Για νέο κλειδί: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

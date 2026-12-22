@@ -3,6 +3,7 @@
 //! Single Responsibility: Load and provide configuration values.
 
 use serde::{Deserialize, Serialize};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs as _, UdpSocket};
 use std::path::{Path, PathBuf};
 
 use crate::config::api_key;
@@ -132,14 +133,11 @@ fn default_api_bind() -> String {
 impl AppSettings {
     /// Where the API and the web page are reached from this computer. It can
     /// listen on all interfaces, but that is no address to connect to, so
-    /// loopback stands in.
+    /// loopback stands in. So it does for an address this computer does not
+    /// have (any more): the API key must not go to the one that has it.
     pub fn local_url(&self) -> String {
-        let host = match self.api_bind.as_str() {
-            "" | "0.0.0.0" | "::" | "::0" => "127.0.0.1".to_string(),
-            h if h.contains(':') => format!("[{h}]"),
-            h => h.to_string(),
-        };
-        format!("http://{host}:{}", self.api_port)
+        let host = own_address(&self.api_bind).unwrap_or(Ipv4Addr::LOCALHOST.into());
+        format!("http://{}", SocketAddr::new(host, self.api_port))
     }
 
     pub fn new() -> Self {
@@ -191,6 +189,14 @@ impl AppSettings {
             .map_err(|e| Error::ConfigError(format!("Failed to read config: {}", e)))?;
         let mut settings: AppSettings = toml::from_str(&content)?;
         let given: toml::Table = toml::from_str(&content)?;
+        for (name, dir) in [
+            ("data_dir", &mut settings.data_dir),
+            ("cert_dir", &mut settings.cert_dir),
+        ] {
+            if given.contains_key(name) {
+                *dir = in_home(dir);
+            }
+        }
         if given.contains_key("data_dir") && !given.contains_key("cert_dir") {
             settings.cert_dir = cert_dir_for(&settings.data_dir, &settings.cert_dir);
         }
@@ -281,6 +287,21 @@ impl AppSettings {
     }
 }
 
+/// The address of this computer that the API listens on: of those a name has,
+/// the first that can be listened on, as when the API starts. None when that
+/// is all of them (`0.0.0.0`, `::`).
+fn own_address(bind: &str) -> Option<IpAddr> {
+    let addresses = (bind, 0).to_socket_addrs().ok()?;
+    let mut own = addresses.filter(|address| UdpSocket::bind(address).is_ok());
+    Some(own.next()?.ip()).filter(|ip| !ip.is_unspecified())
+}
+
+/// A directory of the config file. A relative one is in the home directory,
+/// where systemd starts the service, and not where a command is run.
+fn in_home(dir: &Path) -> PathBuf {
+    dirs::home_dir().unwrap_or_default().join(dir)
+}
+
 /// Where the certificates are when the config file moves the data directory
 /// and does not say. `default` is where earlier releases kept them even then.
 /// A data directory they used has no `certs`, and stays with those: a new
@@ -323,6 +344,45 @@ mod tests {
         // Secure-by-default: loopback-only bind, no cross-origin access.
         assert_eq!(settings.api_bind, "127.0.0.1");
         assert!(settings.allowed_origins.is_empty());
+    }
+
+    /// The service and the command line are started in different places.
+    #[test]
+    fn test_a_relative_directory_is_the_same_wherever_it_is_read() {
+        let temp = tempfile::TempDir::new().expect("tempdir");
+        let path = temp.path().join("config.toml");
+        std::fs::write(&path, "data_dir = \"rc-data\"\ncert_dir = \"rc-certs\"\n").expect("write");
+        let settings = AppSettings::load_from_file(&path).expect("load");
+        let home = dirs::home_dir().expect("home");
+        assert_eq!(settings.data_dir, home.join("rc-data"));
+        assert_eq!(settings.cert_dir, home.join("rc-certs"));
+
+        std::fs::write(&path, "data_dir = \"rc-data\"\n").expect("write");
+        let settings = AppSettings::load_from_file(&path).expect("load");
+        assert_eq!(settings.cert_dir, home.join("rc-data/certs"));
+    }
+
+    /// The key goes with every request to that address.
+    #[test]
+    fn test_local_url_is_never_another_computer() {
+        let url = |bind: &str| {
+            let api_bind = bind.to_string();
+            let settings = AppSettings {
+                api_bind,
+                ..Default::default()
+            };
+            settings.local_url()
+        };
+        // Of a block that is for documentation (RFC 5737), so not ours.
+        assert_eq!(url("192.0.2.1"), "http://127.0.0.1:9090");
+        assert_eq!(url("no-such-name.invalid"), "http://127.0.0.1:9090");
+        // A name could mean another address when the request is made.
+        assert!(["http://127.0.0.1:9090", "http://[::1]:9090"].contains(&url("localhost").as_str()));
+        assert_eq!(url("127.0.0.2"), "http://127.0.0.2:9090");
+        assert_eq!(url("0.0.0.0"), "http://127.0.0.1:9090");
+        assert_eq!(url("::"), "http://127.0.0.1:9090");
+        assert_eq!(url("0:0:0:0:0:0:0:0"), "http://127.0.0.1:9090");
+        assert_eq!(url(""), "http://127.0.0.1:9090");
     }
 
     #[test]

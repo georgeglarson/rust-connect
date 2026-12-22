@@ -4012,8 +4012,8 @@ msgstr "hai varios dispositivos conectados e ningunha notificación pode pregunt
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "o ficheiro da chave da API {path} está baleiro"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "o ficheiro da chave da API {path} non ten ningunha chave válida. Para obter unha nova: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

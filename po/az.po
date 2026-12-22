@@ -4024,8 +4024,8 @@ msgstr "bir neçə cihaz qoşulub və hansını seçmək üçün heç bir bildir
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API açar faylı {path} boşdur"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API açar faylında ({path}) etibarlı açar yoxdur. Yenisi üçün: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

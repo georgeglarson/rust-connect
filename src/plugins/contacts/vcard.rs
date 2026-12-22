@@ -4,6 +4,7 @@
 //! vCard, in the forms phones and address books write them.
 
 use base64::Engine as _;
+use encoding_rs::Encoding;
 
 /// A vCard's properties: the name and parameters of each in upper case,
 /// and its value. Handles line unfolding
@@ -68,7 +69,7 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
             };
             let value = value.trim();
             let value = if quoted_printable == Some(true) {
-                decode_quoted_printable(value)
+                decode_quoted_printable(value, charset(&head))
             } else {
                 value.to_string()
             };
@@ -199,10 +200,20 @@ fn starts_property(line: &str) -> bool {
     rest.starts_with(';') || rest.starts_with(':')
 }
 
-/// Decode a quoted-printable value (`=XX` is one byte) as UTF-8, the
-/// charset Android writes (VCardConfig.DEFAULT_EXPORT_CHARSET). An `=`
-/// not followed by two hex digits is kept as it is.
-fn decode_quoted_printable(value: &str) -> String {
+/// The charset a property's parameters name, in upper case as they are here.
+/// Without one that is known it is UTF-8, the one Android writes
+/// (VCardConfig.DEFAULT_EXPORT_CHARSET).
+fn charset(head: &str) -> &'static Encoding {
+    let name = head
+        .split(';')
+        .find_map(|param| param.trim().strip_prefix("CHARSET="));
+    name.and_then(|name| Encoding::for_label(name.trim_matches('"').as_bytes()))
+        .unwrap_or(encoding_rs::UTF_8)
+}
+
+/// Decode a quoted-printable value (`=XX` is one byte). An `=` not followed
+/// by two hex digits is kept as it is.
+fn decode_quoted_printable(value: &str, charset: &'static Encoding) -> String {
     let bytes = value.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -222,7 +233,8 @@ fn decode_quoted_printable(value: &str) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    let (text, _) = charset.decode_with_bom_removal(&out);
+    text.into_owned()
 }
 
 #[cfg(test)]

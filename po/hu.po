@@ -4014,8 +4014,8 @@ msgstr "több eszköz is csatlakoztatva, és egyik értesítés sem tudja megké
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "az API-kulcsfájl ({path}) üres"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "az API-kulcsfájlban ({path}) nincs érvényes kulcs. Új kulcs létrehozása: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

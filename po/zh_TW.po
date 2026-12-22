@@ -4015,8 +4015,8 @@ msgstr "已有多個裝置連線，也無法以通知來詢問要使用哪一個
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API 金鑰檔案 {path} 是空的"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API 金鑰檔案 {path} 中沒有有效的金鑰。若要產生新的金鑰，請執行：systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

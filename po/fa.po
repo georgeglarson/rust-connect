@@ -4040,8 +4040,8 @@ msgstr "چند افزاره وصل است و هیچ آگاهی‌ای نمی‌�
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "پروندهٔ کلید API در {path} خالی است"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "پروندهٔ کلید API در {path} کلید معتبری ندارد. برای گرفتن کلید جدید: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

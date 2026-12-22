@@ -4007,8 +4007,8 @@ msgstr "מחוברים כמה מכשירים, ואין חלונית שיכולה
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "קובץ מפתח ה־API {path} ריק"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "אין מפתח תקין בקובץ מפתח ה־API {path}. לקבלת מפתח חדש: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

@@ -1,6 +1,6 @@
 //! Human-readable rendering for client-mode output.
 
-use unicode_width::UnicodeWidthStr as _;
+use unicode_width::{UnicodeWidthChar as _, UnicodeWidthStr as _};
 
 /// One row of the `devices` table.
 pub struct DeviceRow {
@@ -179,11 +179,18 @@ pub fn padded(text: &str, columns: usize) -> String {
     format!("{text}{}", " ".repeat(columns.saturating_sub(width(text))))
 }
 
+/// The text in at most that many characters. A letter goes with its accents,
+/// and a picture made of several (joined by U+200D) goes whole.
 fn truncate(value: &str, max: usize) -> String {
-    if value.chars().count() <= max {
+    let chars: Vec<char> = value.chars().collect();
+    if chars.len() <= max {
         return value.to_string();
     }
-    let cut: String = value.chars().take(max.saturating_sub(1)).collect();
+    let mut end = max.saturating_sub(1);
+    while end > 0 && (chars[end].width() == Some(0) || chars[end - 1] == '\u{200d}') {
+        end -= 1;
+    }
+    let cut: String = chars[..end].iter().collect();
     format!("{cut}…")
 }
 
@@ -374,5 +381,17 @@ mod tests {
         assert_eq!(truncate(name, MAX_NAME_WIDTH), name);
         assert_eq!(truncate(name, 18), name);
         assert_eq!(truncate(name, 10), "Телефон А…");
+    }
+
+    #[test]
+    fn test_truncate_does_not_cut_a_letter_from_its_accent() {
+        assert_eq!(truncate("abe\u{301}cde", 4), "ab…");
+        assert_eq!(truncate("abe\u{301}cde", 5), "abe\u{301}…");
+        // One picture of three.
+        let family = "ab👩\u{200d}👩\u{200d}👧cd";
+        for max in 4..=7 {
+            assert_eq!(truncate(family, max), "ab…", "at {max}");
+        }
+        assert_eq!(truncate(family, 8), "ab👩\u{200d}👩\u{200d}👧…");
     }
 }

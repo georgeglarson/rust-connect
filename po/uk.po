@@ -4005,8 +4005,8 @@ msgstr "з'єднано кілька пристроїв, і жодне спов�
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "файл ключа API {path} порожній"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "у файлі ключа API {path} немає дійсного ключа. Щоб отримати новий: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

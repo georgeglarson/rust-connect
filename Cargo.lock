@@ -2083,6 +2083,7 @@ dependencies = [
  "clap",
  "criterion",
  "dirs",
+ "encoding_rs",
  "evdev",
  "flate2",
  "futures",

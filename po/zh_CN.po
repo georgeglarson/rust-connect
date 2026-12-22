@@ -4005,8 +4005,8 @@ msgstr "已连接多个设备，无法通过桌面通知询问是哪一个：请
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API 密钥文件 {path} 为空"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API 密钥文件 {path} 中没有有效的密钥。要生成新密钥，请运行：systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

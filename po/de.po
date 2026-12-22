@@ -4012,8 +4012,8 @@ msgstr "mehrere Geräte sind verbunden, und kein Popup kann nachfragen, welches:
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "die API-Schlüsseldatei {path} ist leer"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "die API-Schlüsseldatei {path} enthält keinen gültigen Schlüssel. Für einen neuen: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

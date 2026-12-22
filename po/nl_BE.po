@@ -4049,8 +4049,8 @@ msgstr "er zijn meerdere toestellen verbonden en geen popup kan vragen welk: geb
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "het API-sleutelbestand {path} is leeg"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "het API-sleutelbestand {path} bevat geen geldige sleutel. Voor een nieuwe: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

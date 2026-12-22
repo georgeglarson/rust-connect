@@ -4008,8 +4008,8 @@ msgstr "свързани са няколко устройства и извес�
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "файлът с API ключ {path} е празен"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "във файла с API ключ {path} няма валиден ключ. За нов ключ: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

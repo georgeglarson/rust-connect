@@ -4021,8 +4021,8 @@ msgstr "fleire einingar er kopla til, og ingen varsling kan spørje kva: bruk --
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API-nøkkelfila {path} er tom"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API-nøkkelfila {path} har ingen gyldig nøkkel. Få ein ny med: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

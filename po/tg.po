@@ -4057,8 +4057,8 @@ msgstr "Чанд дастгоҳ пайваст аст ва огоҳӣ намет
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "файли калиди API {path} холӣ аст"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "дар файли калиди API {path} калиди дуруст нест. Барои гирифтани калиди нав: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

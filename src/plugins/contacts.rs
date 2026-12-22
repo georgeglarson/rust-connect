@@ -1020,6 +1020,24 @@ mod tests {
         assert_eq!(phones, vec!["+34 600 000 000"]);
     }
 
+    #[tokio::test]
+    async fn test_parse_vcard_quoted_printable_in_another_charset() {
+        for (charset, value, name) in [
+            ("CHARSET=ISO-8859-1", "Jos=E9", "José"),
+            ("charset=\"windows-1251\"", "=C0=ED=ED=E0", "Анна"),
+            ("CHARSET=Shift_JIS", "=93=FA=96=7B", "日本"),
+            ("CHARSET=no-such", "Jos=C3=A9", "José"),
+            // With a byte order mark, which nobody can see.
+            ("CHARSET=UTF-8", "=EF=BB=BFJos=C3=A9", "José"),
+        ] {
+            let card = format!(
+                "BEGIN:VCARD\r\nVERSION:2.1\r\n\
+                 FN;{charset};ENCODING=QUOTED-PRINTABLE:{value}\r\nEND:VCARD\r\n"
+            );
+            assert_eq!(vcard::fields(&card).0.as_deref(), Some(name), "{charset}");
+        }
+    }
+
     /// Android breaks a quoted-printable value every 23 bytes with `=` and
     /// a line break; the next line carries on the value without indent.
     #[tokio::test]
