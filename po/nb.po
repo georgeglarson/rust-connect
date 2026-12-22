@@ -4058,8 +4058,8 @@ msgstr "flere enheter er tilkoblet, og ingen popup kan spørre hvilken: bruk --d
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API-nøkkelfilen {path} er tom"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API-nøkkelfilen {path} har ingen gyldig nøkkel. Få en ny med: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

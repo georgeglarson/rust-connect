@@ -4029,8 +4029,8 @@ msgstr "bir nechta qurilma ulangan va qaysini belgilash uchun bildirishnoma chiq
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API kaliti fayli {path} boʻsh"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API kaliti fayli {path} da yaroqli kalit yoʻq. Yangisi uchun: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

@@ -4019,8 +4019,8 @@ msgstr "povezanih je več naprav, obvestilo pa ne more vprašati, katera: uporab
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "datoteka z API ključem {path} je prazna"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "v datoteki z API ključem {path} ni veljavnega ključa. Za novega: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

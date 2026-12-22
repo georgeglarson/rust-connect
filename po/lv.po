@@ -4034,8 +4034,8 @@ msgstr "savienotas vairākas ierīces, un neviens paziņojums nevar jautāt, kur
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API atslēgas datne {path} ir tukša"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API atslēgas datnē {path} nav derīgas atslēgas. Lai iegūtu jaunu: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

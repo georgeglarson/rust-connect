@@ -4006,8 +4006,8 @@ msgstr "عدة أجهزة متّصلة، ولا يمكن لأي إشعار أن 
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "ملف مفتاح API {path} فارغ"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "ليس في ملف مفتاح API {path} مفتاح صالح. للحصول على مفتاح جديد: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

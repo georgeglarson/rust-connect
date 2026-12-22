@@ -4005,8 +4005,8 @@ msgstr "prijungti keli įrenginiai, o nei vienas pranešimas negali paklausti, k
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API rakto failas {path} yra tuščias"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API rakto faile {path} nėra tinkamo rakto. Norėdami gauti naują: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

@@ -4063,8 +4063,8 @@ msgstr "कई उपकरण जुड़े हुए हैं, और क�
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API कुंजी फ़ाइल {path} खाली है"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API कुंजी फ़ाइल {path} में कोई मान्य कुंजी नहीं है। नई कुंजी के लिए: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

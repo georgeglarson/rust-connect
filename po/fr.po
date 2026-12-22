@@ -4012,8 +4012,8 @@ msgstr "plusieurs périphériques sont connectés et aucune notification ne peut
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "le fichier de clé d'API {path} est vide"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "le fichier de clé d'API {path} ne contient pas de clé valide. Pour en obtenir une nouvelle : systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

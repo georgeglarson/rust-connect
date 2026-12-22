@@ -4034,8 +4034,8 @@ msgstr "повезано је више уређаја, а нема обавје�
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "фајл API кључа {path} је празан"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "у фајлу API кључа {path} нема исправног кључа. За нови кључ: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

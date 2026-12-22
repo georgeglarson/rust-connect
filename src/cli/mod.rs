@@ -794,8 +794,8 @@ fn default_data_dir() -> PathBuf {
 ///
 /// A MISSING key file is not an error: the daemon writes it on first
 /// run, so "start the daemon once" is the right advice. A key file that
-/// exists but is empty or unreadable is a different matter — the same
-/// advice would not help, so it is reported as a usage error.
+/// exists but holds no key or is unreadable is a different matter — the
+/// same advice would not help, so it is reported as a usage error.
 fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
     let path = data_dir.join("api_key");
     let content = match std::fs::read_to_string(&path) {
@@ -810,18 +810,12 @@ fn read_api_key_file(data_dir: &Path) -> Result<Option<String>, CliError> {
         }
     };
     let key = content.trim();
-    if key.is_empty() {
-        return Err(CliError::Usage(tr!(
-            "the API key file {path} is empty",
-            path = path.display()
-        )));
-    }
-    // The daemon takes nothing else from this file.
+    // The daemon takes nothing else from this file, and replaces it.
     if uuid::Uuid::parse_str(key).is_err() {
         return Err(CliError::Usage(tr!(
-            "cannot read the API key file {path}: {why}",
-            path = path.display(),
-            why = "there is no valid key in it; restart the service, which writes a new one"
+            "the API key file {path} has no valid key. For a new one: \
+             systemctl --user restart rust-connect",
+            path = path.display()
         )));
     }
     Ok(Some(key.to_string()))
@@ -1213,30 +1207,18 @@ mod tests {
         );
     }
 
-    /// rest-g3: an empty key file is a broken key file, not a missing
-    /// one — the advice to "start the daemon once" would not help.
-    #[test]
-    fn test_read_api_key_file_empty_is_an_error() {
-        let temp = tempfile::TempDir::new().expect("tempdir");
-        std::fs::write(temp.path().join("api_key"), "  \n").expect("write");
-        let err = read_api_key_file(temp.path()).expect_err("an empty key file is an error");
-        assert!(
-            err.to_string().contains("is empty"),
-            "unexpected error: {err}"
-        );
-    }
-
-    /// The service would refuse what is in it, and not say why.
+    /// rest-g3: a key file without a key is a broken key file, not a
+    /// missing one. The service would refuse what is in it.
     #[test]
     fn test_read_api_key_file_without_a_key_is_an_error() {
         let temp = tempfile::TempDir::new().expect("tempdir");
-        std::fs::write(temp.path().join("api_key"), "3f2a\u{fffd}broken").expect("write");
-        let err = read_api_key_file(temp.path()).expect_err("a damaged key file is an error");
-        assert!(
-            err.to_string().contains("cannot read the API key file")
-                && !err.to_string().contains("3f2a"),
-            "unexpected error: {err}"
-        );
+        for content in ["", "  \n", "3f2a\u{fffd}broken"] {
+            std::fs::write(temp.path().join("api_key"), content).expect("write");
+            let err = read_api_key_file(temp.path()).expect_err("no key is an error");
+            let err = err.to_string();
+            assert!(err.contains("has no valid key"), "{content:?}: {err}");
+            assert!(!err.contains("3f2a"), "{err}");
+        }
     }
 
     /// rest-g3: a key file that exists but cannot be read is a broken

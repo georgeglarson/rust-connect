@@ -4061,8 +4061,8 @@ msgstr "spojeno je više uređaja, a popup ne može pitati koji: upotrijebite --
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "datoteka API ključa {path} je prazna"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "u datoteci API ključa {path} nema važećeg ključa. Za novi ključ: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

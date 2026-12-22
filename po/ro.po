@@ -4005,8 +4005,8 @@ msgstr "mai multe dispozitive sunt conectate și nicio notificare nu poate într
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "fișierul cu cheia API {path} este gol"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "fișierul cu cheia API {path} nu conține o cheie validă. Pentru una nouă: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

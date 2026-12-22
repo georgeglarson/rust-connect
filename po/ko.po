@@ -4006,8 +4006,8 @@ msgstr "여러 장치가 연결되어 있고 알림으로 대상을 물을 수 �
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API 키 파일 {path}가 비어 있습니다"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API 키 파일 {path}에 올바른 키가 없습니다. 새 키를 만들려면: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

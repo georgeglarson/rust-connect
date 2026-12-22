@@ -1027,6 +1027,8 @@ mod tests {
             ("charset=\"windows-1251\"", "=C0=ED=ED=E0", "Анна"),
             ("CHARSET=Shift_JIS", "=93=FA=96=7B", "日本"),
             ("CHARSET=no-such", "Jos=C3=A9", "José"),
+            // With a byte order mark, which nobody can see.
+            ("CHARSET=UTF-8", "=EF=BB=BFJos=C3=A9", "José"),
         ] {
             let card = format!(
                 "BEGIN:VCARD\r\nVERSION:2.1\r\n\

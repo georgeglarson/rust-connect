@@ -4020,8 +4020,8 @@ msgstr "ühendatud on mitu seadet ja ükski märguanne ei saa küsida, millist: 
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API võtmefail {path} on tühi"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API võtmefailis {path} pole kehtivat võtit. Uue saamiseks: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

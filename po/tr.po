@@ -4006,8 +4006,8 @@ msgstr "birkaç aygıt bağlı ve hangisini sorabilecek bir bildirim yok: --devi
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "API anahtarı dosyası {path} boş"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "API anahtarı dosyasında ({path}) geçerli bir anahtar yok. Yenisi için: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

@@ -4020,8 +4020,8 @@ msgstr "beberapa peranti terkoneksi, dan tidak ada notifikasi yang bisa menanyak
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "berkas kunci API {path} kosong"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "berkas kunci API {path} tidak berisi kunci yang sah. Untuk mendapatkan yang baru: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

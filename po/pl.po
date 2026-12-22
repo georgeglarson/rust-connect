@@ -4006,8 +4006,8 @@ msgstr "podłączono kilka urządzeń, więc nie można zapytać, które z nich:
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "plik klucza API {path} jest pusty"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "w pliku klucza API {path} nie ma prawidłowego klucza. Aby uzyskać nowy: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

@@ -233,7 +233,7 @@ fn decode_quoted_printable(value: &str, charset: &'static Encoding) -> String {
         out.push(bytes[i]);
         i += 1;
     }
-    let (text, _) = charset.decode_without_bom_handling(&out);
+    let (text, _) = charset.decode_with_bom_removal(&out);
     text.into_owned()
 }
 

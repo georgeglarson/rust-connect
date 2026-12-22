@@ -4030,8 +4030,8 @@ msgstr "hi ha diversos dispositius connectats i cap notificació pot preguntar q
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "el fitxer de la clau API {path} està buit"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "el fitxer de la clau API {path} no té cap clau vàlida. Per a obtindre'n una de nova: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

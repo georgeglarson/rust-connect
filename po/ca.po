@@ -4006,8 +4006,8 @@ msgstr "hi ha diversos dispositius connectats i cap finestra emergent pot pregun
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "el fitxer de clau d'API {path} és buit"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "el fitxer de clau d'API {path} no té cap clau vàlida. Per a obtenir-ne una de nova: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

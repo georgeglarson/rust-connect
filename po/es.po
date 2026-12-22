@@ -4007,8 +4007,8 @@ msgstr "varios dispositivos están conectados y ninguna notificación puede preg
 
 # Machine translation.
 #: src/cli/mod.rs
-msgid "the API key file {path} is empty"
-msgstr "el archivo de clave de API {path} está vacío"
+msgid "the API key file {path} has no valid key. For a new one: systemctl --user restart rust-connect"
+msgstr "el archivo de clave de API {path} no contiene una clave válida. Para obtener una nueva: systemctl --user restart rust-connect"
 
 # Machine translation.
 #: src/cli/commands.rs

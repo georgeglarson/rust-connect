@@ -136,11 +136,7 @@ impl AppSettings {
     /// loopback stands in. So it does for an address this computer does not
     /// have (any more): the API key must not go to the one that has it.
     pub fn local_url(&self) -> String {
-        let host = match self.api_bind.as_str() {
-            "" | "0.0.0.0" | "::" | "::0" => None,
-            bind => own_address(bind),
-        };
-        let host = host.unwrap_or(Ipv4Addr::LOCALHOST.into());
+        let host = own_address(&self.api_bind).unwrap_or(Ipv4Addr::LOCALHOST.into());
         format!("http://{}", SocketAddr::new(host, self.api_port))
     }
 
@@ -292,11 +288,12 @@ impl AppSettings {
 }
 
 /// The address of this computer that the API listens on: of those a name has,
-/// the first that can be listened on, as when the API starts.
+/// the first that can be listened on, as when the API starts. None when that
+/// is all of them (`0.0.0.0`, `::`).
 fn own_address(bind: &str) -> Option<IpAddr> {
     let addresses = (bind, 0).to_socket_addrs().ok()?;
     let mut own = addresses.filter(|address| UdpSocket::bind(address).is_ok());
-    Some(own.next()?.ip())
+    Some(own.next()?.ip()).filter(|ip| !ip.is_unspecified())
 }
 
 /// A directory of the config file. A relative one is in the home directory,
@@ -384,6 +381,8 @@ mod tests {
         assert_eq!(url("127.0.0.2"), "http://127.0.0.2:9090");
         assert_eq!(url("0.0.0.0"), "http://127.0.0.1:9090");
         assert_eq!(url("::"), "http://127.0.0.1:9090");
+        assert_eq!(url("0:0:0:0:0:0:0:0"), "http://127.0.0.1:9090");
+        assert_eq!(url(""), "http://127.0.0.1:9090");
     }
 
     #[test]
