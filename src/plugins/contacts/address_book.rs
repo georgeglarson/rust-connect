@@ -200,9 +200,9 @@ fn split(content: &str) -> Vec<String> {
 
 const SERVER: &str = "org.gnome.evolution.dataserver";
 
-/// In its query language, as Evolution's LDAP books know it word for word
-/// (e-book-backend-ldap.c). The shorter `#t` is an error before 3.62 or so:
-/// 3.56 refuses it.
+/// In its query language, and in the words that its LDAP books look for
+/// (e-book-backend-ldap.c). `#t` is shorter, but versions 3.44 to 3.56 at
+/// least refuse it.
 const EVERY_CONTACT: &str = r#"(contains "x-evolution-any-field" "")"#;
 
 /// The contacts in every address book that Evolution Data Server has
