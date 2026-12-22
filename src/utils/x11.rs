@@ -444,6 +444,7 @@ pub(crate) mod tests {
     #[test]
     fn a_window_is_over_the_screen_where_it_has_pixels() {
         let Some(xvfb) = Xvfb::start("320x200x24") else {
+            eprintln!("skipped: no Xvfb");
             return;
         };
         let mut server = Server::to(&xvfb.1, &[]).unwrap();

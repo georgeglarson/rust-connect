@@ -242,6 +242,7 @@ mod tests {
     #[test]
     fn a_window_of_x11_is_placed_on_the_main_screen() {
         let Some(xvfb) = x11::tests::Xvfb::start("300x200x24") else {
+            eprintln!("skipped: no Xvfb");
             return;
         };
         let mut window = Window::on(x11::Server::to(&xvfb.1, &[]).unwrap()).unwrap();

@@ -29,12 +29,12 @@ jobs:
         # libxkbcommon-dev is linked at build time by the xkbcommon crate
         # (shareinputdevices M3 keysym/modifier lookup, raw FFI, no pkg-config).
         # The second line is for tests against an X server without a screen,
-        # and against the desktop's address book. They skip themselves where
-        # it is missing.
+        # the desktop's address book and a sound file. They skip themselves
+        # where it is missing.
         run: |
           sudo apt-get update
           sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev gettext \
-            xvfb x11-xkb-utils x11-xserver-utils xclip evolution-data-server
+            xvfb x11-xkb-utils x11-xserver-utils xclip evolution-data-server ffmpeg
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
@@ -69,7 +69,7 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP"
-          skipped=$({ grep -v 'not running as root' tests.txt; cat root-tests.txt; } | grep -E '^skipped: |(—|:) skipping' || true)
+          skipped=$({ grep -v 'not running as root' tests.txt; cat root-tests.txt; } | grep -iE '^skip(s|ped|ping)?\b|(—|:) skipping' || true)
           [ -z "$skipped" ] || { echo "$skipped"; exit 1; }
 
       - name: Web page tests

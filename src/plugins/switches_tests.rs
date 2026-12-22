@@ -446,7 +446,7 @@ async fn a_broken_settings_file_that_cannot_be_moved_blocks_saving_until_restart
     use crate::utils::test_support::{bypasses_readonly_dir, set_dir_mode};
 
     if bypasses_readonly_dir() {
-        eprintln!("this process writes into a read-only directory; the case is not exercised");
+        eprintln!("skipped: this process writes into a read-only directory");
         return;
     }
     let dir = tempfile::TempDir::new().expect("tempdir");
@@ -527,7 +527,7 @@ async fn an_unreadable_settings_file_is_left_in_place_and_saving_is_refused() {
     use std::os::unix::fs::PermissionsExt;
 
     if bypasses_readonly_dir() {
-        eprintln!("this process reads any file; the case is not exercised");
+        eprintln!("skipped: this process reads any file");
         return;
     }
     let dir = tempfile::TempDir::new().expect("tempdir");

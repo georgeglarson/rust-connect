@@ -959,9 +959,8 @@ mod tests {
 
         let temp = tempfile::TempDir::new().expect("tempdir");
         if std::fs::metadata(temp.path()).expect("metadata").uid() == 0 {
-            // Root owns the temp dir, so it ignores the directory
-            // permissions: the save would succeed and the test would
-            // prove nothing.
+            // The save would succeed and the test would prove nothing.
+            eprintln!("skipped: root ignores the permissions");
             return;
         }
         let data_dir = temp.path().join("data");

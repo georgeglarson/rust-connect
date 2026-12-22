@@ -589,6 +589,7 @@ async fn usb_full_protocol_handshake() {
 
 /// Test: Verify Android device info via adb
 #[tokio::test]
+#[ignore = "Requires a real Android device on adb"]
 async fn usb_android_device_info() {
     if !check_usb() {
         return;
@@ -630,12 +631,8 @@ async fn usb_android_device_info() {
 /// Test: UDP discovery broadcast format is valid
 #[tokio::test]
 async fn usb_discovery_broadcast_format() {
-    if !check_usb() {
-        return;
-    }
-    let cert_dir = test_cert_dir();
-    std::fs::create_dir_all(&cert_dir).unwrap();
-    let cert_manager = Arc::new(CertificateManager::new(cert_dir.clone()));
+    let cert_dir = tempfile::tempdir().unwrap();
+    let cert_manager = Arc::new(CertificateManager::new(cert_dir.path().to_path_buf()));
     cert_manager.init().unwrap();
     let device_id = cert_manager
         .ensure_certificate("b21f4b90a4dc4dc48b2da5d844a09e51", "USB Test Desktop")
