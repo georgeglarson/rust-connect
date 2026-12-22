@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-22
+
 ### Fixed
 
 - A relative `data_dir` or `cert_dir` in `config.toml` is in your home directory.
@@ -993,7 +995,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.6...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.7...HEAD
+[0.8.7]: https://github.com/georgeglarson/rust-connect/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/georgeglarson/rust-connect/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/georgeglarson/rust-connect/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/georgeglarson/rust-connect/compare/v0.8.3...v0.8.4
