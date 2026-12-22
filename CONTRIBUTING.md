@@ -61,6 +61,10 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+A test that needs something your machine does not have, such as `xclip` or
+Evolution Data Server, prints a line that starts with `skipped:` and counts as
+passed. CI has them all, runs the ones that need root, and fails on such a line.
+
 `cargo build --locked` deliberately omits `--all-features`. The crate carries
 a dev-dependency on itself with the `test-helpers` feature enabled, which
 unifies that feature into every `cargo test` build. A production-only compile

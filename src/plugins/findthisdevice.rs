@@ -957,6 +957,7 @@ mod tests {
     #[tokio::test]
     async fn test_ffplay_is_not_given_what_it_cannot_read() {
         if !which_exists("ffprobe") {
+            eprintln!("skipped: no ffprobe");
             return;
         }
         let dir = tempfile::tempdir().unwrap();

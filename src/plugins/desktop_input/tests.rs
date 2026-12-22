@@ -420,6 +420,7 @@ fn every_character_gets_a_key_on_x11() {
         .into_iter()
         .all(is_there)
     {
+        eprintln!("skipped: no Xvfb, xkbcomp, xmodmap or setxkbmap");
         return;
     }
     let mut server = Command::new("Xvfb")

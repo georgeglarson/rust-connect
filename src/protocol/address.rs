@@ -282,6 +282,7 @@ mod tests {
         );
         assert_eq!(own_of(&accepted).unwrap(), at(&format!("127.0.0.1:{port}")));
         if std::net::UdpSocket::bind((Ipv6Addr::LOCALHOST, 0)).is_err() {
+            eprintln!("skipped: no IPv6");
             return;
         }
         let (v6, accepted) = tokio::join!(

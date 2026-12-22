@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The setting that takes names and pictures from this computer's address book
+  finds those of Evolution and GNOME Contacts on Ubuntu, Debian and openSUSE Leap
+  too. Evolution Data Server 3.44 to 3.56 refused how they were asked for.
+
 ## [0.8.5] - 2026-12-21
 
 ### Fixed

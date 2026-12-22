@@ -200,6 +200,11 @@ fn split(content: &str) -> Vec<String> {
 
 const SERVER: &str = "org.gnome.evolution.dataserver";
 
+/// In its query language, and in the words that its LDAP books look for
+/// (e-book-backend-ldap.c). `#t` is shorter, but versions 3.44 to 3.56 at
+/// least refuse it.
+const EVERY_CONTACT: &str = r#"(contains "x-evolution-any-field" "")"#;
+
 /// The contacts in every address book that Evolution Data Server has
 /// turned on. No server, no contacts. One that does not answer, perhaps
 /// because it is on the internet, has what it had `last`.
@@ -308,8 +313,7 @@ async fn contacts_of(bus: &zbus::Connection, books: &str, uid: &str) -> zbus::Re
     let interface = format!("{SERVER}.AddressBook");
     let book = zbus::Proxy::new(bus, name, path, interface).await?;
     book.call_method("Open", &()).await?;
-    // All of them, in its query language.
-    book.call("GetContactList", &("#t",)).await
+    book.call("GetContactList", &(EVERY_CONTACT,)).await
 }
 
 #[cfg(test)]

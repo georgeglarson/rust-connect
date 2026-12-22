@@ -1227,8 +1227,8 @@ mod tests {
         std::fs::write(&path, "some-key").expect("write");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).expect("chmod");
         if std::fs::read_to_string(&path).is_ok() {
-            // Root ignores the permissions: the read would succeed and
-            // the test would prove nothing.
+            // The read would succeed and the test would prove nothing.
+            eprintln!("skipped: root ignores the permissions");
             return;
         }
 

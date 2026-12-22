@@ -28,9 +28,13 @@ jobs:
         # libdbus-1-dev is needed for zbus (MPRIS, notifications).
         # libxkbcommon-dev is linked at build time by the xkbcommon crate
         # (shareinputdevices M3 keysym/modifier lookup, raw FFI, no pkg-config).
-        # The last three are for tests against an X server without a screen,
-        # which pass without testing anything where they are missing.
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev gettext xvfb x11-xkb-utils x11-xserver-utils
+        # The second line is for tests against an X server without a screen,
+        # the desktop's address book and a sound file. They skip themselves
+        # where it is missing.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev pkg-config libdbus-1-dev libxkbcommon-dev gettext \
+            xvfb x11-xkb-utils x11-xserver-utils xclip evolution-data-server ffmpeg
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
@@ -48,7 +52,25 @@ jobs:
         run: cargo build --locked
 
       - name: Test
-        run: cargo test --all-features --locked
+        shell: bash
+        run: cargo test --all-features --locked -- --show-output 2>&1 | tee "$RUNNER_TEMP/tests.txt"
+
+      - name: Tests of a network that drops or changes
+        # In network namespaces of their own, which only root can make.
+        shell: bash
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
+        run: |
+          cargo test --all-features --locked --test fault_suite --test netns_discovery -- --show-output 2>&1 \
+            | tee "$RUNNER_TEMP/root-tests.txt"
+
+      - name: No test skipped itself
+        # One that does counts as passed. Those that need root ran above.
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          skipped=$({ grep -v 'not running as root' tests.txt; cat root-tests.txt; } | grep -iE '^skip(s|ped|ping)?\b|(—|:) skipping' || true)
+          [ -z "$skipped" ] || { echo "$skipped"; exit 1; }
 
       - name: Web page tests
         # Functions cut from src/api/ui/index.html, run under node's own

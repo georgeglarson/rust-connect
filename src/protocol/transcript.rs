@@ -175,6 +175,7 @@ mod tests {
         // The disabled-path guarantee only holds if the environment really
         // is unset; a recording environment can't exercise it.
         if std::env::var_os(TRANSCRIPT_DIR_ENV).is_some() {
+            eprintln!("skipped: {TRANSCRIPT_DIR_ENV} is set");
             return;
         }
         assert!(transcript_dir().is_none());

@@ -642,6 +642,7 @@ mod tests {
             .await
             .expect("bind");
         let Some(v6) = &service.socket_v6 else {
+            eprintln!("skipped: no IPv6");
             return;
         };
         for socket in [v6, &service.socket, v6] {
