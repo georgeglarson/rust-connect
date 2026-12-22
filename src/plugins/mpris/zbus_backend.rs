@@ -577,6 +577,24 @@ async fn watch_loop(
         }
     };
 
+    // Subscribe before reading the players already there, as upstream does
+    // (mpriscontrolplugin.cpp:40-46), so one that comes meanwhile is not
+    // missed. Only names under org.mpris.MediaPlayer2, as upstream's watcher:
+    // the stream is not read until the first look ends, and zbus stops
+    // reading the bus while a rule's queue is full, so every other program
+    // coming and going would stop the first look.
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .interface("org.freedesktop.DBus")
+        .member("NameOwnerChanged")
+        .arg0ns("org.mpris.MediaPlayer2")
+        .build();
+    let stream = match rule {
+        Ok(rule) => zbus::MessageStream::for_match_rule(rule, &conn, None).await,
+        Err(e) => Err(e),
+    };
+
     // Add players that already exist (mpriscontrolplugin.cpp:44-49).
     match dbus.list_names().await {
         Ok(names) => {
@@ -592,15 +610,19 @@ async fn watch_loop(
         }
     }
 
-    let mut stream = match dbus.receive_name_owner_changed().await {
+    // Without it, the players found above stay (as before the order changed).
+    let mut stream = match stream {
         Ok(s) => s,
         Err(e) => {
             warn!(error = %e, event = "mpris_watch_failed", "Cannot subscribe to NameOwnerChanged");
             return;
         }
     };
-
-    while let Some(signal) = stream.next().await {
+    while let Some(msg) = stream.next().await {
+        let Ok(msg) = msg else { continue };
+        let Some(signal) = zbus::fdo::NameOwnerChanged::from_message(msg) else {
+            continue;
+        };
         let Ok(args) = signal.args() else { continue };
         let service = args.name().as_str();
         if !service.starts_with(MPRIS_SERVICE_PREFIX) || is_ignored_service(service) {
