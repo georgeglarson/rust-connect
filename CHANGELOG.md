@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-27
+
 ### Security
 
 - Another program on this computer could cut the service off from the desktop
@@ -1002,7 +1004,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.7...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.8...HEAD
+[0.8.8]: https://github.com/georgeglarson/rust-connect/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/georgeglarson/rust-connect/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/georgeglarson/rust-connect/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/georgeglarson/rust-connect/compare/v0.8.4...v0.8.5
