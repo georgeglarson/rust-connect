@@ -202,39 +202,6 @@ pub struct PairResponse {
     pub status: &'static str,
 }
 
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-    #![allow(clippy::expect_used)]
-    use super::*;
-
-    #[test]
-    fn test_api_response_serialization() {
-        let resp = ApiResponse::ok(vec!["a", "b"]);
-        let json = serde_json::to_string(&resp).expect("Serialization of known types cannot fail");
-        assert!(json.contains("\"status\":\"ok\""));
-        assert!(json.contains("\"data\":[\"a\",\"b\"]"));
-        assert!(json.contains("\"timestamp\""));
-        assert!(json.contains("\"request_id\""));
-    }
-
-    #[test]
-    fn test_api_error_serialization() {
-        let err = ApiError::new(ErrorCode::DeviceNotFound, "not here".to_string());
-        let json = serde_json::to_string(&err).expect("Serialization of known types cannot fail");
-        assert!(json.contains("\"status\":\"error\""));
-        assert!(json.contains("\"code\":\"DEVICE_NOT_FOUND\""));
-        assert!(json.contains("\"message\":\"not here\""));
-    }
-
-    #[test]
-    fn test_metadata_has_unique_ids() {
-        let m1 = ResponseMetadata::new();
-        let m2 = ResponseMetadata::new();
-        assert_ne!(m1.request_id, m2.request_id);
-    }
-}
-
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 // A misspelt name is said, not a message sent without it.
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -324,4 +291,37 @@ pub struct ShareTextRequest {
 #[serde(rename_all = "camelCase")]
 pub struct ShareUrlRequest {
     pub url: String,
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::expect_used)]
+    use super::*;
+
+    #[test]
+    fn test_api_response_serialization() {
+        let resp = ApiResponse::ok(vec!["a", "b"]);
+        let json = serde_json::to_string(&resp).expect("Serialization of known types cannot fail");
+        assert!(json.contains("\"status\":\"ok\""));
+        assert!(json.contains("\"data\":[\"a\",\"b\"]"));
+        assert!(json.contains("\"timestamp\""));
+        assert!(json.contains("\"request_id\""));
+    }
+
+    #[test]
+    fn test_api_error_serialization() {
+        let err = ApiError::new(ErrorCode::DeviceNotFound, "not here".to_string());
+        let json = serde_json::to_string(&err).expect("Serialization of known types cannot fail");
+        assert!(json.contains("\"status\":\"error\""));
+        assert!(json.contains("\"code\":\"DEVICE_NOT_FOUND\""));
+        assert!(json.contains("\"message\":\"not here\""));
+    }
+
+    #[test]
+    fn test_metadata_has_unique_ids() {
+        let m1 = ResponseMetadata::new();
+        let m2 = ResponseMetadata::new();
+        assert_ne!(m1.request_id, m2.request_id);
+    }
 }
