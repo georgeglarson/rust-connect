@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Another program on this computer could cut the service off from the desktop
+  with one unusual D-Bus message (RUSTSEC-2026-0724, in the zbus library).
+  Programs made for KDE Connect could not reach it for a minute, and devices
+  got none of this computer's notifications until the service was started again.
+
 ## [0.8.7] - 2026-12-22
 
 ### Fixed
