@@ -20,20 +20,36 @@ pub(crate) async fn create_destination(path: &std::path::Path) -> Result<tokio::
         })
 }
 
+/// File systems take names of 255 bytes.
+const MAX_NAME_BYTES: usize = 255;
+
+/// The path itself, or with a number for a further copy. A name too long for
+/// the file system is cut before its extension.
 fn collision_candidate(path: &std::path::Path, copy: usize) -> std::path::PathBuf {
-    if copy == 0 {
+    let too_long = path
+        .file_name()
+        .is_some_and(|name| name.len() > MAX_NAME_BYTES);
+    if copy == 0 && !too_long {
         return path.to_path_buf();
     }
-    let stem = path
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .unwrap_or("shared_file");
-    let extension = path.extension().and_then(|value| value.to_str());
-    let filename = match extension {
-        Some(extension) => format!("{stem} ({copy}).{extension}"),
-        None => format!("{stem} ({copy})"),
+    let text = |value: Option<&std::ffi::OsStr>| value.and_then(|v| v.to_str()).map(str::to_owned);
+    let mut stem = text(path.file_stem()).unwrap_or_else(|| "shared_file".to_string());
+    let number = match copy {
+        0 => String::new(),
+        _ => format!(" ({copy})"),
     };
-    path.with_file_name(filename)
+    let mut ending = number.clone();
+    if let Some(extension) = text(path.extension()) {
+        ending.push('.');
+        ending.push_str(&extension);
+    }
+    // What is that long after the last dot is no extension.
+    if ending.len() > MAX_NAME_BYTES / 2 {
+        stem = text(path.file_name()).unwrap_or(stem);
+        ending = number;
+    }
+    stem.truncate(stem.floor_char_boundary(MAX_NAME_BYTES - ending.len()));
+    path.with_file_name(stem + &ending)
 }
 
 /// Create `desired_path` exclusively, falling back to `name (1)`, `name (2)`
@@ -113,6 +129,41 @@ mod tests {
         assert_eq!(selected, temp.path().join("report (1).pdf"));
         assert_eq!(tokio::fs::read(&desired).await.unwrap(), b"original");
         assert_eq!(tokio::fs::read(&selected).await.unwrap(), b"second");
+    }
+
+    /// Other systems count characters, not bytes: 200 Chinese ones are a good
+    /// name there and 600 bytes here.
+    #[tokio::test]
+    async fn test_a_name_too_long_for_the_file_system_is_cut() {
+        let temp = TempDir::new().expect("tempdir");
+        for (name, first, second) in [
+            (
+                format!("{}.pdf", "a".repeat(251)),
+                format!("{}.pdf", "a".repeat(251)),
+                format!("{} (1).pdf", "a".repeat(247)),
+            ),
+            (
+                format!("{}.pdf", "文".repeat(200)),
+                format!("{}.pdf", "文".repeat(83)),
+                format!("{} (1).pdf", "文".repeat(82)),
+            ),
+            (
+                "b".repeat(300),
+                "b".repeat(255),
+                format!("{} (1)", "b".repeat(251)),
+            ),
+            (
+                format!("文.{}", "d".repeat(253)),
+                format!("文.{}", "d".repeat(251)),
+                format!("文.{} (1)", "d".repeat(247)),
+            ),
+        ] {
+            let desired = temp.path().join(name);
+            for expected in [first, second] {
+                let (_, selected) = create_unique_destination(&desired).await.unwrap();
+                assert_eq!(selected, temp.path().join(expected));
+            }
+        }
     }
 
     // -- T5 (OpenProject #172): a create failure that is NOT a name

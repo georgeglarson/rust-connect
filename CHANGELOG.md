@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A file whose name is too long for this computer is received, with its name cut
+  before the extension. It was refused: always when the name was over 255 bytes,
+  and for a second file of the same name when it was just below that.
+
 ## [0.8.8] - 2026-12-27
 
 ### Security
