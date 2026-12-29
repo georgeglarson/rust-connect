@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A file whose name is too long for this computer is received under a shorter one,
+  which keeps the extension unless that is very long too. It was refused, and so
+  was a second file of a name that only just fitted.
+
 ## [0.8.8] - 2026-12-27
 
 ### Security
