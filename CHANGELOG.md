@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-30
+
 ### Security
 
 - Another program on this computer could make the service use a gigabyte of
@@ -1016,7 +1018,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.8...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.9...HEAD
+[0.8.9]: https://github.com/georgeglarson/rust-connect/compare/v0.8.8...v0.8.9
 [0.8.8]: https://github.com/georgeglarson/rust-connect/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/georgeglarson/rust-connect/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/georgeglarson/rust-connect/compare/v0.8.5...v0.8.6
