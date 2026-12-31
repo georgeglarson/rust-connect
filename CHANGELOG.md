@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Another program on this computer could make the service use a gigabyte of
+  memory or more with one D-Bus message, or cut it off from the desktop
+  (RUSTSEC-2026-0740, in the zbus library).
+
 ### Fixed
 
 - A file whose name is too long for this computer is received under a shorter one,
