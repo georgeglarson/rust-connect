@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.11] - 2027-01-01
+
 ### Fixed
 
 - On GNOME the first letter typed from a phone brought up the question whether to
@@ -1047,7 +1049,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.10...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.11...HEAD
+[0.8.11]: https://github.com/georgeglarson/rust-connect/compare/v0.8.10...v0.8.11
 [0.8.10]: https://github.com/georgeglarson/rust-connect/compare/v0.8.9...v0.8.10
 [0.8.9]: https://github.com/georgeglarson/rust-connect/compare/v0.8.8...v0.8.9
 [0.8.8]: https://github.com/georgeglarson/rust-connect/compare/v0.8.7...v0.8.8
