@@ -56,7 +56,7 @@ async fn find_portal(state: &AppState) -> bool {
     if cfg!(any(test, feature = "test-helpers")) || state.plugins.desktop_input.has_portal() {
         return true;
     }
-    let Ok(bus) = zbus::Connection::session().await else {
+    let Ok(bus) = super::desktop_login::portal_bus().await else {
         return false;
     };
     let token = state.settings.data_dir.join("input-permission");

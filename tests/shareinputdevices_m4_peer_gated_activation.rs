@@ -707,7 +707,9 @@ async fn capable_peer_connect_drives_v1_sequence() {
 
     // Boot path. Probes + stashes + spawns the gate; the fake
     // portal sees NO CreateSession yet.
-    h.plugin.enable_session_backend().await;
+    h.plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
     // Sanity: the boot path alone does not drive v1.
     let boot_calls = h.fake_state.lock().unwrap().calls.clone();
     assert!(
@@ -788,7 +790,9 @@ async fn last_capable_peer_disconnect_closes_and_reconnect_reactivates() {
     let _bus_lock = BUS.lock().await;
 
     let h = build_harness("/org/freedesktop/portal/desktop/session/peer_gate_off", 2).await;
-    h.plugin.enable_session_backend().await;
+    h.plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
 
     // First capable peer arrives and activates.
     let first = "peer-first";
@@ -917,7 +921,9 @@ async fn the_plugin_switch_gates_activation_and_a_change_makes_the_gate_look_aga
     // The default config: `shareinputdevices` is off for every device.
     let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
     h.cm.set_plugin_switches(switches.clone());
-    h.plugin.enable_session_backend().await;
+    h.plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
 
     let peer = "peer-switched";
     let settings_changed = |enabled: bool| {
@@ -1001,7 +1007,9 @@ async fn each_device_is_behind_its_own_edge() {
         .change("peer-right", |s| s.screen_edge = ScreenEdge::Right)
         .await
         .expect("set");
-    h.plugin.enable_session_backend().await;
+    h.plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
     let watched = |expected: &'static [&'static [u32]]| {
         let state = h.fake_state.clone();
         async move {
@@ -1092,7 +1100,9 @@ async fn the_pointer_comes_back_when_the_device_that_has_it_leaves() {
     const SESSION: &str = "/org/freedesktop/portal/desktop/session/peer_gate_leaves";
     let _bus_lock = BUS.lock().await;
     let h = build_harness(SESSION, 1).await;
-    h.plugin.enable_session_backend().await;
+    h.plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
     let until = |done: fn(&FakePortalState) -> bool| {
         let state = h.fake_state.clone();
         async move {
@@ -1202,7 +1212,9 @@ async fn an_edge_changed_while_the_session_starts_is_watched() {
     let _bus_lock = BUS.lock().await;
     let h = build_harness(SESSION, 1).await;
     h.fake_state.lock().unwrap().moves = Some((h.settings.clone(), "peer-moved", ScreenEdge::Top));
-    h.plugin.enable_session_backend().await;
+    h.plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
     make_capable_peer(&h.cm, "peer-moved").await;
     broadcast_connected(&h.broadcaster, "peer-moved");
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -1324,7 +1336,9 @@ async fn asking(session: &str) -> (Harness, Arc<PluginSwitches>) {
     let h = build_harness(session, 1).await;
     let switches = Arc::new(PluginSwitches::new(&PluginsConfig::default(), None));
     h.cm.set_plugin_switches(switches.clone());
-    h.plugin.enable_session_backend().await;
+    h.plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
     make_capable_peer(&h.cm, "peer").await;
     (h, switches)
 }

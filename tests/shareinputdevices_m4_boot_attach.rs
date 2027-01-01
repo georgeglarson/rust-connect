@@ -539,7 +539,9 @@ async fn capable_peer_connect_drives_full_v1_sequence() {
     // Boot path: probe + stash + spawn gate. The fake portal
     // sees NO CreateSession yet — that's the headline behavior
     // the fix introduces.
-    plugin.enable_session_backend().await;
+    plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
     assert!(
         state.lock().unwrap().calls.is_empty(),
         "boot path alone must not drive v1; saw calls: {:?}",
@@ -709,7 +711,9 @@ async fn activation_times_out_on_silent_eis_peer() {
     // impossible here. We time the boot-path call to pin that
     // it stays near-instant.
     let inner_start = Instant::now();
-    plugin.enable_session_backend().await;
+    plugin
+        .enable_session_backend(zbus::Connection::session().await.unwrap())
+        .await;
     let boot_elapsed = inner_start.elapsed();
     assert!(
         boot_elapsed < Duration::from_secs(2),
