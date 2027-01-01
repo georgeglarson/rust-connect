@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On GNOME the first letter typed from a phone brought up the question whether to
   allow remote interaction, although nothing needed it. Now it comes up only for
   characters that the layouts you switch between have on different keys.
+- A phone that connects tells which notifications it has, and they get no popup.
+  When a new one came, those of the same application popped up after all, and on
+  GNOME, which shows only a few at once, the new one could be missing.
 
 ## [0.8.10] - 2027-01-01
 
