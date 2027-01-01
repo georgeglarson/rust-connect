@@ -82,21 +82,17 @@ impl Layout {
             let count = keymap.num_layouts_for_key(raw.into()).max(1);
             number % count
         };
-        let mut keys = HashMap::from([
-            ('\n', KeyCode::KEY_ENTER),
-            ('\t', KeyCode::KEY_TAB),
-            (' ', KeyCode::KEY_SPACE),
-        ])
-        .into_iter()
-        .map(|(ch, code)| {
-            let key = Key {
-                code,
-                shift: false,
-                alt_gr: false,
-            };
-            (ch, key)
-        })
-        .collect::<HashMap<_, _>>();
+        let mut keys = HashMap::from([('\n', KeyCode::KEY_ENTER), ('\t', KeyCode::KEY_TAB)])
+            .into_iter()
+            .map(|(ch, code)| {
+                let key = Key {
+                    code,
+                    shift: false,
+                    alt_gr: false,
+                };
+                (ch, key)
+            })
+            .collect::<HashMap<_, _>>();
         let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
         let codes: Vec<u32> = codes.filter(|c| *c > EVDEV_OFFSET).collect();
         // A key that types it on its own comes before one that needs help,
@@ -128,6 +124,11 @@ impl Layout {
                 }
             }
         }
+        keys.entry(' ').or_insert(Key {
+            code: KeyCode::KEY_SPACE,
+            shift: false,
+            alt_gr: false,
+        });
         let used = codes
             .iter()
             .filter(|raw| keymap.num_layouts_for_key((**raw).into()) > 0);
@@ -350,6 +351,9 @@ mod tests {
         let two = named("ru,us");
         assert!(!two.is_sure_of('ф') && two.is_sure_of(' '));
         assert_eq!(two.key('ф'), key(K::KEY_A, ""));
+        // Khmer has another character there, and the space with Shift.
+        assert_eq!(named("kh").key(' '), key(K::KEY_SPACE, "shift"));
+        assert!(!named("us,kh").is_sure_of(' '));
         assert!(Layout::parse("nonsense", None).is_none());
     }
 
