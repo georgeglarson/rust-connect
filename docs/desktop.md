@@ -29,6 +29,14 @@ for media keys, the panel and the lock screen. `--share-players` and
 It needs a session D-Bus. Without one the phone sees an empty list of players,
 and the log says so.
 
+## Volume and sound
+
+The phone can change the volume of this computer, and a call can pause, lower or
+mute what plays here. Volume and muting need `pactl`, which comes in the package
+`pulseaudio-utils` and works with PipeWire as well. A fresh Ubuntu has it only
+with the `.deb`. After installing it yourself, start the service again:
+`systemctl --user restart rust-connect`.
+
 ## The phone as mouse and keyboard
 
 They reach the desktop through the compositor where it allows that (sway and its

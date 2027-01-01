@@ -322,8 +322,9 @@ sudo dnf install fuse-sshfs fuse3
 sudo pacman -S sshfs fuse3
 ```
 
-After installing, log out and back in (FUSE needs the `fuse` group on
-the user), then check:
+The `.deb` recommends both, so `apt install` brings them unless it was told to
+leave recommended packages out. Nothing has to be restarted after installing
+them. To check:
 
 ```bash
 which sshfs fusermount3          # both must be found

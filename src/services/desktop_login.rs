@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::io::{ErrorKind, Result};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -55,8 +56,9 @@ fn is_no_unit(error: &zbus::Error) -> bool {
 /// How often to see whether this program is part of the desktop.
 const CHECK: Duration = Duration::from_secs(60);
 
-/// How long to leave systemd or the bus alone after a failure.
-const PAUSE: Duration = Duration::from_secs(60);
+/// How long to leave systemd or the bus alone after a failure. GNOME ends the
+/// bus at logout, and the next login can be seconds away.
+const PAUSE: Duration = Duration::from_secs(5);
 
 /// Called from the production entry point only: a test must not restart the
 /// service of whoever runs it.
@@ -65,12 +67,14 @@ pub(crate) fn watch(state: &Arc<AppState>) {
         return;
     };
     let ours = Screen::of(&runtime, |name| std::env::var(name).ok());
+    let ended = Arc::<AtomicBool>::default();
     let login = move || {
-        let (ours, runtime) = (ours.clone(), runtime.clone());
+        let (ours, ended, runtime) = (ours.clone(), ended.clone(), runtime.clone());
         async move {
             Ok::<_, zbus::Error>(Login {
                 bus: zbus::Connection::session().await?,
                 ours,
+                ended,
                 runtime,
                 look: LOOK,
                 quiet: QUIET,
@@ -146,6 +150,9 @@ struct Login {
     bus: zbus::Connection,
     /// The screen this program was told of.
     ours: Option<Screen>,
+    /// Whether that one has ended. Kept for the next try: the screen of the
+    /// next desktop can have the same name.
+    ended: Arc<AtomicBool>,
     runtime: PathBuf,
     look: Duration,
     quiet: Duration,
@@ -163,7 +170,7 @@ impl Login {
             );
             return Ok(());
         }
-        if let Some(screen) = &self.ours {
+        if let Some(screen) = self.own_screen() {
             // One that is closing lets go of its programs first, and takes new
             // ones until its screen is gone as well. The second ends with that.
             for _ in 0..2 {
@@ -175,6 +182,7 @@ impl Login {
                 while connection.read(&mut said).await.is_ok_and(|n| n > 0) {}
                 info!(event = "desktop_gone", "The desktop has ended");
             }
+            self.ended.store(true, Ordering::Relaxed);
         }
         let screen = self.next_screen().await?;
         info!(
@@ -192,6 +200,12 @@ impl Login {
             self.forget_note();
         }
         asked.map(drop)
+    }
+
+    /// The screen this program was told of, until that desktop has ended.
+    fn own_screen(&self) -> Option<&Screen> {
+        let ended = self.ended.load(Ordering::Relaxed);
+        self.ours.as_ref().filter(|_| !ended)
     }
 
     /// The service that this program is the main process of. Started by hand
@@ -284,7 +298,7 @@ impl Login {
         let Some(there) = self.told().await? else {
             return Ok(false);
         };
-        if let Some(ours) = &self.ours {
+        if let Some(ours) = self.own_screen() {
             if ours.connect().await.is_ok() {
                 return Ok(false);
             }
@@ -438,6 +452,7 @@ mod tests {
             Login {
                 bus,
                 ours: ours.map(|name| Screen::Wayland(runtime.join(name))),
+                ended: Arc::default(),
                 runtime,
                 look: Duration::from_millis(5),
                 quiet,
@@ -588,6 +603,39 @@ mod tests {
         assert!(!is_missed(Some("wayland-1")).await);
         let _own = s.compositor("wayland-0");
         assert!(!is_missed(Some("wayland-0")).await, "it was given another");
+    }
+
+    /// GNOME ends the session bus with the desktop, also where the user's
+    /// systemd goes on. The next desktop's screen has the same name.
+    #[tokio::test]
+    async fn the_next_desktop_is_not_taken_for_its_own_where_the_bus_went_as_well() {
+        let s = Setup::new(std::process::id()).await;
+        let screen = s.compositor("wayland-0");
+        s.says("wayland-0");
+        let bus = s.desktop.connect().await;
+        let before = s.login(Some("wayland-0"), bus.clone(), NEVER);
+        let ended_before = before.ended.clone();
+        let follows = tokio::spawn(before.follow());
+        let (connection, _) = tokio::task::spawn_blocking(move || screen.accept().unwrap())
+            .await
+            .unwrap();
+        std::fs::remove_file(s.runtime.path().join("wayland-0")).unwrap();
+        drop(connection);
+        s.looks_on().await;
+        bus.close().await.unwrap();
+        until(|| follows.is_finished()).await;
+        assert!(follows.await.unwrap().is_err(), "the bus has gone");
+
+        let _screen = s.compositor("wayland-0");
+        s.session_becomes("active").await;
+        let again = |bus| Login {
+            ended: ended_before.clone(),
+            ..s.login(Some("wayland-0"), bus, NEVER)
+        };
+        let checks = again(s.desktop.connect().await);
+        assert!(checks.is_missed().await.unwrap(), "its own has gone");
+        ended(tokio::spawn(again(s.desktop.connect().await).follow())).await;
+        assert_eq!(s.restarts(), 1);
     }
 
     /// It takes a moment to become part of one.
