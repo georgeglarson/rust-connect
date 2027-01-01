@@ -106,7 +106,7 @@ pub(crate) fn watch(state: &Arc<AppState>, _loaded: &crate::bootstrap::Loaded) {
     tokio::spawn(async move {
         tokio::select! {
             () = state.shutdown.cancelled() => {}
-            () = keep(&state, zbus::Connection::session, AGAIN) => {}
+            () = keep(&state, portal::session_bus, AGAIN) => {}
         }
     });
 }

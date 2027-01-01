@@ -281,12 +281,13 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // version < 1 / lacks keyboard+pointer capabilities. When the
     // probe gate fails, is_backend_available() returns false and the
     // plugin's outgoing capability stays un-advertised to peers —
-    // capability honesty is the contract.
-    state
-        .plugins
-        .shareinputdevices
-        .enable_session_backend()
-        .await;
+    // capability honesty is the contract. The portal can take minutes to
+    // answer while the desktop starts, so nothing here waits for it.
+    let input = state.plugins.shareinputdevices.clone();
+    tokio::spawn(async move {
+        let bus = crate::utils::portal::session_bus().await;
+        input.enable_session_backend(bus).await;
+    });
 
     // Same gate for the desktop that starts after this program.
     crate::services::desktop_login::watch(&state);

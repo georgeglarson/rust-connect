@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another login such as ssh still open.
 - After installing `sshfs` because browsing a phone's files asked for it, it was
   still said to be missing until the service was started again.
+- After a restart and login on GNOME, commands, the web page and devices could
+  not reach the service for up to about two minutes, and file dialogs of other
+  programs could be late as well. It asked the desktop for something before the
+  desktop was there, and waited for the answer.
 
 ## [0.8.9] - 2026-12-30
 

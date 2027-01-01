@@ -792,7 +792,7 @@ impl ShareInputDevicesPlugin {
     /// screensaver_inhibit.rs::enable_session_backend /
     /// pausemusic.rs / mpris). The flow:
     ///
-    /// 1. Connect to the session D-Bus.
+    /// 1. Take the connection to the session D-Bus, if there is one.
     /// 2. Probe `org.freedesktop.portal.InputCapture` (interface
     ///    present + `SupportedCapabilities` has keyboard|pointer +
     ///    `version` >= 1).
@@ -819,14 +819,14 @@ impl ShareInputDevicesPlugin {
     /// `backend_available` flip, no capability advertisement); the
     /// plugin never panics or fails daemon boot on a portal-side
     /// error.
-    pub async fn enable_session_backend(&self) {
-        let conn = match zbus::Connection::session().await {
+    pub async fn enable_session_backend(&self, bus: zbus::Result<zbus::Connection>) {
+        let conn = match bus {
             Ok(c) => c,
             Err(e) => {
-                warn!(
+                info!(
                     error = %e,
                     event = "shareinputdevices_session_bus_unavailable",
-                    "Cannot connect to session D-Bus; shareinputdevices plugin stays inert"
+                    "No desktop to ask for its input; shareinputdevices plugin stays inert"
                 );
                 return;
             }
