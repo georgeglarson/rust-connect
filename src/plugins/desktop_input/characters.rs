@@ -92,11 +92,12 @@ impl Characters {
     }
 
     /// GNOME puts one of its own behind the layouts of the user, for the
-    /// shortcuts of menus, and types with it never. With only one chosen, or
-    /// none for that of the system, the first is the one in use.
+    /// shortcuts of menus, and types with it never. With only one chosen,
+    /// the first is the one in use. With none they are those of the system,
+    /// which may be several.
     fn has_chosen_one(&self) -> bool {
         let says = self.chosen.as_ref().and_then(|chosen| chosen());
-        says.is_some_and(|says| says.contains('[') && says.matches("('").count() < 2)
+        says.is_some_and(|says| says.matches("('").count() == 1)
     }
 
     /// The key, and whether that is sure to be it. `active` says which of

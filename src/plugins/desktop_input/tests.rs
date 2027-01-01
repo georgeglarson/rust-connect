@@ -417,12 +417,14 @@ fn what_several_layouts_agree_on_is_sure() {
     assert_eq!(find("de,us", None, 'a'), (KeyCode::KEY_A, true));
     assert_eq!(find("de,us", None, 'z'), (KeyCode::KEY_Y, false));
     // A German, with GNOME's own behind it.
-    for one in ["[('xkb', 'de')]", "@a(ss) []"] {
-        assert_eq!(find("de,us", Some(one), 'z'), (KeyCode::KEY_Y, true));
-    }
+    let one = "[('xkb', 'de')]";
+    assert_eq!(find("de,us", Some(one), 'z'), (KeyCode::KEY_Y, true));
     let two = "[('xkb', 'de'), ('xkb', 'us')]";
     assert_eq!(find("de,us,us", Some(two), 'z'), (KeyCode::KEY_Y, false));
-    assert_eq!(find("de,us", Some(""), 'z'), (KeyCode::KEY_Y, false));
+    // None chosen: those of the system, which may be several.
+    for unknown in ["", "@a(ss) []"] {
+        assert_eq!(find("de,us", Some(unknown), 'z'), (KeyCode::KEY_Y, false));
+    }
 }
 
 fn nobody() -> Characters {
