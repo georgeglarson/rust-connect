@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.10] - 2027-01-01
+
 ### Changed
 
 - The `.deb` recommends `sshfs`, for the files of a phone, and
@@ -1036,7 +1038,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.9...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.10...HEAD
+[0.8.10]: https://github.com/georgeglarson/rust-connect/compare/v0.8.9...v0.8.10
 [0.8.9]: https://github.com/georgeglarson/rust-connect/compare/v0.8.8...v0.8.9
 [0.8.8]: https://github.com/georgeglarson/rust-connect/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/georgeglarson/rust-connect/compare/v0.8.6...v0.8.7
