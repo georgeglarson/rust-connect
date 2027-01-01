@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The `.deb` recommends `sshfs`, for the files of a phone, and
+  `pulseaudio-utils`, for the volume. A fresh Ubuntu has neither.
+
+### Fixed
+
+- After logging out of GNOME and in again, text copied on this computer no longer
+  reached devices, and `status` said that all was well. It happened where the
+  user's services go on without a desktop: with `loginctl enable-linger`, or
+  another login such as ssh still open.
+- After installing `sshfs` because browsing a phone's files asked for it, it was
+  still said to be missing until the service was started again.
+
 ## [0.8.9] - 2026-12-30
 
 ### Security

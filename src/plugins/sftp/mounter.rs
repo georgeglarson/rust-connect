@@ -300,8 +300,8 @@ pub fn build_sshfs_args(req: &MountRequest) -> Vec<OsString> {
     ]
 }
 
-/// The mounter holds no state of its own beyond its command runner and
-/// the sshfs binary path. Mount state (current mount per device) lives
+/// The mounter holds no state of its own beyond its command runner. It looks
+/// for the programs each time, as they may be installed meanwhile. Mount state (current mount per device) lives
 /// in the plugin — the mounter is stateless on purpose.
 ///
 /// The runner is stored as an `Arc<dyn CommandRunner>` — production gets
@@ -310,49 +310,38 @@ pub fn build_sshfs_args(req: &MountRequest) -> Vec<OsString> {
 /// `Box<T>`/`Arc<T>` that were easy to trip over.
 pub struct Mounter {
     runner: std::sync::Arc<dyn CommandRunner>,
-    sshfs_path: Option<PathBuf>,
-    /// First fusermount3 found; falls back to fusermount when absent.
-    fusermount_path: Option<PathBuf>,
-    fusermount3_path: Option<PathBuf>,
 }
 
 impl Mounter {
     pub fn new(runner: std::sync::Arc<dyn CommandRunner>) -> Self {
-        let sshfs_path = runner.which("sshfs");
-        let fusermount3_path = runner.which("fusermount3");
-        let fusermount_path = runner.which("fusermount");
-        Self {
-            runner,
-            sshfs_path,
-            fusermount3_path,
-            fusermount_path,
-        }
+        Self { runner }
+    }
+
+    fn sshfs(&self) -> Option<PathBuf> {
+        self.runner.which("sshfs")
+    }
+
+    /// fusermount3, or fusermount where that is absent.
+    fn fusermount(&self) -> Option<PathBuf> {
+        ["fusermount3", "fusermount"]
+            .iter()
+            .find_map(|name| self.runner.which(name))
     }
 
     /// Backend-availability gate. Both sshfs and at least one fusermount
     /// must be present. `is_backend_available()` on the plugin asks this.
     pub fn is_available(&self) -> bool {
-        self.runner.can_run()
-            && self.sshfs_path.is_some()
-            && (self.fusermount3_path.is_some() || self.fusermount_path.is_some())
-    }
-
-    /// sshfs path if discovered, for diagnostics / tests.
-    pub fn sshfs_path(&self) -> Option<&Path> {
-        self.sshfs_path.as_deref()
+        self.runner.can_run() && self.sshfs().is_some() && self.fusermount().is_some()
     }
 
     /// Try to mount. The mounter creates the mount point directory if
     /// absent. Returns `Mounted` only when sshfs exits 0 and the mount
     /// is listed by the kernel; otherwise `Failed` with a short message.
     pub fn mount(&self, req: &MountRequest, password: &str) -> Result<MountOutcome> {
-        let sshfs = self
-            .sshfs_path
-            .as_deref()
-            .ok_or_else(|| Error::PluginError {
-                plugin: "sftp".to_string(),
-                message: "sshfs binary not found on PATH".to_string(),
-            })?;
+        let sshfs = self.sshfs().ok_or_else(|| Error::PluginError {
+            plugin: "sftp".to_string(),
+            message: "sshfs binary not found on PATH".to_string(),
+        })?;
 
         if let Err(e) = std::fs::create_dir_all(&req.mount_point) {
             return Ok(MountOutcome::Failed(format!(
@@ -363,7 +352,7 @@ impl Mounter {
         }
 
         let args = build_sshfs_args(req);
-        let output = self.runner.run_with_stdin(sshfs, &args, Some(password))?;
+        let output = self.runner.run_with_stdin(&sshfs, &args, Some(password))?;
         if output.status != 0 {
             // stderr first; sshfs occasionally reports on stdout only.
             // Both streams are password-free (the password travels on
@@ -421,20 +410,16 @@ impl Mounter {
     }
 
     fn release(&self, mount_point: &Path, flag: &str) -> Result<UnmountOutcome> {
-        let program = self
-            .fusermount3_path
-            .as_deref()
-            .or(self.fusermount_path.as_deref())
-            .ok_or_else(|| Error::PluginError {
-                plugin: "sftp".to_string(),
-                message: "fusermount / fusermount3 not found on PATH".to_string(),
-            })?;
+        let program = self.fusermount().ok_or_else(|| Error::PluginError {
+            plugin: "sftp".to_string(),
+            message: "fusermount / fusermount3 not found on PATH".to_string(),
+        })?;
 
         let args = [
             OsString::from(flag),
             OsString::from(mount_point.as_os_str()),
         ];
-        let output = self.runner.run_with_stdin(program, &args, None)?;
+        let output = self.runner.run_with_stdin(&program, &args, None)?;
         if output.status == 0 {
             Ok(UnmountOutcome::Unmounted)
         } else {
@@ -816,6 +801,31 @@ mod tests {
         // The legacy binary was the one that ran.
         let argv_text = std::fs::read_to_string(&um_log).expect("read um log");
         assert!(argv_text.contains("fusermount\n") || argv_text.ends_with("fusermount"));
+    }
+
+    /// The user installs them when told that they are missing.
+    #[test]
+    fn programs_installed_later_are_found() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let runner = SingleDirRunner {
+            dir: dir.path().to_path_buf(),
+        };
+        let mounter = Mounter::new(std::sync::Arc::new(runner));
+        assert!(!mounter.is_available());
+        write_fake_sshfs(dir.path(), &dir.path().join("sshfs.argv"));
+        assert!(!mounter.is_available(), "one of the two");
+        let um_log = dir.path().join("fusermount3.argv");
+        write_fake_fusermount(dir.path(), &um_log, "fusermount3");
+        assert!(mounter.is_available());
+
+        let req = MountRequest {
+            mount_point: dir.path().join("mnt"),
+            ..make_request()
+        };
+        let mounted = mounter.mount(&req, "secret").expect("mount call");
+        assert_eq!(mounted, MountOutcome::Mounted);
+        let unmounted = mounter.unmount(&req.mount_point).expect("unmount call");
+        assert_eq!(unmounted, UnmountOutcome::Unmounted);
     }
 
     #[test]
