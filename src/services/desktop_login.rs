@@ -75,6 +75,27 @@ pub(crate) async fn portal_bus() -> zbus::Result<zbus::Connection> {
     with_portal(zbus::Connection::session().await?, ours).await
 }
 
+/// [`portal_bus`], as soon as there is one. Not every desktop tells systemd of
+/// its screen, and a program started by hand is not started anew.
+pub(crate) async fn portal_bus_once_there() -> zbus::Connection {
+    once_there(CHECK, portal_bus).await
+}
+
+async fn once_there<F>(again: Duration, bus: impl Fn() -> F) -> zbus::Connection
+where
+    F: std::future::Future<Output = zbus::Result<zbus::Connection>>,
+{
+    loop {
+        match bus().await {
+            Ok(bus) => return bus,
+            Err(e) => {
+                debug!(error = %e, event = "no_portal_yet", "Nothing to ask the desktop portal yet");
+            }
+        }
+        tokio::time::sleep(again).await;
+    }
+}
+
 async fn with_portal(
     bus: zbus::Connection,
     ours: Option<Screen>,
@@ -728,6 +749,24 @@ mod tests {
         s.desktop.server().request_name(PORTAL).await.unwrap();
         assert!(may_ask(None).await, "it runs already");
         assert!(may_ask(Some("wayland-0")).await);
+    }
+
+    #[tokio::test]
+    async fn a_portal_that_comes_later_is_found() {
+        let s = Arc::new(Setup::new(std::process::id()).await);
+        let tries = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let tried = || tries.load(std::sync::atomic::Ordering::Relaxed);
+        let (setup, count) = (s.clone(), tries.clone());
+        let found = tokio::spawn(once_there(Duration::from_millis(5), move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let setup = setup.clone();
+            async move { with_portal(setup.desktop.connect().await, None).await }
+        }));
+        until(|| tried() > 3).await;
+        assert!(!found.is_finished());
+        s.desktop.server().request_name(PORTAL).await.unwrap();
+        until(|| found.is_finished()).await;
+        let _bus = found.await.unwrap();
     }
 
     /// It takes a moment to become part of one.

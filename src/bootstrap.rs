@@ -284,9 +284,14 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // capability honesty is the contract. The portal can take minutes to
     // answer while the desktop starts, so nothing here waits for it.
     let input = state.plugins.shareinputdevices.clone();
+    let shutdown = state.shutdown.clone();
     tokio::spawn(async move {
-        let bus = crate::services::desktop_login::portal_bus().await;
-        input.enable_session_backend(bus).await;
+        tokio::select! {
+            () = shutdown.cancelled() => {}
+            bus = crate::services::desktop_login::portal_bus_once_there() => {
+                input.enable_session_backend(bus).await;
+            }
+        }
     });
 
     // Same gate for the desktop that starts after this program.
