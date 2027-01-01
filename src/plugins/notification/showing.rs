@@ -112,7 +112,7 @@ impl Showing {
             );
         }
         if silent && action == DesktopAction::Post && !id.is_empty() {
-            shown.record_seen(device_id, id, signature);
+            shown.record_seen(device_id, id, signature, &self.gone);
         }
         let wanted = should_show(self.desktop.is_wanted, action, silent);
         if wanted && !silent && outdated.is_none() {

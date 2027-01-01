@@ -16,6 +16,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
@@ -57,7 +58,7 @@ pub(super) const MAX_REMEMBERED_ID_LEN: usize = 1024;
 pub(super) struct DedupeEntry {
     /// Hash of (app_name, title, text).
     ///
-    /// When `replaces_id != 0` or `restored` is true, this is the
+    /// When `replaces_id != 0`, or `restored` or `seen` is true, this is the
     /// content the user has seen. Otherwise it is the content last
     /// tried, and it suppresses nothing: nobody has seen it.
     ///
@@ -67,10 +68,12 @@ pub(super) struct DedupeEntry {
     /// The notification server's id for our post (0 = not yet shown: the
     /// freedesktop spec treats replaces_id 0 as "new notification").
     pub(super) replaces_id: u32,
-    /// Seen, but no popup of ours is known to be there: we showed it before
-    /// a restart, or its popup is gone, or the phone had it already
-    /// (`record_seen`). The same again must not pop up.
+    /// We showed it, but no popup is known to be there: it was before a
+    /// restart, or the popup is gone. The same again must not pop up.
     pub(super) restored: bool,
+    /// The phone had it already (`record_seen`). Forgotten when it leaves:
+    /// back again, it says anew what it has, and not what was cleared.
+    pub(super) seen: bool,
     /// The popup's buttons (`popup::buttons_signature`), if it is known
     /// which it has.
     pub(super) buttons: Option<u64>,
@@ -206,6 +209,7 @@ impl ShownMemory {
             entry.signature = signature;
             entry.replaces_id = if current { replaces_id } else { 0 };
             entry.restored = !current;
+            entry.seen = false;
         }
     }
 
@@ -255,8 +259,8 @@ impl ShownMemory {
     /// and track it.
     ///
     /// An entry's `signature` describes what the user has seen when
-    /// `replaces_id != 0` or `restored` is true. Otherwise it is the
-    /// content last tried, and it suppresses nothing.
+    /// `replaces_id != 0`, or `restored` or `seen` is true. Otherwise it is
+    /// the content last tried, and it suppresses nothing.
     ///
     /// `track()` never changes an existing entry's signature;
     /// `record_shown_since` does, after a post or a replace succeeds, and
@@ -265,7 +269,7 @@ impl ShownMemory {
     ///
     /// Only what was seen is suppressed. An identical re-send
     /// suppresses when the earlier post actually appeared (the server gave
-    /// us an id) or when the entry is marked `restored`; a
+    /// us an id) or when the entry is marked `restored` or `seen`; a
     /// tracked-but-never-shown entry posts again, so a failed post is
     /// retried instead of silently swallowed. Changed content replaces the
     /// popup we have — and posts a new one when we have none.
@@ -290,7 +294,7 @@ impl ShownMemory {
             return action_for(
                 known.signature,
                 known.replaces_id,
-                known.restored,
+                known.restored || known.seen,
                 signature,
             );
         }
@@ -325,9 +329,15 @@ impl ShownMemory {
     /// The phone had this one already and says so without a sound: it gets no
     /// popup now, nor when it is sent again with the same words. Phones do
     /// that when something else of the same application arrives.
-    pub(super) fn record_seen(&self, device_id: &str, id: &str, signature: u64) {
+    ///
+    /// `gone` is set before one that was taken back is forgotten, which takes
+    /// the lock this has: what is there then may be the next one.
+    pub(super) fn record_seen(&self, device_id: &str, id: &str, signature: u64, gone: &AtomicBool) {
         let key = (device_id.to_string(), id.to_string());
         let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        if gone.load(Ordering::SeqCst) {
+            return;
+        }
         let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
         // Its popup may be on screen still, with the words we have.
         if pending.contains_key(&key) {
@@ -335,7 +345,7 @@ impl ShownMemory {
         }
         if let Some(entry) = live.get_mut(&key).filter(|entry| entry.replaces_id == 0) {
             entry.signature = signature;
-            entry.restored = true;
+            (entry.seen, entry.restored) = (true, false);
         }
     }
 
@@ -758,9 +768,9 @@ impl ShownMemory {
 /// suppress: a server id, or an entry restored from the saved file.
 /// Other content replaces the popup we have, and posts a new one when we
 /// have none.
-fn action_for(on_screen: u64, replaces_id: u32, restored: bool, signature: u64) -> DesktopAction {
-    if on_screen == signature {
-        return if replaces_id != 0 || restored {
+fn action_for(known: u64, replaces_id: u32, was_seen: bool, signature: u64) -> DesktopAction {
+    if known == signature {
+        return if replaces_id != 0 || was_seen {
             DesktopAction::Suppress
         } else {
             DesktopAction::Post
@@ -779,6 +789,7 @@ fn fresh_entry(signature: u64) -> DedupeEntry {
         signature,
         replaces_id: 0,
         restored: false,
+        seen: false,
         buttons: None,
     }
 }
@@ -790,6 +801,7 @@ fn live_entry_of(shadow_entry: &ShadowEntry) -> DedupeEntry {
         signature: shadow_entry.signature,
         replaces_id: shadow_entry.replaces_id,
         restored: shadow_entry.restored,
+        seen: false,
         buttons: shadow_entry.buttons,
     }
 }
@@ -1194,6 +1206,17 @@ mod tests {
         assert_eq!(after.take(DEV, "n1"), Some(0));
     }
 
+    /// It was taken back while it waited for its turn, and there is another.
+    #[test]
+    fn one_that_is_gone_says_nothing_about_the_next() {
+        let memory = ShownMemory::new();
+        assert_eq!(memory.track(DEV, "n1", sig("a")), DesktopAction::Post);
+        memory.record_seen(DEV, "n1", sig("a"), &AtomicBool::new(true));
+        assert_eq!(memory.track(DEV, "n1", sig("a")), DesktopAction::Post);
+        memory.record_seen(DEV, "n1", sig("a"), &AtomicBool::new(false));
+        assert_eq!(memory.track(DEV, "n1", sig("a")), DesktopAction::Suppress);
+    }
+
     /// Whose popup it is turns out later: until then a silent one changes
     /// nothing, or the popup would keep the old words.
     #[test]
@@ -1203,7 +1226,7 @@ mod tests {
         assert_eq!(memory.track(DEV, "n1", sig("a")), DesktopAction::Post);
         memory.record_shown(DEV, "n1", 7, sig("a"));
         memory.suspend_popups();
-        memory.record_seen(DEV, "n1", sig("b"));
+        memory.record_seen(DEV, "n1", sig("b"), &AtomicBool::new(false));
         memory.verify_server(Some("guid :1.20"));
         assert_eq!(memory.track(DEV, "n1", sig("b")), DesktopAction::Replace(7));
     }

@@ -660,6 +660,22 @@ mod tests {
         assert_eq!(s.desktop.count(), 3);
     }
 
+    /// A timer that was cleared while the phone was away, and runs out again.
+    #[tokio::test]
+    async fn what_the_phone_had_counts_only_until_it_leaves() {
+        let s = Setup::new(&[], true).await;
+        let says = |silent: bool| {
+            serde_json::json!({
+                "id": "timer", "appName": "Clock", "title": "Time is up", "text": "",
+                "silent": silent,
+            })
+        };
+        s.arrives(says(true)).await;
+        s.plugin.shown.on_disconnected(PHONE);
+        s.arrives(says(false)).await;
+        assert_eq!(s.desktop.count(), 1);
+    }
+
     #[tokio::test]
     async fn what_is_set_for_notifications_is_for_those_of_the_phone() {
         use crate::config::alerts::{Alert, Alerts};
