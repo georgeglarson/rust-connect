@@ -111,6 +111,9 @@ impl Showing {
                 "Identical re-send suppressed (already posted)"
             );
         }
+        if silent && action == DesktopAction::Post && !id.is_empty() {
+            shown.record_seen(device_id, id, signature);
+        }
         let wanted = should_show(self.desktop.is_wanted, action, silent);
         if wanted && !silent && outdated.is_none() {
             popups.sound(device_id, Occasion::Notification).await;

@@ -606,7 +606,7 @@ mod tests {
                 "id": CHAT, "appName": "Clock", "title": "Timer", "text": text, "silent": silent,
             })
         };
-        s.arrives(says("3", true)).await;
+        s.arrives(says("4", true)).await;
         assert_eq!(s.desktop.count(), 0);
         s.arrives(says("3", false)).await;
         s.arrives(says("2", true)).await;
@@ -619,10 +619,45 @@ mod tests {
         s.desktop.expire(1).await;
         until(|| s.plugin.shown.find_popup(1).is_none()).await;
         s.arrives(says("1", true)).await;
-        s.arrives(says("2", false)).await;
-        assert_eq!(s.desktop.count(), 2, "it is gone, and 2 was seen");
+        s.arrives(says("1", false)).await;
+        assert_eq!(s.desktop.count(), 2, "it is gone, and 1 was seen");
         s.arrives(says("0", false)).await;
         assert_eq!(s.desktop.popup(3).await.replaces, 0);
+    }
+
+    /// A phone sends all of a messaging app's notifications again with a new
+    /// one. GNOME shows only the first few of many, so the new one was not
+    /// among them.
+    #[tokio::test]
+    async fn what_the_phone_had_already_gets_no_popup_when_it_is_sent_again() {
+        let s = Setup::new(&[], true).await;
+        let says = |id: &str, text: &str, silent: bool| {
+            serde_json::json!({
+                "id": id, "appName": "Messages", "title": "Ada", "text": text, "silent": silent,
+            })
+        };
+        s.arrives(says("old", "hello", true)).await;
+        s.arrives(says("old", "hello", false)).await;
+        assert_eq!(s.desktop.count(), 0, "the phone had it already");
+        s.arrives(says("new", "hello", false)).await;
+        assert_eq!(s.desktop.count(), 1, "another one is news");
+        s.arrives(says("old", "hello, again", false)).await;
+        assert_eq!(s.desktop.count(), 2, "and so is another text in it");
+
+        // More came while it was away; the list says so without a sound.
+        s.desktop.expire(2).await;
+        until(|| s.plugin.shown.find_popup(2).is_none()).await;
+        s.arrives(says("old", "hello, again and again", true)).await;
+        s.arrives(says("old", "hello, again and again", false))
+            .await;
+        assert_eq!(s.desktop.count(), 2);
+
+        // Gone from the phone and back, it is a new one.
+        s.arrives(serde_json::json!({ "id": "old", "isCancel": true }))
+            .await;
+        s.arrives(says("old", "hello, again and again", false))
+            .await;
+        assert_eq!(s.desktop.count(), 3);
     }
 
     #[tokio::test]

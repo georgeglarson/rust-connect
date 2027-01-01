@@ -58,19 +58,18 @@ pub(super) struct DedupeEntry {
     /// Hash of (app_name, title, text).
     ///
     /// When `replaces_id != 0` or `restored` is true, this is the
-    /// content that is ON SCREEN. Otherwise it is the content last
-    /// tried, and it suppresses nothing: there is no popup on screen to
-    /// suppress.
+    /// content the user has seen. Otherwise it is the content last
+    /// tried, and it suppresses nothing: nobody has seen it.
     ///
-    /// `track()` never changes it; only `record_shown_since` does, and only
-    /// after a post or a replace succeeded.
+    /// `track()` never changes it; `record_shown_since` does after a post or
+    /// a replace succeeded, and `record_seen`.
     pub(super) signature: u64,
     /// The notification server's id for our post (0 = not yet shown: the
     /// freedesktop spec treats replaces_id 0 as "new notification").
     pub(super) replaces_id: u32,
-    /// The entry was restored from the saved file rather than posted by
-    /// this run: we showed it before a restart, so an identical re-send
-    /// must not pop up again.
+    /// Seen, but no popup of ours is known to be there: we showed it before
+    /// a restart, or its popup is gone, or the phone had it already
+    /// (`record_seen`). The same again must not pop up.
     pub(super) restored: bool,
     /// The popup's buttons (`popup::buttons_signature`), if it is known
     /// which it has.
@@ -255,19 +254,18 @@ impl ShownMemory {
     /// Decide the desktop action for an incoming (non-cancel) notification
     /// and track it.
     ///
-    /// An entry's `signature` describes what is ON SCREEN when
+    /// An entry's `signature` describes what the user has seen when
     /// `replaces_id != 0` or `restored` is true. Otherwise it is the
-    /// content last tried, and it suppresses nothing: there is no popup
-    /// on screen to suppress.
+    /// content last tried, and it suppresses nothing.
     ///
-    /// `track()` never changes an existing entry's signature; only
-    /// `record_shown_since` does, after a post or a replace succeeds. A
-    /// replace that failed therefore leaves the memory describing what
-    /// the user can still see.
+    /// `track()` never changes an existing entry's signature;
+    /// `record_shown_since` does, after a post or a replace succeeds, and
+    /// `record_seen`. A replace that failed therefore leaves the memory
+    /// describing what the user can still see.
     ///
-    /// Only what is on screen is suppressed. An identical re-send
+    /// Only what was seen is suppressed. An identical re-send
     /// suppresses when the earlier post actually appeared (the server gave
-    /// us an id) or when the entry was restored from the saved file; a
+    /// us an id) or when the entry is marked `restored`; a
     /// tracked-but-never-shown entry posts again, so a failed post is
     /// retried instead of silently swallowed. Changed content replaces the
     /// popup we have — and posts a new one when we have none.
@@ -322,6 +320,23 @@ impl ShownMemory {
             known.restored,
             signature,
         )
+    }
+
+    /// The phone had this one already and says so without a sound: it gets no
+    /// popup now, nor when it is sent again with the same words. Phones do
+    /// that when something else of the same application arrives.
+    pub(super) fn record_seen(&self, device_id: &str, id: &str, signature: u64) {
+        let key = (device_id.to_string(), id.to_string());
+        let mut live = self.live.write().unwrap_or_else(|e| e.into_inner());
+        let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        // Its popup may be on screen still, with the words we have.
+        if pending.contains_key(&key) {
+            return;
+        }
+        if let Some(entry) = live.get_mut(&key).filter(|entry| entry.replaces_id == 0) {
+            entry.signature = signature;
+            entry.restored = true;
+        }
     }
 
     /// The popup of a notification, if it is on screen with other buttons
@@ -1177,6 +1192,20 @@ mod tests {
         after.set_path(Some(path));
         after.load();
         assert_eq!(after.take(DEV, "n1"), Some(0));
+    }
+
+    /// Whose popup it is turns out later: until then a silent one changes
+    /// nothing, or the popup would keep the old words.
+    #[test]
+    fn a_silent_one_leaves_a_popup_that_waits_for_its_server_alone() {
+        let memory = ShownMemory::new();
+        memory.verify_server(Some("guid :1.20"));
+        assert_eq!(memory.track(DEV, "n1", sig("a")), DesktopAction::Post);
+        memory.record_shown(DEV, "n1", 7, sig("a"));
+        memory.suspend_popups();
+        memory.record_seen(DEV, "n1", sig("b"));
+        memory.verify_server(Some("guid :1.20"));
+        assert_eq!(memory.track(DEV, "n1", sig("b")), DesktopAction::Replace(7));
     }
 
     /// A watch that ends parks the id the entry holds now (the live
