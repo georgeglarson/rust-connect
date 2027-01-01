@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On GNOME the first letter typed from a phone brought up the question whether to
+  allow remote interaction, although nothing needed it. Now it comes up only for
+  characters that the layouts you switch between have on different keys.
+
 ## [0.8.10] - 2027-01-01
 
 ### Changed

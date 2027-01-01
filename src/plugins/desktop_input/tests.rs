@@ -397,6 +397,34 @@ fn the_keys_of_a_wayland_desktop_are_known() {
     assert_eq!(unknown.find('\u{fc}', || None), (None, false));
 }
 
+/// GNOME puts a layout for its menus behind those of the user, so there are
+/// always two. Not being sure means a question on the screen.
+#[test]
+fn what_several_layouts_agree_on_is_sure() {
+    let find = |names: &str, gnome: Option<&str>, ch: char| {
+        let compositor = fake::compositor(&VIRTUAL[..1], |_, _| None, usize::MAX, layouts(names));
+        let mut characters = Characters::of(Place::Wayland(compositor.path.clone()));
+        if let Some(sources) = gnome {
+            let sources = sources.to_string();
+            characters = characters.on_gnome(move || Some(sources.clone()));
+        }
+        let (key, is_sure) = characters.find(ch, || None);
+        (key.unwrap().code, is_sure)
+    };
+    // An American.
+    assert_eq!(find("us,us", None, 'z'), (KeyCode::KEY_Z, true));
+    // Both have it there.
+    assert_eq!(find("de,us", None, 'a'), (KeyCode::KEY_A, true));
+    assert_eq!(find("de,us", None, 'z'), (KeyCode::KEY_Y, false));
+    // A German, with GNOME's own behind it.
+    for one in ["[('xkb', 'de')]", "@a(ss) []"] {
+        assert_eq!(find("de,us", Some(one), 'z'), (KeyCode::KEY_Y, true));
+    }
+    let two = "[('xkb', 'de'), ('xkb', 'us')]";
+    assert_eq!(find("de,us,us", Some(two), 'z'), (KeyCode::KEY_Y, false));
+    assert_eq!(find("de,us", Some(""), 'z'), (KeyCode::KEY_Y, false));
+}
+
 fn nobody() -> Characters {
     Characters::of(Place::Unknown)
 }
