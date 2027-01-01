@@ -23,6 +23,7 @@ use tracing::{debug, info, warn};
 use zbus::wire::{OwnedObjectPath, OwnedVariant};
 
 use crate::app::AppState;
+use crate::utils::portal::PORTAL;
 use crate::utils::x11::Server;
 
 const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -59,6 +60,34 @@ const CHECK: Duration = Duration::from_secs(60);
 /// How long to leave systemd or the bus alone after a failure. GNOME ends the
 /// bus at logout, and the next login can be seconds away.
 const PAUSE: Duration = Duration::from_secs(5);
+
+const NO_DESKTOP: &str = "there is no desktop yet";
+
+/// The bus, for what asks the desktop portal without the user having done
+/// anything. Started before its desktop, the portal waits for parts that
+/// cannot start yet, and with it every program that needs it. So it is left
+/// alone until it runs, or there is a screen for it.
+pub(crate) async fn portal_bus() -> zbus::Result<zbus::Connection> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let ours = Screen::of(&runtime.unwrap_or_default(), |name| {
+        std::env::var(name).ok()
+    });
+    with_portal(zbus::Connection::session().await?, ours).await
+}
+
+async fn with_portal(
+    bus: zbus::Connection,
+    ours: Option<Screen>,
+) -> zbus::Result<zbus::Connection> {
+    let names = zbus::fdo::DBusProxy::new(&bus).await?;
+    if names.name_has_owner(PORTAL.try_into()?).await? {
+        return Ok(bus);
+    }
+    match ours {
+        Some(screen) if screen.connect().await.is_ok() => Ok(bus),
+        _ => Err(zbus::Error::Failure(NO_DESKTOP.to_string())),
+    }
+}
 
 /// Called from the production entry point only: a test must not restart the
 /// service of whoever runs it.
@@ -678,6 +707,27 @@ mod tests {
         s.session_becomes("active").await;
         ended(tokio::spawn(again(s.desktop.connect().await).follow())).await;
         assert_eq!(s.restarts(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_portal_is_left_alone_until_there_is_a_desktop() {
+        let s = Setup::new(std::process::id()).await;
+        let may_ask = async |ours: Option<&str>| {
+            let ours = ours.map(|name| Screen::Wayland(s.runtime.path().join(name)));
+            let bus = with_portal(s.desktop.connect().await, ours).await;
+            if let Err(e) = &bus {
+                assert!(e.to_string().contains(NO_DESKTOP), "{e}");
+            }
+            bus.is_ok()
+        };
+        let _screen = s.compositor("wayland-1");
+        assert!(!may_ask(None).await);
+        assert!(!may_ask(Some("wayland-0")).await, "of a desktop that ended");
+        assert!(may_ask(Some("wayland-1")).await);
+
+        s.desktop.server().request_name(PORTAL).await.unwrap();
+        assert!(may_ask(None).await, "it runs already");
+        assert!(may_ask(Some("wayland-0")).await);
     }
 
     /// It takes a moment to become part of one.

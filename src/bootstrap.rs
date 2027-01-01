@@ -285,7 +285,7 @@ pub async fn create_state(settings: AppSettings, deferred: DeferredLogs) -> Resu
     // answer while the desktop starts, so nothing here waits for it.
     let input = state.plugins.shareinputdevices.clone();
     tokio::spawn(async move {
-        let bus = crate::utils::portal::session_bus().await;
+        let bus = crate::services::desktop_login::portal_bus().await;
         input.enable_session_backend(bus).await;
     });
 

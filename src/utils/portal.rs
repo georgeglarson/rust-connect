@@ -12,9 +12,6 @@ use zbus::wire::{DynamicType, OwnedObjectPath, OwnedVariant, Variant};
 
 pub(crate) const PORTAL: &str = "org.freedesktop.portal.Desktop";
 pub(crate) const PATH: &str = "/org/freedesktop/portal/desktop";
-/// Started for a program before its desktop is there, the portal waits for
-/// parts that cannot start yet, and every program that needs it waits as well.
-const NO_DESKTOP: &str = "there is no desktop yet";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 /// The name of the installed `.desktop` file: the desktop shows its name and
 /// icon, and keeps what it allows under it. GNOME takes none without a dot.
@@ -23,19 +20,6 @@ pub(crate) const APP_ID: &str = "io.github.georgeglarson.RustConnect";
 /// Whether the user agreed (0), refused (1), or it ended otherwise; and what
 /// they chose.
 pub(crate) type Answer = (u32, HashMap<String, OwnedVariant>);
-
-/// The bus, for what asks the portal without the user having done anything.
-pub(crate) async fn session_bus() -> zbus::Result<zbus::Connection> {
-    bus_with(|name| std::env::var(name).ok()).await
-}
-
-async fn bus_with(set: impl Fn(&str) -> Option<String>) -> zbus::Result<zbus::Connection> {
-    let is_set = |name| set(name).is_some_and(|value| !value.is_empty());
-    if !is_set("WAYLAND_DISPLAY") && !is_set("DISPLAY") {
-        return Err(zbus::Error::Failure(NO_DESKTOP.to_string()));
-    }
-    zbus::Connection::session().await
-}
 
 /// Say who we are, or the desktop asks its user about "an unidentifiable
 /// application". It only counts before anything else is asked for on this
@@ -164,25 +148,5 @@ impl Drop for Question {
         tokio::spawn(async move {
             let _ = end(&bus, request.as_str(), REQUEST, "Close", &()).await;
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    async fn refused(set: &'static [(&str, &str)]) -> bool {
-        let value = |name: &str| set.iter().find(|(n, _)| *n == name);
-        let bus = bus_with(|name| value(name).map(|(_, v)| (*v).to_string()));
-        let refused = bus.await;
-        refused.is_err_and(|e| e.to_string().contains(NO_DESKTOP))
-    }
-
-    #[tokio::test]
-    async fn the_portal_is_left_alone_until_there_is_a_desktop() {
-        assert!(refused(&[]).await);
-        assert!(refused(&[("WAYLAND_DISPLAY", ""), ("DISPLAY", "")]).await);
-        assert!(!refused(&[("WAYLAND_DISPLAY", "wayland-0")]).await);
-        assert!(!refused(&[("DISPLAY", ":0")]).await);
     }
 }
