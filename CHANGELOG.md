@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- After a quick restart of the service, as an update does it, the battery level
+  of a phone could be missing until it changed. The service now takes up to a
+  second longer to stop while a device is connected, so that the phone notices.
+
 ## [0.8.12] - 2027-01-01
 
 ### Fixed
