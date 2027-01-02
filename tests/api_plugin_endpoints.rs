@@ -694,40 +694,38 @@ async fn test_telephony_get_returns_calls_array() {
 
 #[tokio::test]
 async fn test_sms_threads_returns_thread_objects() {
+    use rust_connect::plugins::plugin::Plugin;
+    use rust_connect::protocol::Packet;
     let (state, _temp, api_key) = create_test_app().await;
-    let app = build_router(state);
+    let device = "test-phoneaaaaaaaaaaaaaaaaaaaaaa";
+    let message = Packet::new(
+        "kdeconnect.sms.messages".to_string(),
+        serde_json::json!({"version": 2, "messages": [{
+            "_id": 1, "thread_id": 42, "addresses": [{"address": "+17245550123"}],
+            "body": "hey", "date": 1765000000000i64, "type": 1, "read": 1,
+            "event": 1, "sub_id": 1
+        }]}),
+    );
+    let sms = &state.plugins.sms;
+    sms.handle_packet(device, message).await.unwrap();
 
-    let response = app
-        .oneshot(
-            Request::builder()
-                .uri("/api/v1/devices/test-phoneaaaaaaaaaaaaaaaaaaaaaa/sms/threads")
-                .header("X-API-Key", &api_key)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
+    let request = Request::builder()
+        .uri(format!("/api/v1/devices/{device}/sms/threads"))
+        .header("X-API-Key", &api_key)
+        .body(Body::empty())
         .unwrap();
-
+    let response = build_router(state).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
 
-    let data = &json["data"];
-    assert!(data.get("threads").is_some(), "Should have threads array");
-    let threads = data.get("threads").unwrap();
-
-    if threads.as_array().map(|t| !t.is_empty()).unwrap_or(false) {
-        let first = &threads[0];
-        assert!(
-            first.get("thread_id").is_some()
-                || first.get("read_count").is_some()
-                || first.get("addresses").is_some(),
-            "Thread should have thread_id, read_count, or addresses - not just tuple values"
-        );
-    }
+    let threads = json["data"]["threads"].as_array().unwrap();
+    assert_eq!(threads.len(), 1, "{json}");
+    assert_eq!(threads[0]["thread_id"], 42, "{json}");
+    let address = &threads[0]["addresses"][0]["address"];
+    assert_eq!(address, "+17245550123", "{json}");
 }
 
 async fn post(path: &str, body: &'static str) -> axum::response::Response {

@@ -818,6 +818,10 @@ mod tests {
         if end != End::OnTheDesktop {
             until(|| s.desktop.closed().contains(&1)).await;
         }
+        if all {
+            // They are closed one after the other.
+            until(|| s.desktop.closed().contains(&2)).await;
+        }
         assert_eq!(s.desktop.closed().contains(&2), all, "{end:?}: the other");
         // The list the page and the API show.
         until(|| s.plugin.entry(PHONE, SMS).is_none()).await;

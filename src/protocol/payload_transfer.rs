@@ -1147,6 +1147,8 @@ mod tls_tests {
         for address in ["127.0.0.1", "::1"] {
             let address: std::net::IpAddr = address.parse().expect("address");
             if std::net::UdpSocket::bind((address, 0)).is_err() {
+                assert!(address.is_ipv6(), "every computer has IPv4 loopback");
+                eprintln!("skipped: no IPv6");
                 continue;
             }
             let (near, far, dir) =

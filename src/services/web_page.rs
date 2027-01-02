@@ -29,8 +29,9 @@ impl WebPage {
     /// `None` while there is no page, or no key to sign in with.
     pub fn new(settings: &AppSettings) -> Option<Self> {
         let key = settings.api_keys.first()?.clone();
+        let url = settings.local_url()?;
         (settings.api_enabled && settings.ui_enabled).then(|| Self {
-            address: format!("{}/ui/", settings.local_url()),
+            address: format!("{url}/ui/"),
             key,
             codes: Mutex::default(),
         })
@@ -179,6 +180,14 @@ mod tests {
         let settings = AppSettings {
             api_keys: vec!["the key".to_string()],
             ui_enabled: false,
+            ..Default::default()
+        };
+        assert!(WebPage::new(&settings).is_none());
+        // Nor for one this computer does not serve: 192.0.2.0/24 is for
+        // documentation (RFC 5737).
+        let settings = AppSettings {
+            api_keys: vec!["the key".to_string()],
+            api_bind: "192.0.2.1".to_string(),
             ..Default::default()
         };
         assert!(WebPage::new(&settings).is_none());
