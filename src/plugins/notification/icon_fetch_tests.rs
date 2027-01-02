@@ -206,3 +206,56 @@ async fn nothing_is_left_of_an_icon_when_the_phone_goes() {
     until(|| setup.icon_url("a").is_some()).await;
     assert!(setup.plugin.icon_path(PHONE, &hash(1)).is_some());
 }
+
+/// The last link's icon may never come, and its port may be another's now.
+#[tokio::test]
+async fn a_phone_that_connects_again_is_asked_again() {
+    let mut setup = setup().await;
+    let _old = fetched(&setup.offers("a", &hash(1)).await).await;
+    setup.plugin.on_connected(PHONE);
+    setup.sends("a", &hash(1), b"picture").await;
+    let (id, url) = setup.told().await;
+    assert_eq!((&*id, url.is_some()), ("a", true));
+}
+
+#[tokio::test]
+async fn an_older_one_is_not_told_of_after_the_one_in_its_place() {
+    let mut setup = setup().await;
+    setup.plugin.store_test_icon(PHONE, &hash(2), b"picture");
+    let first = fetched(&setup.offers("a", &hash(1)).await).await;
+    let _second = setup.offers("a", &hash(2)).await;
+    assert!(setup.told().await.1.is_some());
+    drop(first);
+    setup.sends("b", &hash(3), b"picture").await;
+    assert_eq!(setup.told().await.0, "b");
+}
+
+#[tokio::test]
+async fn one_that_many_others_came_after_is_still_told_of() {
+    let mut setup = setup().await;
+    let first = fetched(&setup.offers("a", &hash(1)).await).await;
+    for n in 0..MAX_NOTIFICATION_HISTORY {
+        let body = json!({ "id": format!("n{n}"), "appName": "App", "title": "t", "text": "t" });
+        let other = Packet::new("kdeconnect.notification".to_string(), body);
+        setup.plugin.handle_packet(PHONE, other).await.unwrap();
+        setup.told().await;
+    }
+    drop(first);
+    assert_eq!(setup.told().await.0, "a");
+}
+
+#[tokio::test]
+async fn what_an_interrupted_run_left_is_removed() {
+    let setup = setup().await;
+    let folder = setup.dir.path().join(ICON_DIR_NAME).join(PHONE);
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in [
+        hash(1),
+        format!("{}.part", hash(2)),
+        format!("{} (1).part", hash(2)),
+    ] {
+        std::fs::write(folder.join(name), b"pic").unwrap();
+    }
+    setup.plugin.icons.load_existing();
+    assert_eq!(setup.files(), [hash(1)]);
+}

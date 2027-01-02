@@ -233,6 +233,7 @@ pub struct SmsPlugin {
     attachments: attachments::Attachments,
     /// See `deleted`.
     listing: deleted::Listing,
+    list_takes: Duration,
 }
 
 impl Default for SmsPlugin {
@@ -251,6 +252,7 @@ impl SmsPlugin {
             awaited: Mutex::default(),
             attachments: attachments::Attachments::default(),
             listing: deleted::Listing::default(),
+            list_takes: deleted::LIST_TAKES,
         }
     }
 
@@ -554,6 +556,10 @@ impl Plugin for SmsPlugin {
         );
 
         self.heard_of(device_id, &messages);
+        let answer = packet.body.get("messages").and_then(|all| all.as_array());
+        if answer.is_some_and(Vec::is_empty) {
+            self.nothing_there(device_id);
+        }
         let threads = messages.iter().map(|m| m.thread_id.unwrap_or(0));
         let arrived: HashSet<i64> = threads.collect();
         let stored_any = !messages.is_empty()

@@ -1,130 +1,118 @@
 #![allow(clippy::unwrap_used)]
 
-use serde_json::json;
+use serde_json::{json, Value};
 
-use super::deleted::QUIET;
 use super::*;
-use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
+use crate::plugins::desktop_popup::fake::until;
+use crate::protocol::ConnectionManager;
+use crate::utils::test_support::live_link_pair;
 
 const PHONE: &str = "messages-phone-aaaaaaaaaaaaaaaaaaa";
+const SOON: Duration = Duration::from_millis(50);
 
-async fn receives(plugin: &SmsPlugin, messages: &[(i64, i64)]) {
-    let messages: Vec<_> = messages
-        .iter()
-        .map(
-            |(thread, date)| json!({ "_id": date, "thread_id": thread, "date": date, "body": "m" }),
-        )
-        .collect();
-    let body = json!({ "version": 2, "messages": messages });
-    let packet = Packet::new("kdeconnect.sms.messages".to_string(), body);
-    plugin.handle_packet(PHONE, packet).await.unwrap();
+struct Setup {
+    plugin: SmsPlugin,
+    phone: Arc<ConnectionManager>,
+    dir: tempfile::TempDir,
 }
 
-/// With the conversations 1 to 4, the first the newest.
-async fn with_four() -> SmsPlugin {
-    let plugin = SmsPlugin::new();
-    receives(&plugin, &[(1, 40), (2, 30), (3, 20), (4, 10)]).await;
-    plugin
+/// A phone that had the conversations 1 to 4.
+async fn setup() -> Setup {
+    let (here, phone, dir) = live_link_pair("messages-us-aaaaaaaaaaaaaaaaaaaaaa", PHONE).await;
+    let mut plugin = SmsPlugin::new()
+        .with_folder(dir.path().join("messages"))
+        .with_connection_manager(here);
+    plugin.list_takes = SOON;
+    let setup = Setup { plugin, phone, dir };
+    setup.sends(&[1, 2, 3, 4]).await;
+    setup
+}
+
+impl Setup {
+    async fn sends(&self, threads: &[i64]) {
+        let message = |thread: &i64| json!({ "_id": thread, "thread_id": thread, "date": 10 * thread, "body": "m" });
+        let messages: Vec<Value> = threads.iter().map(message).collect();
+        let body = json!({ "version": 2, "messages": messages });
+        let packet = Packet::new("kdeconnect.sms.messages".to_string(), body);
+        self.plugin.handle_packet(PHONE, packet).await.unwrap();
+    }
+
+    /// Which conversation the phone is asked for next.
+    async fn asked(&self) -> i64 {
+        let phone = PHONE.to_string();
+        let next = self.phone.recv_packet(&phone);
+        let next = tokio::time::timeout(Duration::from_secs(10), next);
+        let packet = next.await.expect("it was not asked").unwrap();
+        assert_eq!(packet.packet_type, "kdeconnect.sms.request_conversation");
+        packet.body["threadID"].as_i64().unwrap()
+    }
+
+    async fn is_not_asked(&self) {
+        let phone = PHONE.to_string();
+        let next = self.phone.recv_packet(&phone);
+        let next = tokio::time::timeout(SOON * 6, next).await;
+        assert!(next.is_err(), "{next:?}");
+    }
+
+    fn threads(&self) -> Vec<i64> {
+        threads(&self.plugin)
+    }
 }
 
 fn threads(plugin: &SmsPlugin) -> Vec<i64> {
-    let mut threads: Vec<_> = plugin
-        .get_threads(PHONE)
-        .iter()
-        .map(|t| t.thread_id)
-        .collect();
+    let threads = plugin.get_threads(PHONE);
+    let mut threads: Vec<_> = threads.iter().map(|t| t.thread_id).collect();
     threads.sort_unstable();
     threads
 }
 
-async fn after(time: Duration) {
-    tokio::time::sleep(time).await;
-    // Whoever woke at the same time has its turn.
-    for _ in 0..10 {
-        tokio::task::yield_now().await;
+#[tokio::test]
+async fn a_conversation_the_phone_has_no_messages_of_goes() {
+    let setup = setup().await;
+    setup.plugin.on_connected(PHONE);
+    setup.sends(&[4]).await;
+    setup.sends(&[2]).await;
+    // One it could not read for its list, and one that was deleted.
+    for _ in 0..2 {
+        match setup.asked().await {
+            3 => setup.sends(&[3]).await,
+            1 => setup.sends(&[]).await,
+            other => panic!("it was asked for {other}"),
+        }
     }
+    setup.is_not_asked().await;
+    assert_eq!(setup.threads(), [2, 3, 4]);
+    let folder = setup.dir.path().join("messages");
+    until(|| threads(&SmsPlugin::new().with_folder(folder.clone())) == [2, 3, 4]).await;
 }
 
-const SHORT: Duration = Duration::from_secs(1);
-
-#[tokio::test(start_paused = true)]
-async fn a_conversation_the_phone_does_not_list_goes() {
-    let events = Arc::new(PluginEventBroadcaster::new(16, "test"));
-    let mut told = events.subscribe();
-    let plugin = SmsPlugin::with_events(events);
-    receives(&plugin, &[(1, 40), (2, 30), (3, 20), (4, 10)]).await;
-    plugin.on_connected(PHONE);
-    receives(&plugin, &[(1, 40)]).await;
-    receives(&plugin, &[(3, 20)]).await;
-    after(QUIET - SHORT).await;
-    assert_eq!(threads(&plugin), [1, 2, 3, 4]);
-    while told.try_recv().is_ok() {}
-
-    after(SHORT * 2).await;
-    // The list may have stopped before the last.
-    assert_eq!(threads(&plugin), [1, 3, 4]);
-    let told = told.try_recv().unwrap();
-    assert!(matches!(told, PluginEvent::SmsThreadsUpdate { device_id } if device_id == PHONE));
+#[tokio::test]
+async fn an_empty_answer_nobody_waits_for_says_nothing() {
+    let setup = setup().await;
+    setup.sends(&[]).await;
+    setup.plugin.on_connected(PHONE);
+    setup.sends(&[]).await;
+    assert_eq!(setup.threads(), [1, 2, 3, 4]);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_slow_list_is_waited_for() {
-    let plugin = with_four().await;
-    plugin.on_connected(PHONE);
-    // The newest message of the second was deleted, so it comes later.
-    for one in [(1, 40), (3, 20), (2, 15), (4, 10)] {
-        receives(&plugin, &[one]).await;
-        after(QUIET - SHORT).await;
-    }
-    after(QUIET).await;
-    assert_eq!(threads(&plugin), [1, 2, 3, 4]);
-    // Dropped and back it would have only the one that came now.
-    assert_eq!(plugin.get_thread(PHONE, 2).len(), 2);
+/// It does not say which conversation it is for.
+#[tokio::test]
+async fn an_empty_answer_while_the_user_opens_another_says_nothing() {
+    let setup = setup().await;
+    setup.plugin.on_connected(PHONE);
+    setup.sends(&[1, 2, 3]).await;
+    assert_eq!(setup.asked().await, 4);
+    let _ = setup.plugin.request_thread(PHONE, 1, None);
+    setup.sends(&[]).await;
+    assert_eq!(setup.threads(), [1, 2, 3, 4]);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_list_that_was_cut_off_says_nothing() {
-    let plugin = with_four().await;
-    plugin.on_connected(PHONE);
-    receives(&plugin, &[(1, 40)]).await;
-    receives(&plugin, &[(4, 10)]).await;
-    plugin.on_disconnected(PHONE).await;
-    after(QUIET * 2).await;
-    assert_eq!(threads(&plugin), [1, 2, 3, 4]);
-
-    // Nor does one that another takes the place of.
-    plugin.on_connected(PHONE);
-    receives(&plugin, &[(1, 40)]).await;
-    receives(&plugin, &[(4, 10)]).await;
-    plugin.on_connected(PHONE);
-    after(QUIET * 2).await;
-    assert_eq!(threads(&plugin), [1, 2, 3, 4]);
-}
-
-/// A conversation that is opened meanwhile goes back further than the list.
-#[tokio::test(start_paused = true)]
-async fn the_history_of_a_conversation_is_not_the_list() {
-    let plugin = with_four().await;
-    plugin.on_connected(PHONE);
-    receives(&plugin, &[(1, 40)]).await;
-    receives(&plugin, &[(1, 5), (1, 40)]).await;
-    plugin
-        .lock_asked()
-        .insert((PHONE.to_string(), 4), Instant::now());
-    receives(&plugin, &[(4, 10)]).await;
-    after(QUIET * 2).await;
-    assert_eq!(threads(&plugin), [1, 2, 3, 4]);
-}
-
-#[tokio::test(start_paused = true)]
-async fn what_is_dropped_is_not_back_in_the_next_run() {
-    let dir = tempfile::tempdir().unwrap();
-    let plugin = SmsPlugin::new().with_folder(dir.path().to_path_buf());
-    receives(&plugin, &[(1, 40), (2, 30), (3, 20)]).await;
-    plugin.on_connected(PHONE);
-    receives(&plugin, &[(1, 40)]).await;
-    receives(&plugin, &[(3, 20)]).await;
-    after(QUIET * 2).await;
-    let next_run = || threads(&SmsPlugin::new().with_folder(dir.path().to_path_buf()));
-    crate::plugins::desktop_popup::fake::until(|| next_run() == [1, 3]).await;
+#[tokio::test]
+async fn a_phone_that_left_is_asked_nothing() {
+    let setup = setup().await;
+    setup.plugin.on_connected(PHONE);
+    setup.plugin.on_disconnected(PHONE).await;
+    setup.is_not_asked().await;
+    setup.sends(&[]).await;
+    assert_eq!(setup.threads(), [1, 2, 3, 4]);
 }

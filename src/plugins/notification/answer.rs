@@ -407,6 +407,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn one_that_went_before_its_icon_came_gets_no_popup() {
+        let s = Setup::new(&ALL, true).await;
+        let port = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let port = port.expect("a port");
+        let mut body = chat();
+        body["payloadHash"] = "0123456789abcdef0123456789abcdef".into();
+        let mut packet = Packet::new("kdeconnect.notification".to_string(), body);
+        packet.payload_size = Some(crate::protocol::types::PayloadSize::Known(16));
+        let at = port.local_addr().expect("an address").port();
+        packet.payload_transfer_info = Some(serde_json::json!({ "port": at }));
+        s.plugin
+            .handle_packet(PHONE, packet)
+            .await
+            .expect("handled");
+        let icon = port.accept().await.expect("it is fetched");
+        let gone = serde_json::json!({ "id": CHAT, "isCancel": true });
+        s.arrives_meanwhile(gone).await;
+        drop(icon);
+        let mut next = chat();
+        next["id"] = "another".into();
+        next["title"] = "Bob".into();
+        s.arrives(next).await;
+        assert_eq!(s.desktop.popup(1).await.summary, "Bob");
+    }
+
+    #[tokio::test]
     async fn the_popup_has_a_reply_field_and_the_phones_buttons() {
         let s = Setup::new(&ALL, true).await;
         s.arrives(chat()).await;

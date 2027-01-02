@@ -25,11 +25,12 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
     // Unfold continuation lines. Each logical line carries whether its
     // value is quoted-printable, decided once, when its parameters are
     // complete (the line has its first ':'), so a long run of joined
-    // lines never rescans them.
-    let mut lines: Vec<(String, Option<bool>)> = Vec::new();
+    // lines never rescans them. And whether they have an encoded label,
+    // which its first line says.
+    let mut lines: Vec<(String, Option<bool>, bool)> = Vec::new();
     for raw in vcard.lines() {
         let raw = raw.trim_end_matches('\r');
-        if let Some((last, quoted_printable)) = lines.last_mut() {
+        if let Some((last, quoted_printable, has_label)) = lines.last_mut() {
             // Quoted-printable soft line break (RFC 2045 §6.7 rule 5):
             // the value goes on in the next line, which is not indented.
             // A line that starts a new property is not taken in, so a
@@ -37,7 +38,7 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
             // Android breaks a label in the parameters in the same way:
             // `TEL;X-CUSTOM(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,=57=`
             // (VCardBuilder.appendTelLine).
-            let goes_on = quoted_printable.unwrap_or_else(|| has_encoded_label(last));
+            let goes_on = quoted_printable.unwrap_or(*has_label);
             if goes_on && last.ends_with('=') && !starts_property(raw) {
                 last.pop();
                 last.push_str(raw);
@@ -57,12 +58,13 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
             }
         }
         let quoted_printable = raw.contains(':').then(|| is_quoted_printable(raw));
-        lines.push((raw.to_string(), quoted_printable));
+        let has_label = quoted_printable.is_none() && has_encoded_label(raw);
+        lines.push((raw.to_string(), quoted_printable, has_label));
     }
 
     lines
         .into_iter()
-        .filter_map(|(line, quoted_printable)| {
+        .filter_map(|(line, quoted_printable, _)| {
             let (head, value) = line.split_once(':')?;
             let head = head.to_ascii_uppercase();
             // vCard 2.1 group prefix (RFC 2425 §3.3): real phones emit e.g.
@@ -210,8 +212,8 @@ fn is_quoted_printable(line: &str) -> bool {
     })
 }
 
-/// Whether a line, as far as it goes, has a label in its parameters that
-/// is quoted-printable.
+/// Whether a line that ends within its parameters has a label there that is
+/// quoted-printable.
 fn has_encoded_label(line: &str) -> bool {
     line.to_ascii_uppercase()
         .contains("ENCODING=QUOTED-PRINTABLE,")

@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock;
 
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, info};
 
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
@@ -501,21 +502,35 @@ impl NotificationPlugin {
 
     /// Tell of a notification once its icon is here, unless it is gone or
     /// there is a newer one in its place by then.
-    fn tell_with_icon(&self, device_id: &str, id: &str, received_at: jiff::Timestamp, icon: Icon) {
+    fn tell_with_icon(
+        &self,
+        mut note: NotificationEntry,
+        icon: icon_fetch::Coming,
+        called_off: CancellationToken,
+        gone: Arc<AtomicBool>,
+    ) {
         let (history, events) = (self.history.clone(), self.plugin_events.clone());
-        let (device_id, id) = (device_id.to_string(), id.to_string());
         tokio::spawn(async move {
-            let is_here = icon.path().await.is_some();
-            // Held while it is told, so that it is not told after its end.
+            let is_here = icon.await.is_some();
+            // Held while it is told, so that it is not told after its end or
+            // after the one in its place.
             let mut history = history.write().unwrap_or_else(|e| e.into_inner());
-            let is_it = |one: &&mut NotificationEntry| {
-                one.device_id == device_id && one.id == id && one.received_at == received_at
-            };
-            let Some(note) = history.iter_mut().find(is_it) else {
+            if called_off.is_cancelled() || gone.load(Ordering::SeqCst) {
                 return;
-            };
+            }
             if let Some(hash) = note.icon_hash.as_deref().filter(|_| is_here) {
-                note.icon_url = Some(Self::icon_api_url(&device_id, hash));
+                note.icon_url = Some(Self::icon_api_url(&note.device_id, hash));
+            }
+            let mut same = history.iter_mut().filter(|one| {
+                one.device_id == note.device_id && one.id == note.id && !note.id.is_empty()
+            });
+            match same.next() {
+                Some(kept) if kept.received_at == note.received_at => {
+                    kept.icon_url.clone_from(&note.icon_url);
+                }
+                Some(_) => return,
+                // Many others came, and it is not kept any more.
+                None => {}
             }
             events.broadcast(note.event());
         });
@@ -742,6 +757,7 @@ impl Plugin for NotificationPlugin {
     /// servable under its id" guarantee holds.
     async fn on_disconnected(&self, device_id: &str) {
         self.list_over(device_id);
+        self.icon_transfers.call_off(device_id);
         self.history
             .write()
             .unwrap_or_else(|e| e.into_inner())
@@ -756,7 +772,6 @@ impl Plugin for NotificationPlugin {
         // which notifications were on screen.
         self.shown.save_logged();
 
-        self.icon_transfers.call_off(device_id);
         self.icons.clear_device(device_id);
     }
 
@@ -793,6 +808,8 @@ impl Plugin for NotificationPlugin {
 
     fn on_connected(&self, device_id: &str) -> Vec<Packet> {
         self.expect_list(device_id);
+        // What the last link offered. All of it comes again.
+        self.icon_transfers.call_off(device_id);
         // `request` only — kdeconnect-kde notificationsplugin.cpp:29 and
         // kdeconnect-android ReceiveNotificationsPlugin.kt:39-41 both send this
         // single field. `cancel` on this packet type means "the peer dismissed
@@ -944,19 +961,15 @@ impl Plugin for NotificationPlugin {
                 let signature = content_signature(app_name, &words.title, &words.plain());
                 self.shown.track(device_id, id, signature);
             }
+            let gone = self.to_show.add(device_id, id);
             let showing = showing::Showing {
                 words,
                 note: note.clone(),
                 icon: icon.clone(),
                 page: self.page.is_some(),
-                gone: self.to_show.add(device_id, id),
+                gone: gone.clone(),
                 desktop: self.desktop(),
             };
-
-            let received_at = note.received_at;
-            if matches!(icon, Icon::Here(_)) {
-                self.plugin_events.broadcast(note.event());
-            }
 
             if let Ok(mut history) = self.history.write() {
                 // Android's notification key is the stable identity
@@ -966,7 +979,10 @@ impl Plugin for NotificationPlugin {
                 if !id.is_empty() {
                     history.retain(|entry| !(entry.device_id == device_id && entry.id == id));
                 }
-                history.push_back(note);
+                history.push_back(note.clone());
+                if matches!(icon, Icon::Here(_)) {
+                    self.plugin_events.broadcast(note.event());
+                }
                 let mut evicted_keys: Vec<(String, String)> = Vec::new();
                 while history.len() > MAX_NOTIFICATION_HISTORY {
                     if let Some(evicted) = history.pop_front() {
@@ -991,8 +1007,8 @@ impl Plugin for NotificationPlugin {
                     self.shown.shelve_live_keys(&evicted_keys);
                 }
             }
-            if let Icon::Coming(_) = &icon {
-                self.tell_with_icon(device_id, id, received_at, icon);
+            if let Icon::Coming(coming, called_off) = icon {
+                self.tell_with_icon(note, coming, called_off, gone);
             }
             // Last, and not waited for: the desktop may not be there yet,
             // and the device has more to say.

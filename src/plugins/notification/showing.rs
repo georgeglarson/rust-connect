@@ -72,6 +72,8 @@ pub(super) struct Showing {
 
 impl Showing {
     pub(super) async fn show(self) {
+        // First: it may be gone by the time its icon is here.
+        let icon = self.icon.clone().path().await;
         if self.gone.load(Ordering::SeqCst) {
             return;
         }
@@ -122,7 +124,6 @@ impl Showing {
             self.shelve_unless_kept();
             return;
         }
-        let icon = self.icon.clone().path().await;
         let device = popups.device_name(device_id).await;
         let bus = bus_of(&self.desktop.bus).await;
         let watched = matches!(bus, Ok((_, true)));

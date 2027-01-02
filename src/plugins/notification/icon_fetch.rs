@@ -4,8 +4,8 @@
 //! each one once, and let go of those that are not needed.
 //!
 //! Android holds a port open for each icon until it is fetched, or for 10 s.
-//! It has 26 of them (LanLinkProvider.kt `openServerSocketOnFreePort`, 1739
-//! to 1764), and a notification that finds none free is not sent at all. A
+//! It has 25 of them (LanLinkProvider.kt `openServerSocketOnFreePort`, 1739
+//! to 1763), and a notification that finds none free is not sent at all. A
 //! phone that connects sends its whole list at once, so the icons are
 //! fetched side by side, and one that is here already is turned down and
 //! not just left waiting.
@@ -19,20 +19,21 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
-use super::icons::IconCache;
+use super::icons::{IconCache, PART};
 use super::{NotificationPlugin, MAX_NOTIFICATION_ICON_BYTES};
 use crate::protocol::payload_transfer::{PayloadTransferInfo, Watch};
 use crate::protocol::types::{Packet, PayloadSize};
 use crate::protocol::ConnectionManager;
 
-type Coming = Shared<BoxFuture<'static, Option<PathBuf>>>;
+pub(super) type Coming = Shared<BoxFuture<'static, Option<PathBuf>>>;
 
 /// The icon of a notification.
 #[derive(Clone)]
 pub(super) enum Icon {
     /// Or there is none.
     Here(Option<PathBuf>),
-    Coming(Coming),
+    /// Called off when the device goes, or connects again.
+    Coming(Coming, CancellationToken),
 }
 
 impl Icon {
@@ -40,7 +41,7 @@ impl Icon {
     pub(super) async fn path(self) -> Option<PathBuf> {
         match self {
             Self::Here(path) => path,
-            Self::Coming(coming) => coming.await,
+            Self::Coming(coming, _) => coming.await,
         }
     }
 }
@@ -102,7 +103,8 @@ impl NotificationPlugin {
         if let Some(transfer) = transfers.get(&key) {
             let coming = transfer.coming.clone();
             self.turn_down(device_id, offer);
-            return Icon::Coming(coming);
+            let cancel = transfer.cancel.clone();
+            return Icon::Coming(coming, cancel);
         }
         if IconCache::is_regular_icon(&path) {
             self.icons.record(device_id, hash);
@@ -152,10 +154,10 @@ impl NotificationPlugin {
         let coming = async move { task.await.ok().flatten() }.boxed().shared();
         let transfer = Transfer {
             coming: coming.clone(),
-            cancel,
+            cancel: cancel.clone(),
         };
         transfers.insert(key, transfer);
-        Icon::Coming(coming)
+        Icon::Coming(coming, cancel)
     }
 
     /// What it takes to fetch the icon, if the device offers one.
@@ -199,6 +201,12 @@ struct Offer {
     place: OwnedSemaphorePermit,
 }
 
+fn with_part(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(PART);
+    name.into()
+}
+
 /// Get the icon into a file next to `path`, which has nothing but whole
 /// icons. Nothing is left of one that is cancelled or fails.
 async fn receive(
@@ -217,7 +225,7 @@ async fn receive(
     // The link address is read here, just before the dial, so a phone
     // that reconnected from a new address is held to that one.
     let transfer = connections.transfer(device_id).await.with_watch(watch);
-    let (size, part) = (PayloadSize::Known(size), path.with_extension("part"));
+    let (size, part) = (PayloadSize::Known(size), with_part(path));
     match transfer.receive_file_unique(info, size, &part).await {
         Ok((_, part)) => Some(part),
         Err(error) => {

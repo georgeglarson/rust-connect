@@ -4,49 +4,76 @@
 //! phone. The phone does not say so.
 //!
 //! Asked for its conversations, Android sends the newest message of each,
-//! one packet each, the conversation with the newest first (SMSHelper.kt
-//! `getConversations`). It does not say where the list ends. A while after
-//! the last one it is taken for complete.
+//! and does not say where the list ends. One it could not read is left out
+//! as well (SMSHelper.kt `getConversations`). So a while later it is asked
+//! for each one that it did not name. It answers with the messages, or with
+//! an empty list, and only then the conversation goes.
 //!
-//! It may have stopped half-way, so only what is newer than the oldest
-//! conversation it named is taken for gone. An older one may be one it did
-//! not come to, and stays.
+//! The empty list does not say which conversation it is for, so they are
+//! asked for one after the other.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use tokio::time::Instant;
+use tokio::sync::oneshot;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::info;
 
-use super::{attachments, files_of, SmsMessage, SmsPlugin, ThreadKey};
-use crate::plugins::events::PluginEvent;
+use super::{SmsMessage, SmsPlugin, ANSWERS_WITHIN};
+use crate::protocol::types::Packet;
+use crate::protocol::ConnectionManager;
 
-/// So long after the last conversation there are no more.
-pub(super) const QUIET: Duration = Duration::from_secs(60);
+/// 580 conversations took a phone a few seconds. One that is still to come
+/// by then is asked for, which does no harm.
+pub(super) const LIST_TAKES: Duration = Duration::from_secs(60);
 
-/// The ids come from the device. After a list this long nothing is dropped.
-const MOST_HEARD: usize = 10_000;
+/// A phone that says nothing for so long is not asked for more. It is asked
+/// again when it connects.
+const ANSWER_TAKES: Duration = Duration::from_secs(30);
 
-/// What each device has sent since it was asked, until its list is through.
+/// What each device has said since it connected.
 pub(super) type Listing = Arc<Mutex<HashMap<String, List>>>;
 
-#[derive(Default)]
 pub(super) struct List {
     heard: HashSet<i64>,
-    /// How far back the list got.
-    oldest: Option<i64>,
-    /// When something came last, and what calls the look at it off when
-    /// dropped. There once the list began.
-    running: Option<(Instant, DropGuard)>,
+    /// The conversation it was asked for, and who waits for the answer.
+    asked: Option<(i64, oneshot::Sender<()>)>,
+    /// Dropped, it ends the asking.
+    _running: DropGuard,
 }
 
 impl SmsPlugin {
     /// The device is being asked for its conversations.
     pub(crate) fn expect_list(&self, device_id: &str) {
+        let Some(connections) = self.attachments.connections() else {
+            return;
+        };
+        let off = CancellationToken::new();
+        let list = List {
+            heard: HashSet::new(),
+            asked: None,
+            _running: off.clone().drop_guard(),
+        };
         let mut listing = self.listing.lock().unwrap_or_else(PoisonError::into_inner);
-        listing.insert(device_id.to_string(), List::default());
+        listing.insert(device_id.to_string(), list);
+        drop(listing);
+        let (listing, threads) = (self.listing.clone(), self.threads.clone());
+        let (device_id, takes) = (device_id.to_string(), self.list_takes);
+        let ask_for_the_missing = async move {
+            tokio::time::sleep(takes).await;
+            let here: Vec<i64> = {
+                let threads = threads.read().unwrap_or_else(PoisonError::into_inner);
+                let of_device = threads.keys().filter(|(of, _)| *of == device_id);
+                of_device.map(|(_, thread)| *thread).collect()
+            };
+            for thread in here {
+                if !ask(&connections, &listing, &device_id, thread).await {
+                    return;
+                }
+            }
+        };
+        tokio::spawn(off.run_until_cancelled_owned(ask_for_the_missing));
     }
 
     pub(super) fn list_over(&self, device_id: &str) {
@@ -56,86 +83,71 @@ impl SmsPlugin {
 
     /// Messages came. Called before they are stored.
     pub(super) fn heard_of(&self, device_id: &str, messages: &[SmsMessage]) {
-        // The history of one conversation goes back further than the list.
-        let in_list = match messages {
-            [one] => {
-                let key: ThreadKey = (device_id.to_string(), one.thread_id.unwrap_or(0));
-                one.date.filter(|_| !self.lock_asked().contains_key(&key))
-            }
-            _ => None,
-        };
         let mut listing = self.listing.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(list) = listing.get_mut(device_id) else {
             return;
         };
         for message in messages {
-            if list.heard.len() < MOST_HEARD {
-                list.heard.insert(message.thread_id.unwrap_or(0));
+            let thread = message.thread_id.unwrap_or(0);
+            list.heard.insert(thread);
+            if let Some((_, told)) = list.asked.take_if(|(asked, _)| *asked == thread) {
+                let _ = told.send(());
             }
         }
-        list.oldest = list.oldest.into_iter().chain(in_list).min();
-        if let Some((last, _)) = &mut list.running {
-            *last = Instant::now();
-            return;
-        }
-        let off = CancellationToken::new();
-        list.running = Some((Instant::now(), off.clone().drop_guard()));
-        drop(listing);
-        self.drop_the_deleted_after_the_list(device_id.to_string(), off);
     }
 
-    fn drop_the_deleted_after_the_list(&self, device_id: String, off: CancellationToken) {
-        let (listing, threads) = (self.listing.clone(), self.threads.clone());
-        let (kept, events) = (self.kept.clone(), self.events.clone());
-        let files = self.attachments.folder().map(ToOwned::to_owned);
-        tokio::spawn(async move {
-            let mut until = Instant::now() + QUIET;
-            let count = loop {
-                tokio::select! {
-                    () = off.cancelled() => return,
-                    () = tokio::time::sleep_until(until) => {}
-                }
-                // Held to the end, so that a connection or a message is
-                // wholly before or after.
-                let mut listing = listing.lock().unwrap_or_else(PoisonError::into_inner);
-                if off.is_cancelled() {
-                    return;
-                }
-                let last = listing.get(&device_id).and_then(|l| l.running.as_ref());
-                until = last.map_or(until, |(last, _)| *last + QUIET);
-                if until > Instant::now() {
-                    continue;
-                }
-                let Some(list) = listing.remove(&device_id) else {
-                    return;
-                };
-                let Some(oldest) = list.oldest.filter(|_| list.heard.len() < MOST_HEARD) else {
-                    return;
-                };
-                let mut threads = threads.write().unwrap_or_else(PoisonError::into_inner);
-                let gone = threads.extract_if(|(of, id), messages| {
-                    let newest = messages.last().and_then(|m| m.date);
-                    *of == device_id
-                        && !list.heard.contains(id)
-                        && newest.is_some_and(|newest| newest > oldest)
-                });
-                let mut count = 0;
-                for ((_, id), messages) in gone {
-                    attachments::forget_in(files.as_deref(), &device_id, files_of(messages.iter()));
-                    if let Some(kept) = &kept {
-                        kept.set(&device_id, &id.to_string(), None);
-                    }
-                    count += 1;
-                }
-                break count;
-            };
-            if count == 0 {
-                return;
-            }
-            info!(device_id = %device_id, count, event = "sms_threads_gone", "Dropped the conversations the device does not have any more");
-            if let Some(events) = &events {
-                events.broadcast(PluginEvent::SmsThreadsUpdate { device_id });
-            }
-        });
+    /// The device answered with no messages at all.
+    pub(super) fn nothing_there(&self, device_id: &str) {
+        // The user opened another one, and it may be the answer to that.
+        let is_recent = |asked: &tokio::time::Instant| asked.elapsed() <= ANSWERS_WITHIN;
+        let is_ambiguous = self
+            .lock_asked()
+            .iter()
+            .any(|((of, _), asked)| of == device_id && is_recent(asked));
+        let asked = {
+            let mut listing = self.listing.lock().unwrap_or_else(PoisonError::into_inner);
+            listing.get_mut(device_id).and_then(|l| l.asked.take())
+        };
+        let Some((thread, told)) = asked else {
+            return;
+        };
+        if !is_ambiguous && self.forget_thread(device_id, thread) {
+            info!(device_id = %device_id, thread_id = thread, event = "sms_thread_gone", "Dropped a conversation the device does not have any more");
+        }
+        let _ = told.send(());
     }
+}
+
+/// Ask the device for a conversation, unless it was heard of. Returns whether
+/// it answered.
+async fn ask(
+    connections: &ConnectionManager,
+    listing: &Listing,
+    device_id: &str,
+    thread: i64,
+) -> bool {
+    let (told, answered) = oneshot::channel();
+    {
+        let mut listing = listing.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(list) = listing.get_mut(device_id) else {
+            return false;
+        };
+        if list.heard.contains(&thread) {
+            return true;
+        }
+        list.asked = Some((thread, told));
+    }
+    let body = serde_json::json!({ "threadID": thread, "numberToRequest": 1 });
+    let request = Packet::new("kdeconnect.sms.request_conversation".to_string(), body);
+    let sent = connections
+        .send_packet(&device_id.to_string(), &request)
+        .await;
+    if sent.is_ok() && tokio::time::timeout(ANSWER_TAKES, answered).await.is_ok() {
+        return true;
+    }
+    let mut listing = listing.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(list) = listing.get_mut(device_id) {
+        list.asked = None;
+    }
+    false
 }

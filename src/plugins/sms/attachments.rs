@@ -95,7 +95,6 @@ impl Attachments {
         self
     }
 
-    #[cfg(test)]
     pub(super) fn connections(&self) -> Option<Arc<ConnectionManager>> {
         self.connections.clone()
     }
@@ -205,25 +204,16 @@ impl Attachments {
     }
 
     /// The files of a conversation that is forgotten, if they are here.
-    /// Where they are kept.
-    pub(super) fn folder(&self) -> Option<&Path> {
-        self.folder.as_deref()
-    }
-
     pub(super) fn forget(&self, device_id: &str, files: impl Iterator<Item = Wanted>) {
-        forget_in(self.folder(), device_id, files);
+        let Some(root) = &self.folder else { return };
+        let folder = root.join(file_name(device_id)).join("files");
+        for file in files {
+            let _ = std::fs::remove_file(folder.join(file.file_name()));
+        }
     }
 
     pub(super) fn call_off(&self, device_id: &str) {
         self.lock().remove(device_id);
-    }
-}
-
-pub(super) fn forget_in(root: Option<&Path>, device_id: &str, files: impl Iterator<Item = Wanted>) {
-    let Some(root) = root else { return };
-    let folder = root.join(file_name(device_id)).join("files");
-    for file in files {
-        let _ = std::fs::remove_file(folder.join(file.file_name()));
     }
 }
 
