@@ -499,10 +499,13 @@ impl Source<'_> {
     async fn read(&self, announced_secret: bool) -> Result<Option<Copied>> {
         let mut unsure = None;
         for _ in 0..LOOKS {
-            match self.look(announced_secret).await? {
-                Some((copied, true)) => return Ok(Some(copied)),
-                Some((copied, false)) => unsure = Some(copied),
-                None => break,
+            match self.look(announced_secret).await {
+                Ok(Some((copied, true))) => return Ok(Some(copied)),
+                Ok(Some((copied, false))) => unsure = Some(copied),
+                Ok(None) => break,
+                // It was read before, and may not be announced again.
+                Err(_) if unsure.is_some() => break,
+                Err(e) => return Err(e),
             }
         }
         Ok(unsure.map(|copied| Copied {
@@ -526,7 +529,7 @@ impl Source<'_> {
             let secret = announced_secret || before.secret || self.offered().await.secret;
             let is_sure = secret
                 || !matches!(content, Content::Text(_))
-                || self.content(form).await?.as_ref() == Some(&content);
+                || matches!(self.content(form).await, Ok(Some(again)) if again == content);
             return Ok(Some((Copied { content, secret }, is_sure)));
         }
         Ok(None)
@@ -935,6 +938,26 @@ mod tests {
         let once = copies(&["hunter2"]);
         std::fs::remove_file(once.dir.path().join("types/text_plain")).expect("gone");
         assert!(read(once).await.1);
+    }
+
+    /// The program that has it answers once and never again.
+    #[tokio::test]
+    async fn a_copy_that_was_read_is_not_lost_when_it_cannot_be_read_again() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let program = dir.path().join("wl-paste");
+        let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\n\
+            [ \"$*\" = --list-types ] && { echo text/plain; exit; }\n\
+            [ -e read ] && exec sleep 60\n: > read; printf words\n";
+        crate::utils::test_support::write_program(&program, script);
+        let source = Source {
+            program: program.to_str().expect("utf-8 path"),
+            patience: std::time::Duration::from_millis(600),
+            ..Source::WL_PASTE
+        };
+        let copied = source.read(false).await.expect("read").expect("a copy");
+        assert_eq!(copied.content.text(), Some("words"));
+        assert!(copied.secret, "it is not known whose it is");
+        source.read(false).await.expect_err("nothing was read");
     }
 
     /// A picture that keeps coming may take its time; one that stopped is
