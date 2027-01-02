@@ -17,6 +17,9 @@ use crate::utils::errors::Error;
 pub struct MprisPlayersResponse {
     pub device_id: String,
     pub players: Vec<MprisInfo>,
+    /// The player that plays, or was the last to since the device connected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_played: Option<String>,
 }
 
 /// GET /mpris/local-players — control-role snapshot list (no device_id:
@@ -59,9 +62,11 @@ pub async fn get_device_mpris(
     validate_device_id(&device_id).map_err(api_err)?;
 
     let players = state.plugins.mpris.get_players(&device_id);
+    let last_played = state.plugins.mpris.last_played(&device_id);
     Ok(Json(ApiResponse::ok(MprisPlayersResponse {
         device_id,
         players,
+        last_played,
     })))
 }
 
@@ -319,6 +324,7 @@ mod tests {
         let response = MprisPlayersResponse {
             device_id: "phone-1".to_string(),
             players: Vec::new(),
+            last_played: None,
         };
         let typed = serde_json::to_value(&response).expect("typed serialization");
         let legacy = serde_json::json!({

@@ -23,12 +23,27 @@ use super::{MprisInfo, MAX_PLAYERS_PER_DEVICE, MAX_PLAYER_FIELD_BYTES};
 pub(super) struct Known {
     info: MprisInfo,
     at: Instant,
+    /// When it was last known to play.
+    played: Option<Instant>,
 }
 
 impl Known {
-    fn new(info: MprisInfo) -> Self {
+    /// `before` is what was known of the same player.
+    fn new(info: MprisInfo, before: Option<&Self>) -> Self {
         let at = Instant::now();
-        Self { info, at }
+        let played = if info.is_playing {
+            Some(at)
+        } else {
+            before.and_then(Self::last_played)
+        };
+        Self { info, at, played }
+    }
+
+    fn last_played(&self) -> Option<Instant> {
+        if self.info.is_playing {
+            return Some(Instant::now());
+        }
+        self.played
     }
 
     /// As it is now: what plays goes on (mprisremoteplayer.cpp:139-146).
@@ -88,6 +103,16 @@ impl RemoteMprisStore {
         players.find(|known| known.player.as_deref() == Some(player))
     }
 
+    /// The player of a device that plays, or was the last to.
+    pub(super) fn last_played(&self, device_id: &str) -> Option<String> {
+        let players = self.players.read().unwrap_or_else(|e| e.into_inner());
+        let of_device = players.get(device_id).into_iter().flatten();
+        let (_, last) = of_device
+            .filter_map(|known| Some((known.last_played()?, known)))
+            .max_by_key(|(at, _)| *at)?;
+        last.info.player.clone()
+    }
+
     pub(super) fn devices(&self) -> Vec<String> {
         let players = self.players.read().unwrap_or_else(|e| e.into_inner());
         players.keys().cloned().collect()
@@ -101,10 +126,11 @@ impl RemoteMprisStore {
             let Some(known) = of_device.find(|k| k.info.player.as_deref() == Some(player)) else {
                 return;
             };
-            *known = Known::new(MprisInfo {
+            let info = MprisInfo {
                 position: Some(position),
                 ..known.info.clone()
-            });
+            };
+            *known = Known::new(info, Some(known));
             known.info.clone()
         };
         self.plugin_events.broadcast(PluginEvent::MprisUpdate {
@@ -289,9 +315,9 @@ impl RemoteMprisStore {
                     info = known.then(&packet.body, device_id)?;
                     cap_player_fields(&mut info);
                     info.player_list = list_sent;
-                    *known = Known::new(info.clone());
+                    *known = Known::new(info.clone(), Some(known));
                 } else if list.len() < MAX_PLAYERS_PER_DEVICE {
-                    list.push(Known::new(info.clone()));
+                    list.push(Known::new(info.clone(), None));
                 } else {
                     // B5 (2026-09-02 audit): without a `playerList` there is
                     // no pruning, so unknown names past the cap are refused.

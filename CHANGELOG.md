@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `rust-connect media DEVICE play` after a pause could go to another player of
+  the phone, such as the Google app, and nothing played. Without `--player` it
+  means the player that was the last to play now.
+- A player without a volume, as a Mac has it, was shown with volume -1.
+
 ## [0.8.13] - 2027-01-02
 
 ### Fixed

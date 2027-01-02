@@ -20,7 +20,8 @@ pub(super) fn media(
 ) -> Result<(), CliError> {
     let device = device_path(&resolve_device_id(client, device_id)?);
     let body = client.get(&format!("{device}/mpris"))?;
-    let players = list_in(&envelope_data(&body)?, "players")?;
+    let data = envelope_data(&body)?;
+    let players = list_in(&data, "players")?;
     let request = request(change);
     if request == json!({}) {
         if json {
@@ -41,11 +42,7 @@ pub(super) fn media(
             let names: Vec<String> = players.iter().map(name).collect();
             match_one(names.iter().map(String::as_str), wanted)?.to_string()
         }
-        // The one that can be heard.
-        None => players
-            .iter()
-            .find(|p| p["isPlaying"] == true)
-            .or(players.first())
+        None => meant(&players, &data["last_played"])
             .map(name)
             .ok_or_else(|| CliError::Usage(tr!("nothing plays there").to_string()))?,
     };
@@ -57,6 +54,20 @@ pub(super) fn media(
         &format!("Sent to {}.", output::one_line(&player)),
         out,
     )
+}
+
+/// The player that is meant when none is named: the one that can be heard,
+/// else the last one that could be. Phones have players that never play, as
+/// Google's app is.
+fn meant<'a>(
+    players: &'a [serde_json::Value],
+    last_played: &serde_json::Value,
+) -> Option<&'a serde_json::Value> {
+    let first = |is: &dyn Fn(&serde_json::Value) -> bool| players.iter().find(|p| is(p));
+    first(&|p| p["isPlaying"] == true)
+        .or_else(|| first(&|p| p["player"].is_string() && p["player"] == *last_played))
+        .or_else(|| first(&|p| p["title"].as_str().is_some_and(|title| !title.is_empty())))
+        .or(players.first())
 }
 
 fn request(change: &PlayerChange) -> serde_json::Value {
@@ -116,7 +127,8 @@ fn show(player: &serde_json::Value, out: &mut impl Write) -> Result<(), CliError
             length = clock(end)
         ));
     }
-    if let Some(volume) = player["volume"].as_f64() {
+    // A Mac says -1 for a player that has none.
+    if let Some(volume) = player["volume"].as_f64().filter(|volume| *volume >= 0.0) {
         more.push(tr!("volume {volume}", volume));
     }
     if !more.is_empty() {
