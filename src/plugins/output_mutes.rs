@@ -112,7 +112,8 @@ impl Held {
             before: self.before.clone(),
             raised: self.raised.clone(),
             lowered: self.lowered.clone(),
-            microphone: self.microphone.clone(),
+            // One that is to stay muted is not opened by the next start.
+            microphone: self.microphone.clone().filter(|_| !self.microphone_stays),
         };
         if now == self.written {
             return;
@@ -235,25 +236,26 @@ impl Held {
                 fading.push((sink.name, sink.channels, target));
             }
         }
-        for (sink, before, target) in &fading {
-            let planned = [before.clone(), target.clone()];
-            self.lowered.insert(sink.clone(), planned);
-        }
-        self.write_down().await;
         for step in 1..=FADE_STEPS {
             if step > 1 {
                 self.leave_what_was_set(volume, &mut fading).await;
             }
+            let so_far = self.lowered.clone();
             for (sink, before, target) in &fading {
                 let now: Vec<i64> = std::iter::zip(before, target)
                     .map(|(from, to)| from + (to - from) * step / FADE_STEPS)
                     .collect();
+                self.lowered.insert(sink.clone(), [before.clone(), now]);
+            }
+            self.write_down().await;
+            for (sink, ..) in &fading {
+                let now = self.lowered[sink][1].clone();
                 // What was not carried out is not what it is put back from.
-                if set_channels(volume, sink, &now).await {
-                    let since = [before.clone(), now];
-                    self.lowered.insert(sink.clone(), since);
-                } else if step == 1 {
-                    self.lowered.remove(sink);
+                if !set_channels(volume, sink, &now).await {
+                    match so_far.get(sink) {
+                        Some(both) => self.lowered.insert(sink.clone(), both.clone()),
+                        None => self.lowered.remove(sink),
+                    };
                 }
             }
             if !fading.is_empty() && step < FADE_STEPS {
@@ -427,12 +429,17 @@ impl OutputMutes {
         }
         // One that is not there is not waited for: by the time it is, the user
         // may want it otherwise.
-        if let Ok(sinks) = volume.list_sinks().await {
+        let sinks = volume.list_sinks().await;
+        if let Ok(sinks) = &sinks {
             held.before
                 .retain(|name, _| sinks.iter().any(|sink| sink.name == *name));
         }
         held.put_back(volume).await;
         held.hush(volume, true).await;
+        if sinks.is_ok() {
+            // Or the one in its place is not muted for the next call.
+            held.microphone = None;
+        }
         held.write_down().await;
         info!(
             event = "volume_put_back_after_a_kill",
@@ -963,6 +970,55 @@ mod tests {
             run.begin_ring(volume).await;
         })
         .await;
+    }
+
+    #[tokio::test]
+    async fn a_kill_halfway_down_leaves_nothing_changed() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        let volume = levels().await;
+        let loud = channels(&volume).await;
+        let run = OutputMutes::kept_in(file.clone());
+        {
+            let call = run.call(&*volume, "phone", CallVolume::Lower, false);
+            let halfway = async {
+                while channels(&volume).await == loud {
+                    tokio::time::sleep(FADE_STEP / 10).await;
+                }
+            };
+            tokio::select! {
+                () = call => panic!("it was lowered before anybody looked"),
+                () = halfway => {}
+            }
+        }
+        OutputMutes::kept_in(file).put_back(&*volume).await;
+        assert_eq!(channels(&volume).await, loud);
+    }
+
+    #[tokio::test]
+    async fn a_microphone_is_opened_only_if_it_was_to_be() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        let is_muted = |volume: &MockBackend| volume.microphone_muted.load(Ordering::SeqCst);
+        let volume = outputs();
+        let run = OutputMutes::kept_in(file.clone());
+        for phone in ["a", "b"] {
+            run.call(&*volume, phone, CallVolume::Keep, true).await;
+        }
+        run.end_call(&*volume, "a", false).await;
+        OutputMutes::kept_in(file.clone()).put_back(&*volume).await;
+        assert!(is_muted(&volume), "the first call was not to be undone");
+
+        // It was unplugged, and another one is there now.
+        let volume = outputs();
+        let run = OutputMutes::kept_in(file.clone());
+        run.call(&*volume, "a", CallVolume::Keep, true).await;
+        volume.keeps_mutes.store(true, Ordering::SeqCst);
+        let run = OutputMutes::kept_in(file);
+        run.put_back(&*volume).await;
+        volume.microphone_muted.store(false, Ordering::SeqCst);
+        run.call(&*volume, "a", CallVolume::Keep, true).await;
+        assert!(is_muted(&volume));
     }
 
     /// Changes it only as long as it is written down how it was.
