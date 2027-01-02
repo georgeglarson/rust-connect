@@ -303,6 +303,12 @@ fn own_address(bind: &str) -> Option<IpAddr> {
     Some(own.next()?.ip())
 }
 
+/// Whether an address `local_url` gave is still one of this computer's.
+pub(crate) fn is_of_this_computer(url: &str) -> bool {
+    let address = url.strip_prefix("http://").map(str::parse::<SocketAddr>);
+    matches!(address, Some(Ok(at)) if UdpSocket::bind((at.ip(), 0)).is_ok())
+}
+
 /// A directory of the config file. A relative one is in the home directory,
 /// where systemd starts the service, and not where a command is run.
 fn in_home(dir: &Path) -> PathBuf {
