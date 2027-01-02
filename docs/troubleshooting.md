@@ -103,12 +103,15 @@ See which one it found, and what went wrong:
 journalctl --user -u rust-connect EVENT=input_ready EVENT=input_unavailable EVENT=input_failed -n 5
 ```
 
+Started by hand instead of as a service, it says so in its terminal.
+
 To allow `/dev/uinput` without the `.deb`, also for a phone's drawing tablet:
 
 ```bash
 sudo modprobe uinput
 echo uinput | sudo tee /etc/modules-load.d/uinput.conf   # persist across boots
-sudo cp packaging/udev/70-rust-connect.rules /etc/udev/rules.d/
+echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' |
+  sudo tee /etc/udev/rules.d/70-rust-connect.rules
 sudo udevadm control --reload && sudo udevadm trigger --sysname-match=uinput
 ```
 
@@ -164,6 +167,8 @@ causes:
   `wl-clipboard` package). X11 needs `xclip` or `xsel`. GNOME on Wayland
   needs one of these too: with `wl-clipboard` alone the clipboard only goes from
   the phone to the desktop, and the log has `clipboard_watcher_unavailable`.
+  After installing one, start rust-connect again:
+  `systemctl --user restart rust-connect`.
 - **The window manager does not tell systemd where the screen is.** The service
   looks for `WAYLAND_DISPLAY` or `DISPLAY` in systemd's user environment
   (`systemctl --user show-environment`), and starts anew once there is a

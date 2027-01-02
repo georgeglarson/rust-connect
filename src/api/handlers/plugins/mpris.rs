@@ -17,6 +17,9 @@ use crate::utils::errors::Error;
 pub struct MprisPlayersResponse {
     pub device_id: String,
     pub players: Vec<MprisInfo>,
+    /// The player that plays, or was the last to since the device connected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_played: Option<String>,
 }
 
 /// GET /mpris/local-players — control-role snapshot list (no device_id:
@@ -59,9 +62,11 @@ pub async fn get_device_mpris(
     validate_device_id(&device_id).map_err(api_err)?;
 
     let players = state.plugins.mpris.get_players(&device_id);
+    let last_played = state.plugins.mpris.last_played(&device_id);
     Ok(Json(ApiResponse::ok(MprisPlayersResponse {
         device_id,
         players,
+        last_played,
     })))
 }
 
@@ -226,6 +231,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_player_last_heard_is_told() {
+        use crate::api::handlers::device_tests::{test_state, PEER_ID};
+        use crate::plugins::plugin::Plugin;
+        use crate::protocol::types::Packet;
+
+        let (state, _dir) = test_state();
+        for (player, is_playing) in [("Google", false), ("Music", true), ("Music", false)] {
+            let body = serde_json::json!({ "player": player, "isPlaying": is_playing });
+            let packet = Packet::new("kdeconnect.mpris".to_string(), body);
+            let mpris = &state.plugins.mpris;
+            mpris.handle_packet(PEER_ID, packet).await.expect("taken");
+        }
+        let told = get_device_mpris(State(state), Path(PEER_ID.to_string())).await;
+        let told = serde_json::to_value(&told.expect("answers").0).expect("json");
+        assert_eq!(told["data"]["last_played"], "Music");
+    }
+
+    #[tokio::test]
     async fn the_picture_of_what_plays_is_fetched_and_shown() {
         use crate::api::handlers::device_tests::{
             connect_paired_peer, test_state, OUR_ID, PEER_ID,
@@ -319,6 +342,7 @@ mod tests {
         let response = MprisPlayersResponse {
             device_id: "phone-1".to_string(),
             players: Vec::new(),
+            last_played: None,
         };
         let typed = serde_json::to_value(&response).expect("typed serialization");
         let legacy = serde_json::json!({

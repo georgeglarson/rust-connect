@@ -233,6 +233,20 @@ fn test_devices_table_has_the_time_here() {
     assert!(output.contains("2026-07-29 20:34"), "{output}");
 }
 
+/// `rust-connect devices | head -1` is no mistake.
+#[test]
+fn a_reader_that_has_enough_is_no_error() {
+    let (reader, writer) = std::io::pipe().expect("pipe");
+    drop(reader);
+    let ran = std::process::Command::new(env!("CARGO_BIN_EXE_rust-connect"))
+        .args(["completion", "bash"])
+        .stdout(writer)
+        .output()
+        .expect("run");
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
+    assert!(ran.status.success());
+}
+
 #[test]
 fn test_devices_json_merged_output() {
     let server = MockServer::start(|_, _| {
@@ -2752,7 +2766,7 @@ fn test_typing_sends_lines_and_keys() {
 fn test_players_are_shown_and_controlled() {
     let players = || {
         serde_json::json!({ "players": [
-            { "player": "Radio", "isPlaying": false },
+            { "player": "Radio", "isPlaying": false, "volume": -1.0 },
             {
                 "player": "Music", "isPlaying": true, "artist": "Ann", "title": "Song",
                 "length": 65000, "pos": 5000, "volume": 50.0,
@@ -2782,6 +2796,31 @@ fn test_players_are_shown_and_controlled() {
         let asked = asks(&[&["media", "dev-a"], args].concat(), players());
         assert_eq!(asked, format!("{path}/{request}"));
     }
+    // Nothing plays: the one heard last goes on, else one that has a song.
+    let paused = |last: serde_json::Value| {
+        serde_json::json!({ "last_played": last, "players": [
+            { "player": "Google", "isPlaying": false, "title": "" },
+            { "player": "Music", "isPlaying": false, "title": "Song" },
+            { "player": "Radio", "isPlaying": false, "title": "News" },
+        ] })
+    };
+    for (last, goes_on) in [
+        (serde_json::json!("Radio"), "Radio"),
+        (serde_json::Value::Null, "Music"),
+        (serde_json::json!("Gone"), "Music"),
+    ] {
+        let asked = asks(&["media", "dev-a", "play"], paused(last));
+        assert_eq!(
+            asked,
+            format!(r#"{path}/{goes_on}/action {{"action":"Play"}}"#)
+        );
+    }
+    let idle = serde_json::json!({ "players": [{ "player": "Google", "isPlaying": false }] });
+    let asked = asks(&["media", "dev-a", "play"], idle);
+    assert_eq!(
+        asked,
+        format!(r#"{path}/Google/action {{"action":"Play"}}"#)
+    );
     let none = run_cli(
         &["media", "dev-a", "stop"],
         serde_json::json!({ "players": [] }),

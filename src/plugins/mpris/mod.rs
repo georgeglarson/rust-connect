@@ -827,6 +827,11 @@ impl MprisPlugin {
         self.remote.get_players(device_id)
     }
 
+    /// The player of a device that plays, or was the last to.
+    pub fn last_played(&self, device_id: &str) -> Option<String> {
+        self.remote.last_played(device_id)
+    }
+
     /// The devices whose players are known.
     pub(crate) fn devices(&self) -> Vec<String> {
         self.remote.devices()
@@ -3251,6 +3256,35 @@ mod tests {
         assert_eq!(players.len(), 1);
         assert_eq!(players[0].title.as_deref(), Some("Song 2"));
         assert!(players[0].is_playing);
+    }
+
+    #[tokio::test]
+    async fn the_player_last_heard_is_known() {
+        let (plugin, _) = setup();
+        let last = |plugin: &MprisPlugin| plugin.last_played("device1");
+        let says = |player: &str, is_playing: bool| {
+            let body = serde_json::json!({ "player": player, "isPlaying": is_playing });
+            plugin.handle_packet("device1", Packet::new("kdeconnect.mpris".to_string(), body))
+        };
+        // Google's app is a player that never plays.
+        says("Google", false).await.expect("taken");
+        assert_eq!(last(&plugin), None);
+        says("Music", true).await.expect("taken");
+        says("Radio", false).await.expect("taken");
+        assert_eq!(last(&plugin).as_deref(), Some("Music"));
+        says("Music", false).await.expect("taken");
+        says("Google", false).await.expect("taken");
+        assert_eq!(last(&plugin).as_deref(), Some("Music"));
+        // Two at once: the one paused later was heard last.
+        says("Radio", true).await.expect("taken");
+        says("Music", true).await.expect("taken");
+        says("Music", false).await.expect("taken");
+        assert_eq!(last(&plugin).as_deref(), Some("Radio"));
+        says("Radio", false).await.expect("taken");
+        assert_eq!(last(&plugin).as_deref(), Some("Radio"));
+        plugin.remote.went_to("device1", "Radio", 5);
+        assert_eq!(last(&plugin).as_deref(), Some("Radio"));
+        assert_eq!(plugin.last_played("device2"), None);
     }
 
     #[tokio::test]

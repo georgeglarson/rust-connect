@@ -4347,7 +4347,7 @@
             there(card.rewind, !p.canSeek && p.canRewind);
             there(card.forward, !p.canSeek && p.canFastForward);
             there(card.position.line, p.canSeek && p.length > 0);
-            there(card.volume.line, p.volume != null);
+            there(card.volume.line, (p.volume ?? -1) >= 0);
             if (card.held !== card.volume.input) card.volume.input.value = p.volume ?? 0;
             card.volume.said.textContent = `${Math.round(p.volume ?? 0)}%`;
             there(card.loop.parentElement, p.loopStatus != null);
