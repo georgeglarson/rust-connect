@@ -2027,6 +2027,58 @@ fn test_https_is_spoken_with_whom_the_system_trusts_only() {
     assert_eq!(refused.status.code(), Some(2), "{refused:?}");
 }
 
+/// A daemon that is set to an address this computer does not have is not
+/// running, and another program may have its port.
+#[test]
+fn test_the_key_goes_to_nobody_when_the_address_is_not_ours() {
+    let other = TcpListener::bind("127.0.0.1:0").expect("bind");
+    other.set_nonblocking(true).expect("nonblocking");
+    let port = other.local_addr().expect("address").port();
+    let temp = tempfile::TempDir::new().expect("tempdir");
+    let config = temp.path().join("config.toml");
+    let ask = |bind: &str| {
+        let text = format!("api_bind = \"{bind}\"\napi_port = {port}\napi_keys = [\"k\"]\n");
+        std::fs::write(&config, text).expect("write");
+        std::process::Command::new(env!("CARGO_BIN_EXE_rust-connect"))
+            .arg("--config")
+            .arg(&config)
+            .arg("id")
+            .env("HOME", temp.path())
+            .env("LC_ALL", "C")
+            .env_remove("RUST_CONNECT_API_URL")
+            .env_remove("RUST_CONNECT_API_KEY")
+            .spawn()
+            .expect("started")
+    };
+    // 192.0.2.0/24 is for documentation (RFC 5737).
+    let mut refused = ask("192.0.2.1");
+    // One that asks waits for an answer it does not get.
+    let asked = || match other.accept() {
+        Ok(_) => true,
+        Err(e) => {
+            assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock);
+            false
+        }
+    };
+    let code = loop {
+        assert!(!asked(), "it was sent to whoever has the port");
+        if let Some(status) = refused.try_wait().expect("wait") {
+            break status.code();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert!(!asked(), "it was sent to whoever has the port");
+    assert_eq!(code, Some(1));
+    // This is how it looks when it does ask.
+    let mut asks = ask("127.0.0.1");
+    while !asked() {
+        assert!(asks.try_wait().expect("wait").is_none(), "it gave up");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let _ = asks.kill();
+    let _ = asks.wait();
+}
+
 /// The key is for the daemon, not for whom it or somebody in its place names.
 #[test]
 fn test_a_redirect_is_not_followed() {

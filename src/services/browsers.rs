@@ -115,7 +115,11 @@ fn write_program(settings: &AppSettings) -> Result<()> {
     // It finds the key that the daemon made itself.
     let key = settings.api_keys.first();
     let key = key.filter(|key| api_key::read_valid(data).as_ref() != Some(key));
-    let script = script(data, &settings.local_url(), key.map(String::as_str), &this);
+    let script = match settings.local_url() {
+        Some(url) => script(data, &url, key.map(String::as_str), &this),
+        // The daemon cannot listen, so nobody it could ask is the daemon.
+        None => "#!/bin/sh\nexit 1\n".to_string(),
+    };
     replace_file(&at, &script)?;
     std::fs::set_permissions(&at, PermissionsExt::from_mode(0o700))?;
     Ok(())
@@ -321,6 +325,15 @@ mod tests {
             data.display(),
             this.display()
         );
+        assert_eq!(read().unwrap(), expected);
+
+        // Not where it was, nor anywhere else, while it can listen nowhere.
+        // That it is on is not forgotten.
+        settings.api_bind = "192.0.2.1".to_string();
+        keep_current(&settings);
+        assert_eq!(read().unwrap(), "#!/bin/sh\nexit 1\n");
+        settings.api_bind = "127.0.0.1".to_string();
+        keep_current(&settings);
         assert_eq!(read().unwrap(), expected);
         remove_program(&settings).unwrap();
         remove_program(&settings).unwrap();

@@ -29,8 +29,9 @@ impl WebPage {
     /// `None` while there is no page, or no key to sign in with.
     pub fn new(settings: &AppSettings) -> Option<Self> {
         let key = settings.api_keys.first()?.clone();
+        let url = settings.local_url()?;
         (settings.api_enabled && settings.ui_enabled).then(|| Self {
-            address: format!("{}/ui/", settings.local_url()),
+            address: format!("{url}/ui/"),
             key,
             codes: Mutex::default(),
         })
