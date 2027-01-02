@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.13] - 2027-01-02
+
 ### Fixed
 
 - After a quick restart of the service, as an update does it, the battery level
@@ -1073,7 +1075,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.12...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.13...HEAD
+[0.8.13]: https://github.com/georgeglarson/rust-connect/compare/v0.8.12...v0.8.13
 [0.8.12]: https://github.com/georgeglarson/rust-connect/compare/v0.8.11...v0.8.12
 [0.8.11]: https://github.com/georgeglarson/rust-connect/compare/v0.8.10...v0.8.11
 [0.8.10]: https://github.com/georgeglarson/rust-connect/compare/v0.8.9...v0.8.10
