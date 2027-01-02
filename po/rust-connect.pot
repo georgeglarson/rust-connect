@@ -2995,6 +2995,10 @@ msgstr ""
 msgid "answered, {seconds} s"
 msgstr ""
 
+#: src/cli/mod.rs
+msgid "api_bind is {address}, which is not an address of this computer. Correct it in the config file, or pass --api-url"
+msgstr ""
+
 #: src/api/ui/index.html
 msgid "as it is"
 msgstr ""

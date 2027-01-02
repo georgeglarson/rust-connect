@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With `api_bind` set to an address this computer does not have, commands sent
+  the API key to 127.0.0.1, where another program could have the port. Now they
+  send nothing and say that the address is not one of this computer's. The
+  program behind the GSConnect browser extension no longer sends it to an
+  address this computer had and lost.
+
 ## [0.8.11] - 2027-01-01
 
 ### Fixed
