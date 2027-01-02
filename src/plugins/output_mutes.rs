@@ -534,8 +534,8 @@ impl OutputMutes {
 
     /// The outputs muted for the call of `device_id`.
     #[cfg(test)]
-    pub(crate) fn of_call(&self, device_id: &str) -> Vec<String> {
-        let held = self.held.try_lock().expect("no mute is under way");
+    pub(crate) async fn of_call(&self, device_id: &str) -> Vec<String> {
+        let held = self.held.lock().await;
         let before = held.before.iter().filter(|(_, muted)| !**muted);
         before
             .filter(|_| held.calls.get(device_id) == Some(&CallVolume::Mute))

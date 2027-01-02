@@ -267,7 +267,7 @@ mod tests {
     use super::*;
     use crate::api::handlers::device_tests::{connect_paired_peer, test_state, OUR_ID, PEER_ID};
     use crate::device::types::{Device, DeviceType};
-    use crate::plugins::desktop_popup::fake::{until, Desktop};
+    use crate::plugins::desktop_popup::fake::Desktop;
     use crate::plugins::plugin::Plugin;
     use crate::plugins::systemvolume::backend::{LocalSinkState, MockBackend};
     use crate::protocol::types::Packet;
@@ -376,13 +376,24 @@ mod tests {
         let asks = Packet::new("kdeconnect.telephony.request_mute".to_string(), asks);
         let plugin = &state.plugins.mmtelephony;
         plugin.handle_packet(PEER_ID, asks).await.unwrap();
-        let is_silent = || !state.plugins.pausemusic.muted_for(OWN).is_empty();
-        until(is_silent).await;
+        let becomes_silent = |wanted: bool| {
+            let pausemusic = &state.plugins.pausemusic;
+            async move {
+                let silent = async {
+                    while pausemusic.muted_for(OWN).await.is_empty() == wanted {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                };
+                let silent = tokio::time::timeout(Duration::from_secs(40), silent);
+                silent.await.expect("it never happened");
+            }
+        };
+        becomes_silent(true).await;
 
         // Answered and on hold before anyone looked.
         becomes(5).await;
         assert_eq!(hears().await, event("talking", false));
-        until(|| !is_silent()).await;
+        becomes_silent(false).await;
         becomes(4).await;
         // It does not answer once, and goes on.
         server.remove::<Ours, _>(ONE).await.unwrap();
@@ -411,11 +422,11 @@ mod tests {
         let asks = serde_json::json!({ "action": "mute" });
         let asks = Packet::new("kdeconnect.telephony.request_mute".to_string(), asks);
         plugin.handle_packet(PEER_ID, asks).await.unwrap();
-        until(is_silent).await;
+        becomes_silent(true).await;
         ours.close().await.unwrap();
         assert_eq!(hears().await, event("ringing", true));
         assert!(following.await.unwrap().is_err());
-        assert!(!is_silent());
+        assert!(state.plugins.pausemusic.muted_for(OWN).await.is_empty());
     }
 
     #[tokio::test]
@@ -432,10 +443,10 @@ mod tests {
         let mut ending = std::pin::pin!(end(&state));
         assert!(futures::poll!(ending.as_mut()).is_pending());
         pausemusic.change_volume(OWN, CallVolume::Mute, false).await;
-        assert!(!pausemusic.muted_for(OWN).is_empty());
+        assert!(!pausemusic.muted_for(OWN).await.is_empty());
         drop(watching);
         ending.await;
-        assert!(pausemusic.muted_for(OWN).is_empty());
+        assert!(pausemusic.muted_for(OWN).await.is_empty());
     }
 
     /// The loop that waits for it is at something else now and then.
