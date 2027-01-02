@@ -1476,7 +1476,7 @@ impl ConnectionManager {
         // socket shutdown. On a stalled peer the shutdown blocks until
         // TCP_USER_TIMEOUT (30 s), and every lookup, send, accept and
         // connect for every other device waited behind this lock for it.
-        let closing = self.closing.begin();
+        let closing = conn_handle.is_some().then(|| self.closing.begin());
         drop(connections);
 
         if let Some(handle) = conn_handle {
