@@ -170,7 +170,10 @@ mod tests {
             Ok(s) => s,
             // Host without IPv6 loopback (some CI containers): the v4 leg
             // above covers the shape; nothing to test here.
-            Err(_) => return,
+            Err(_) => {
+                eprintln!("skipped: no IPv6");
+                return;
+            }
         };
         let port = capture.local_addr().expect("local_addr").port();
         unicast_identity(&identity(), (Ipv6Addr::LOCALHOST, 0).into(), port)
