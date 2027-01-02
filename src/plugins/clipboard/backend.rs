@@ -443,6 +443,10 @@ const PASSWORD_HINT: &str = "x-kde-passwordManagerHint";
 /// What is copied is read into memory, and a larger picture is left out.
 const MAX_READ: u64 = 100 * 1024 * 1024;
 
+/// Text that is another one each time it is read is read no more than this
+/// many times over.
+const LOOKS: usize = 3;
+
 /// How one program reads the clipboard.
 #[derive(Clone, Copy)]
 struct Source<'a> {
@@ -490,24 +494,54 @@ impl Source<'static> {
 }
 
 impl Source<'_> {
-    /// The clipboard's content and whether it is marked as secret. The two
-    /// cannot be read in one go, and a password manager may clear the
-    /// clipboard (or another copy land on it) in between, so the mark is
-    /// read on both sides of the content, and either one counts.
+    /// The clipboard's content and whether it is marked as secret. Text that
+    /// does not hold still counts as secret: it is not known what was read.
     async fn read(&self, announced_secret: bool) -> Result<Option<Copied>> {
-        let before = self.offered().await;
-        for form in before.forms {
-            let bytes = match form {
-                Form::Text => self.run(self.text, None).await?,
-                Form::Files => self.run(self.typed, Some(content::FILES)).await?,
-                Form::Picture { mime, .. } => self.run(self.typed, Some(mime)).await?,
-            };
-            if let Some(content) = bytes.and_then(|bytes| form.content(bytes)) {
-                let secret = announced_secret || before.secret || self.offered().await.secret;
-                return Ok(Some(Copied { content, secret }));
+        let mut unsure = None;
+        for _ in 0..LOOKS {
+            match self.look(announced_secret).await {
+                Ok(Some((copied, true))) => return Ok(Some(copied)),
+                Ok(Some((copied, false))) => unsure = Some(copied),
+                Ok(None) => break,
+                // It was read before, and may not be announced again.
+                Err(_) if unsure.is_some() => break,
+                Err(e) => return Err(e),
             }
         }
+        Ok(unsure.map(|copied| Copied {
+            secret: true,
+            ..copied
+        }))
+    }
+
+    /// One look at the clipboard, and whether the mark is surely that of the
+    /// content. The two cannot be read in one go, and a password manager may
+    /// clear the clipboard (or another copy land on it) in between, so the
+    /// mark is read on both sides of the content, and either one counts. A
+    /// password can also come and go between the two: text without a mark is
+    /// read a second time, and has to be the same.
+    async fn look(&self, announced_secret: bool) -> Result<Option<(Copied, bool)>> {
+        let before = self.offered().await;
+        for form in before.forms {
+            let Some(content) = self.content(form).await? else {
+                continue;
+            };
+            let secret = announced_secret || before.secret || self.offered().await.secret;
+            let is_sure = secret
+                || !matches!(content, Content::Text(_))
+                || matches!(self.content(form).await, Ok(Some(again)) if again == content);
+            return Ok(Some((Copied { content, secret }, is_sure)));
+        }
         Ok(None)
+    }
+
+    async fn content(&self, form: Form) -> Result<Option<Content>> {
+        let bytes = match form {
+            Form::Text => self.run(self.text, None).await?,
+            Form::Files => self.run(self.typed, Some(content::FILES)).await?,
+            Form::Picture { mime, .. } => self.run(self.typed, Some(mime)).await?,
+        };
+        Ok(bytes.and_then(|bytes| form.content(bytes)))
     }
 
     /// No list leaves the mark open, and then the copy counts as secret: a
@@ -789,7 +823,7 @@ mod tests {
             let script = "#!/bin/sh\ncd \"$(dirname \"$0\")/types\" || exit 2\n\
                 case \"$*\" in\n\
                 --list-types) echo . >> ../lists; cat ../list-$(wc -l < ../lists) 2>/dev/null || cat ../list;;\n\
-                '--no-newline --type text') cat text_* 2>/dev/null || exit 1;;\n\
+                '--no-newline --type text') echo . >> ../reads; cat ../text-$(wc -l < ../reads) 2>/dev/null || cat text_* 2>/dev/null || exit 1;;\n\
                 '--no-newline --type '*) cat \"$(echo \"$3\" | tr / _)\" 2>/dev/null || exit 1;;\n\
                 *) exit 2;;\nesac\n";
             crate::utils::test_support::write_program(&program, script);
@@ -874,6 +908,56 @@ mod tests {
         let paste = FakePaste::new(&[("text/plain", b"x")]);
         std::fs::remove_file(paste.dir.path().join("list")).expect("no list");
         assert!(paste.read(false).await.expect("a copy").secret);
+    }
+
+    /// Two ordinary copies with a password between them: no mark is seen on
+    /// either side of it.
+    #[tokio::test]
+    async fn a_password_between_two_copies_is_not_taken_for_one_of_them() {
+        let copies = |texts: &[&str]| {
+            let paste = FakePaste::new(&[("text/plain", b"after")]);
+            for (n, text) in (1..).zip(texts) {
+                let file = paste.dir.path().join(format!("text-{n}"));
+                std::fs::write(file, text).expect("a text");
+            }
+            paste
+        };
+        let read = |paste: FakePaste| async move {
+            let copied = paste.read(false).await.expect("a copy");
+            let text = copied.content.text().expect("text").to_string();
+            (text, copied.secret)
+        };
+        let ordinary = ("after".to_string(), false);
+        assert_eq!(read(copies(&["hunter2"])).await, ordinary);
+        assert_eq!(read(copies(&["before", "hunter2"])).await, ordinary);
+        // It never holds still, so it is not known what was read.
+        let restless: Vec<String> = (0..20).map(|n| n.to_string()).collect();
+        let restless: Vec<&str> = restless.iter().map(String::as_str).collect();
+        assert!(read(copies(&restless)).await.1);
+        // Gone when it is looked at again.
+        let once = copies(&["hunter2"]);
+        std::fs::remove_file(once.dir.path().join("types/text_plain")).expect("gone");
+        assert!(read(once).await.1);
+    }
+
+    /// The program that has it answers once and never again.
+    #[tokio::test]
+    async fn a_copy_that_was_read_is_not_lost_when_it_cannot_be_read_again() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let program = dir.path().join("wl-paste");
+        let script = "#!/bin/sh\ncd \"$(dirname \"$0\")\"\n\
+            [ \"$*\" = --list-types ] && { echo text/plain; exit; }\n\
+            [ -e read ] && exec sleep 60\n: > read; printf words\n";
+        crate::utils::test_support::write_program(&program, script);
+        let source = Source {
+            program: program.to_str().expect("utf-8 path"),
+            patience: std::time::Duration::from_millis(600),
+            ..Source::WL_PASTE
+        };
+        let copied = source.read(false).await.expect("read").expect("a copy");
+        assert_eq!(copied.content.text(), Some("words"));
+        assert!(copied.secret, "it is not known whose it is");
+        source.read(false).await.expect_err("nothing was read");
     }
 
     /// A picture that keeps coming may take its time; one that stopped is

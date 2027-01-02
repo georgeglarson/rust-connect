@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A password that was on the clipboard for a moment between two ordinary copies
+  could go to a device that is set not to get passwords.
 - With `api_bind` set to an address this computer does not have, commands sent
   the API key to 127.0.0.1, where another program could have the port. Now they
   send nothing and say that the address is not one of this computer's. The
