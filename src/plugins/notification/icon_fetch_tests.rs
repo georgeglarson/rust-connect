@@ -186,7 +186,7 @@ async fn one_that_is_gone_before_its_icon_came_is_not_told_of() {
 
 #[tokio::test]
 async fn nothing_is_left_of_an_icon_when_the_phone_goes() {
-    let setup = setup().await;
+    let mut setup = setup().await;
     let (mut icon, content) = tokio::io::duplex(64);
     let transfer = setup.phone.transfer(PHONE).await;
     let (info, sent) = transfer.send_from(content, 7).await.unwrap();
@@ -200,6 +200,7 @@ async fn nothing_is_left_of_an_icon_when_the_phone_goes() {
     let _ = sent.await.unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(setup.files().is_empty(), "{:?}", setup.files());
+    assert!(setup.told.try_recv().is_err());
 
     // And it can be fetched again.
     setup.sends("a", &hash(1), b"picture").await;

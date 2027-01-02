@@ -111,19 +111,19 @@ pub(super) fn fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) 
                 company = Some(text(first_part(&value))).filter(|company| !company.is_empty());
             }
             // 4.0 may write a number as a link.
-            Some("TEL") => add_new(&mut phones, value.strip_prefix("tel:").unwrap_or(&value)),
-            Some("EMAIL") => add_new(&mut emails, &value),
+            Some("TEL") => phones.push(value.strip_prefix("tel:").unwrap_or(&value).to_string()),
+            Some("EMAIL") => emails.push(value),
             _ => {}
         }
     }
-    (name.or(company), phones, emails)
+    (name.or(company), each_once(phones), each_once(emails))
 }
 
 /// A card that a phone made of several accounts has the same number for each.
-fn add_new(all: &mut Vec<String>, one: &str) {
-    if !all.iter().any(|had| had == one) {
-        all.push(one.to_string());
-    }
+fn each_once(mut all: Vec<String>) -> Vec<String> {
+    let mut had = std::collections::HashSet::new();
+    all.retain(|one| had.insert(one.clone()));
+    all
 }
 
 /// What comes before the first semicolon that parts.

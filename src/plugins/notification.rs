@@ -720,6 +720,8 @@ impl NotificationPlugin {
     /// Take a notification out of what is kept, and tell API subscribers.
     /// Gives whether it was there, and its popup if it has one.
     fn take_out(&self, device_id: &str, notification_id: &str) -> (bool, Option<u32>) {
+        self.to_show
+            .withdraw(device_id, |one| one == notification_id);
         let removed = {
             let mut history = self.history.write().unwrap_or_else(|e| e.into_inner());
             let before = history.len();
@@ -730,8 +732,6 @@ impl NotificationPlugin {
         // A future identical notification must post fresh, not suppress.
         // Saved at once, so a daemon that dies before the next save does
         // not restore it as shown.
-        self.to_show
-            .withdraw(device_id, |one| one == notification_id);
         let popup_id = self.dedupe_take(device_id, notification_id);
 
         tell_gone(&self.plugin_events, device_id, notification_id);
@@ -869,13 +869,13 @@ impl Plugin for NotificationPlugin {
                 .map(|hash| hash.to_ascii_lowercase());
 
             if is_cancel {
+                self.to_show.withdraw(device_id, |one| one == id);
                 let removed_from_history = {
                     let mut history = self.history.write().unwrap_or_else(|e| e.into_inner());
                     let before = history.len();
                     history.retain(|entry| !(entry.device_id == device_id && entry.id == id));
                     history.len() != before
                 };
-                self.to_show.withdraw(device_id, |one| one == id);
                 let desktop_id = self.dedupe_take(device_id, id);
 
                 if removed_from_history {

@@ -73,7 +73,7 @@ async fn a_conversation_the_phone_has_no_messages_of_goes() {
     setup.sends(&[4]).await;
     setup.sends(&[2]).await;
     // One it could not read for its list, and one that was deleted.
-    for _ in 0..2 {
+    for _ in 0..3 {
         match setup.asked().await {
             3 => setup.sends(&[3]).await,
             1 => setup.sends(&[]).await,
@@ -84,6 +84,35 @@ async fn a_conversation_the_phone_has_no_messages_of_goes() {
     assert_eq!(setup.threads(), [2, 3, 4]);
     let folder = setup.dir.path().join("messages");
     until(|| threads(&SmsPlugin::new().with_folder(folder.clone())) == [2, 3, 4]).await;
+}
+
+/// It sends an empty list unasked, too.
+#[tokio::test]
+async fn one_empty_answer_is_not_enough() {
+    let setup = setup().await;
+    setup.plugin.on_connected(PHONE);
+    setup.sends(&[1, 2, 3]).await;
+    assert_eq!(setup.asked().await, 4);
+    setup.sends(&[]).await;
+    assert_eq!(setup.asked().await, 4);
+    assert_eq!(setup.threads(), [1, 2, 3, 4]);
+    setup.sends(&[4]).await;
+    setup.is_not_asked().await;
+    setup.sends(&[]).await;
+    assert_eq!(setup.threads(), [1, 2, 3, 4]);
+    assert!(setup.plugin.listing.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_new_list_ends_the_asking_of_the_last() {
+    let setup = setup().await;
+    setup.plugin.on_connected(PHONE);
+    let _ = setup.asked().await;
+    setup.plugin.on_connected(PHONE);
+    setup.sends(&[1, 2, 3, 4]).await;
+    setup.sends(&[]).await;
+    setup.is_not_asked().await;
+    assert_eq!(setup.threads(), [1, 2, 3, 4]);
 }
 
 #[tokio::test]
@@ -101,6 +130,8 @@ async fn an_empty_answer_while_the_user_opens_another_says_nothing() {
     let setup = setup().await;
     setup.plugin.on_connected(PHONE);
     setup.sends(&[1, 2, 3]).await;
+    assert_eq!(setup.asked().await, 4);
+    setup.sends(&[]).await;
     assert_eq!(setup.asked().await, 4);
     let _ = setup.plugin.request_thread(PHONE, 1, None);
     setup.sends(&[]).await;
