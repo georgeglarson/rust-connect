@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- When the desktop's message bus dropped the connection, this computer's
+  notifications no longer went to devices until the service was started again.
+  They go on by themselves now, also when the bus was not there at the start.
+
 ## [0.8.11] - 2027-01-01
 
 ### Fixed
