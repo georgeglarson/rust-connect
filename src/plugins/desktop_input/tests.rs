@@ -564,7 +564,7 @@ impl RemoteDesktop {
         let mut handshake = EisHandshaker::new(&context, 1);
         let mut requests: Option<EisRequestConverter> = None;
         let mut told = Vec::new();
-        let (mut added, mut ready) = (0, 0);
+        let (mut added, mut ready) = (0, Vec::new());
         loop {
             let mut wait = [rustix::event::PollFd::new(
                 &wait,
@@ -593,6 +593,8 @@ impl RemoteDesktop {
                 requests.handle_request(request).unwrap();
                 while let Some(request) = requests.next_request() {
                     if let EisRequest::DeviceStartEmulating(it) = &request {
+                        // Another desktop would not listen to it before.
+                        assert!(ready.contains(&it.device), "{request:?}");
                         told.push(it.device.clone());
                     } else if matches!(request, EisRequest::Ready(_)) {
                         // Nothing is sent with it.
@@ -604,23 +606,26 @@ impl RemoteDesktop {
                         EisRequest::Bind(bind) => {
                             assert!(!bind.capabilities.contains(Can::Touch));
                             let kind = eis::device::DeviceType::Virtual;
+                            // Like Plasma, which listens to each as soon as
+                            // it is there, before it says that was all.
+                            let mut add = |can| {
+                                bind.seat.add_device(None, kind, can, |_| {}).resumed();
+                                added += 1;
+                            };
                             if self.ends_at_once.load(Ordering::SeqCst) {
                                 // One that can do all of it, and is ready
                                 // first and last.
-                                bind.seat.add_device(None, kind, bind.capabilities, |_| {});
-                                added += 1;
+                                add(bind.capabilities);
                             } else {
                                 for can in bind.capabilities {
-                                    bind.seat.add_device(None, kind, can.into(), |_| {});
-                                    added += 1;
+                                    add(can.into());
                                 }
                             }
                             continue;
                         }
                         EisRequest::Ready(it) => {
-                            it.device.resumed();
-                            ready += 1;
-                            if ready == added && self.ends_at_once.load(Ordering::SeqCst) {
+                            ready.push(it.device);
+                            if ready.len() == added && self.ends_at_once.load(Ordering::SeqCst) {
                                 let _ = context.flush();
                                 self.connected.lock().unwrap().take();
                                 return;
