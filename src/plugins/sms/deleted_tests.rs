@@ -78,6 +78,8 @@ async fn a_slow_list_is_waited_for() {
     }
     after(QUIET).await;
     assert_eq!(threads(&plugin), [1, 2, 3, 4]);
+    // Dropped and back it would have only the one that came now.
+    assert_eq!(plugin.get_thread(PHONE, 2).len(), 2);
 }
 
 #[tokio::test(start_paused = true)]
