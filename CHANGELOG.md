@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When rust-connect crashed or was killed while this computer rang, or while a
+  call kept it quiet, its volume stayed as it was then. The next start puts it
+  back now.
 - When the desktop's message bus dropped the connection, this computer's
   notifications no longer went to devices until the service was started again.
   They go on by themselves now, also when the bus was not there at the start.

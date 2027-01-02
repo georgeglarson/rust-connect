@@ -2,10 +2,13 @@
 //!
 //! Single Responsibility: let a call mute the outputs, lower them or mute
 //! the microphone, and the find-this-computer ring unmute them, also at the
-//! same time, and leave each as it was when both are over.
+//! same time, and leave each as it was when both are over. What they were is
+//! also in a file, for the next start: this one may be killed before then.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use super::device_settings::CallVolume;
@@ -34,8 +37,21 @@ pub struct OutputMutes {
     held: tokio::sync::Mutex<Held>,
 }
 
+/// What is to be put back.
+#[derive(Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Changed {
+    before: BTreeMap<String, bool>,
+    raised: BTreeMap<String, [Vec<i64>; 2]>,
+    lowered: BTreeMap<String, [Vec<i64>; 2]>,
+    microphone: Option<String>,
+}
+
 #[derive(Default)]
 struct Held {
+    /// Where what is to be put back is written, and what is there.
+    file: Option<PathBuf>,
+    written: Changed,
     /// Whether an output was muted before a call or the ring changed it.
     before: BTreeMap<String, bool>,
     /// The devices with a call, and what it does to the outputs.
@@ -60,6 +76,63 @@ struct Held {
 type Fade = (String, Vec<i64>, Vec<i64>);
 
 impl Held {
+    /// What an earlier run that was killed has left to be put back.
+    fn kept_in(file: PathBuf) -> Self {
+        let left = match std::fs::read(&file) {
+            Ok(left) => serde_json::from_slice(&left).map_err(std::io::Error::from),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Changed::default()),
+            Err(e) => Err(e),
+        };
+        let left = left.unwrap_or_else(|error| {
+            warn!(
+                error = %error,
+                event = "output_mutes_unread",
+                "Could not read how loud the outputs were before the last run ended"
+            );
+            Changed::default()
+        });
+        Self {
+            file: Some(file),
+            written: left.clone(),
+            before: left.before,
+            raised: left.raised,
+            lowered: left.lowered,
+            microphone: left.microphone,
+            ..Self::default()
+        }
+    }
+
+    /// Write down what is to be put back. Done before a change, or a kill in
+    /// between leaves it for good.
+    async fn write_down(&mut self) {
+        let Some(file) = &self.file else {
+            return;
+        };
+        let now = Changed {
+            before: self.before.clone(),
+            raised: self.raised.clone(),
+            lowered: self.lowered.clone(),
+            // One that is to stay muted is not opened by the next start.
+            microphone: self.microphone.clone().filter(|_| !self.microphone_stays),
+        };
+        if now == self.written {
+            return;
+        }
+        let done = if now == Changed::default() {
+            tokio::fs::remove_file(file).await.map_err(Into::into)
+        } else {
+            crate::utils::json_file::save(file, &now).await
+        };
+        match done {
+            Ok(()) => self.written = now,
+            Err(error) => warn!(
+                error = %error,
+                event = "output_mutes_unwritten",
+                "Could not write down how loud the outputs were"
+            ),
+        }
+    }
+
     fn any(&self, change: CallVolume) -> bool {
         self.calls.values().any(|call| *call == change)
     }
@@ -79,17 +152,25 @@ impl Held {
                 return;
             }
         };
+        // One that is right already is left alone for good, unless a call
+        // waits for the ring to end and mutes it then.
+        let waits = self.ringing && self.any(CallVolume::Mute);
+        let mut to_set = Vec::new();
         for sink in sinks {
             let now = sink.muted == Some(true);
-            let changed = if now == muted {
-                // One that is right already is left alone for good, unless
-                // a call waits for the ring to end and mutes it then.
-                self.ringing && self.any(CallVolume::Mute)
-            } else {
-                set(volume, &sink.name, muted).await
-            };
-            if changed {
-                self.before.entry(sink.name).or_insert(now);
+            if now == muted && !waits {
+                continue;
+            }
+            let is_new = !self.before.contains_key(&sink.name);
+            self.before.entry(sink.name.clone()).or_insert(now);
+            if now != muted {
+                to_set.push((sink.name, is_new));
+            }
+        }
+        self.write_down().await;
+        for (sink, is_new) in to_set {
+            if !set(volume, &sink, muted).await && is_new {
+                self.before.remove(&sink);
             }
         }
     }
@@ -159,14 +240,22 @@ impl Held {
             if step > 1 {
                 self.leave_what_was_set(volume, &mut fading).await;
             }
+            let so_far = self.lowered.clone();
             for (sink, before, target) in &fading {
                 let now: Vec<i64> = std::iter::zip(before, target)
                     .map(|(from, to)| from + (to - from) * step / FADE_STEPS)
                     .collect();
+                self.lowered.insert(sink.clone(), [before.clone(), now]);
+            }
+            self.write_down().await;
+            for (sink, ..) in &fading {
+                let now = self.lowered[sink][1].clone();
                 // What was not carried out is not what it is put back from.
-                if set_channels(volume, sink, &now).await {
-                    let since = [before.clone(), now];
-                    self.lowered.insert(sink.clone(), since);
+                if !set_channels(volume, sink, &now).await {
+                    match so_far.get(sink) {
+                        Some(both) => self.lowered.insert(sink.clone(), both.clone()),
+                        None => self.lowered.remove(sink),
+                    };
                 }
             }
             if !fading.is_empty() && step < FADE_STEPS {
@@ -202,6 +291,7 @@ impl Held {
         let Ok(sinks) = volume.list_sinks().await else {
             return;
         };
+        let mut to_set = Vec::new();
         for sink in sinks {
             let Some(loudest) = sink.volume else {
                 continue;
@@ -215,10 +305,32 @@ impl Held {
                 loudest => channel * high / loudest,
             };
             let raised: Vec<i64> = sink.channels.iter().map(louder).collect();
-            if set_channels(volume, &sink.name, &raised).await {
-                self.raised.insert(sink.name, [sink.channels, raised]);
+            let both = [sink.channels, raised.clone()];
+            self.raised.insert(sink.name.clone(), both);
+            to_set.push((sink.name, raised));
+        }
+        self.write_down().await;
+        for (sink, raised) in to_set {
+            if !set_channels(volume, &sink, &raised).await {
+                self.raised.remove(&sink);
             }
         }
+    }
+
+    /// The ring is over: what it changed is as it was, and as what still goes
+    /// on needs it.
+    async fn put_back(&mut self, volume: &dyn VolumeBackend) {
+        self.unraise(volume).await;
+        let mut settled = self.settle(volume).await;
+        for _ in 0..TRIES {
+            if self.raised.is_empty() && settled {
+                break;
+            }
+            tokio::time::sleep(AGAIN_AFTER).await;
+            self.unraise(volume).await;
+            settled = self.settle(volume).await;
+        }
+        self.level(volume).await;
     }
 
     /// Put back what was raised. One the user has set since stays as it is.
@@ -301,6 +413,40 @@ async fn set(volume: &dyn VolumeBackend, sink: &str, muted: bool) -> bool {
 }
 
 impl OutputMutes {
+    /// What is to be put back is kept in `file`, and what is there already is
+    /// still to be put back.
+    pub(crate) fn kept_in(file: PathBuf) -> Self {
+        let held = tokio::sync::Mutex::new(Held::kept_in(file));
+        Self { held }
+    }
+
+    /// Put back what the last run changed, if it was killed before it could.
+    pub(crate) async fn put_back(&self, volume: &dyn VolumeBackend) {
+        let mut held = self.held.lock().await;
+        // Whatever goes on now puts it back at its end.
+        if held.written == Changed::default() || held.ringing || !held.calls.is_empty() {
+            return;
+        }
+        // One that is not there is not waited for: by the time it is, the user
+        // may want it otherwise.
+        let sinks = volume.list_sinks().await;
+        if let Ok(sinks) = &sinks {
+            held.before
+                .retain(|name, _| sinks.iter().any(|sink| sink.name == *name));
+        }
+        held.put_back(volume).await;
+        held.hush(volume, true).await;
+        if sinks.is_ok() {
+            // Or the one in its place is not muted for the next call.
+            held.microphone = None;
+        }
+        held.write_down().await;
+        info!(
+            event = "volume_put_back_after_a_kill",
+            "Put back how loud this computer was before the last run ended"
+        );
+    }
+
     /// A call of `device_id` began, or went from ringing to talking. A
     /// failure is logged; the call goes on.
     pub(crate) async fn call(
@@ -325,6 +471,7 @@ impl OutputMutes {
             held.silent.insert(device_id.to_string());
             held.hush(volume, true).await;
         }
+        held.write_down().await;
         info!(
             device_id = %device_id,
             outputs = ?change,
@@ -354,6 +501,7 @@ impl OutputMutes {
         if held.silent.remove(device_id) {
             held.hush(volume, undo).await;
         }
+        held.write_down().await;
         info!(
             device_id = %device_id,
             undo,
@@ -370,32 +518,24 @@ impl OutputMutes {
         held.begin(volume).await;
         held.level(volume).await;
         held.raise(volume).await;
+        held.write_down().await;
     }
 
     pub(crate) async fn end_ring(&self, volume: &dyn VolumeBackend) {
         let mut held = self.held.lock().await;
         held.ringing = false;
-        held.unraise(volume).await;
-        let mut settled = held.settle(volume).await;
-        for _ in 0..TRIES {
-            if held.raised.is_empty() && settled {
-                break;
-            }
-            tokio::time::sleep(AGAIN_AFTER).await;
-            held.unraise(volume).await;
-            settled = held.settle(volume).await;
-        }
-        held.level(volume).await;
+        held.put_back(volume).await;
         if std::mem::take(&mut held.stays_low) {
             held.keep_low();
             held.level(volume).await;
         }
+        held.write_down().await;
     }
 
     /// The outputs muted for the call of `device_id`.
     #[cfg(test)]
-    pub(crate) fn of_call(&self, device_id: &str) -> Vec<String> {
-        let held = self.held.try_lock().expect("no mute is under way");
+    pub(crate) async fn of_call(&self, device_id: &str) -> Vec<String> {
+        let held = self.held.lock().await;
         let before = held.before.iter().filter(|(_, muted)| !**muted);
         before
             .filter(|_| held.calls.get(device_id) == Some(&CallVolume::Mute))
@@ -407,9 +547,12 @@ impl OutputMutes {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use super::super::systemvolume::backend::{LocalSinkState, MockBackend};
+    use super::super::systemvolume::backend::{LocalSinkState, MockBackend, SubscribeEvent};
     use super::*;
+    use crate::utils::errors::Result;
+    use std::sync::atomic::Ordering;
     use std::sync::Arc;
+    use tokio::sync::mpsc::UnboundedSender;
 
     /// "tv" was muted by the user, "desk" was not.
     fn outputs() -> Arc<MockBackend> {
@@ -789,5 +932,201 @@ mod tests {
         assert_eq!(channels(&volume).await[0], [60_000, 1]);
         mutes.end_ring(v).await;
         assert_eq!(channels(&volume).await, low);
+    }
+
+    /// The volumes before the daemon was killed while `goes_on`, and after the
+    /// next start.
+    async fn killed(goes_on: impl AsyncFn(&OutputMutes, &MockBackend)) {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        let volume = levels().await;
+        volume.set_muted("tv", true).await.unwrap();
+        let before = (muted(&volume).await, channels(&volume).await);
+
+        let run = OutputMutes::kept_in(file.clone());
+        goes_on(&run, &volume).await;
+        let during = (muted(&volume).await, channels(&volume).await);
+        assert_ne!(before, during);
+        drop(run);
+        OutputMutes::kept_in(file.clone()).put_back(&*volume).await;
+        assert_eq!((muted(&volume).await, channels(&volume).await), before);
+        assert!(!volume.microphone_muted.load(Ordering::SeqCst));
+        assert!(!file.exists(), "nothing is left to do");
+
+        // It is put back once: from here on it is the user's.
+        volume.set_muted("tv", false).await.unwrap();
+        OutputMutes::kept_in(file).put_back(&*volume).await;
+        assert!(muted(&volume).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_kill_during_a_ring_or_a_call_leaves_nothing_changed() {
+        killed(async |run, volume| run.begin_ring(volume).await).await;
+        for change in [CallVolume::Mute, CallVolume::Lower] {
+            killed(async |run, volume| run.call(volume, "phone", change, true).await).await;
+        }
+        killed(async |run, volume| {
+            run.call(volume, "phone", CallVolume::Mute, true).await;
+            run.begin_ring(volume).await;
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn a_kill_halfway_down_leaves_nothing_changed() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        let volume = levels().await;
+        let loud = channels(&volume).await;
+        let run = OutputMutes::kept_in(file.clone());
+        {
+            let call = run.call(&*volume, "phone", CallVolume::Lower, false);
+            let halfway = async {
+                while channels(&volume).await == loud {
+                    tokio::time::sleep(FADE_STEP / 10).await;
+                }
+            };
+            tokio::select! {
+                () = call => panic!("it was lowered before anybody looked"),
+                () = halfway => {}
+            }
+        }
+        OutputMutes::kept_in(file).put_back(&*volume).await;
+        assert_eq!(channels(&volume).await, loud);
+    }
+
+    #[tokio::test]
+    async fn a_microphone_is_opened_only_if_it_was_to_be() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        let is_muted = |volume: &MockBackend| volume.microphone_muted.load(Ordering::SeqCst);
+        let volume = outputs();
+        let run = OutputMutes::kept_in(file.clone());
+        for phone in ["a", "b"] {
+            run.call(&*volume, phone, CallVolume::Keep, true).await;
+        }
+        run.end_call(&*volume, "a", false).await;
+        OutputMutes::kept_in(file.clone()).put_back(&*volume).await;
+        assert!(is_muted(&volume), "the first call was not to be undone");
+
+        // It was unplugged, and another one is there now.
+        let volume = outputs();
+        let run = OutputMutes::kept_in(file.clone());
+        run.call(&*volume, "a", CallVolume::Keep, true).await;
+        volume.keeps_mutes.store(true, Ordering::SeqCst);
+        let run = OutputMutes::kept_in(file);
+        run.put_back(&*volume).await;
+        volume.microphone_muted.store(false, Ordering::SeqCst);
+        run.call(&*volume, "a", CallVolume::Keep, true).await;
+        assert!(is_muted(&volume));
+    }
+
+    /// Changes it only as long as it is written down how it was.
+    struct Witness {
+        volume: Arc<MockBackend>,
+        file: PathBuf,
+    }
+
+    impl Witness {
+        fn wrote_down(&self, what: &str, sink: &str) {
+            let written = std::fs::read(&self.file).unwrap_or_default();
+            let written: serde_json::Value = serde_json::from_slice(&written).unwrap_or_default();
+            assert!(!written[what][sink].is_null(), "{what} of {sink}");
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl VolumeBackend for Witness {
+        fn name(&self) -> &str {
+            "witness"
+        }
+        fn is_available(&self) -> bool {
+            true
+        }
+        async fn list_sinks(&self) -> Result<Vec<LocalSinkState>> {
+            self.volume.list_sinks().await
+        }
+        async fn set_volume(&self, name: &str, volume: i64) -> Result<()> {
+            self.volume.set_volume(name, volume).await
+        }
+        async fn set_channels(&self, name: &str, channels: &[i64]) -> Result<()> {
+            self.wrote_down("raised", name);
+            self.volume.set_channels(name, channels).await
+        }
+        async fn mute_microphone(&self) -> Result<Option<String>> {
+            self.volume.mute_microphone().await
+        }
+        async fn unmute_microphone(&self, name: &str) -> Result<()> {
+            self.volume.unmute_microphone(name).await
+        }
+        async fn set_muted(&self, name: &str, muted: bool) -> Result<()> {
+            self.wrote_down("before", name);
+            self.volume.set_muted(name, muted).await
+        }
+        async fn set_default(&self, name: &str, enabled: bool) -> Result<()> {
+            self.volume.set_default(name, enabled).await
+        }
+        async fn start_subscribe(&self, tx: UnboundedSender<SubscribeEvent>) -> Result<()> {
+            self.volume.start_subscribe(tx).await
+        }
+    }
+
+    #[tokio::test]
+    async fn it_is_written_down_before_it_is_changed() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        let volume = levels().await;
+        volume.set_muted("tv", true).await.unwrap();
+        let witness = Witness {
+            volume: volume.clone(),
+            file: file.clone(),
+        };
+        let run = OutputMutes::kept_in(file);
+        run.begin_ring(&witness).await;
+        assert!(muted(&volume).await.is_empty());
+    }
+
+    /// An output that was unplugged, or a sound server that is not up yet.
+    #[tokio::test]
+    async fn what_cannot_be_put_back_at_the_start() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        let volume = outputs();
+        let run = OutputMutes::kept_in(file.clone());
+        run.begin_ring(&*volume).await;
+        volume.set_available(false);
+        volume.keeps_mutes.store(true, Ordering::SeqCst);
+        let run = OutputMutes::kept_in(file.clone());
+        run.put_back(&*volume).await;
+        assert!(file.exists(), "not forgotten");
+        volume.set_available(true);
+        volume.keeps_mutes.store(false, Ordering::SeqCst);
+        run.begin_ring(&*volume).await;
+        run.end_ring(&*volume).await;
+        assert_eq!(muted(&volume).await, ["tv"]);
+
+        run.begin_ring(&*volume).await;
+        let all = volume.sinks.lock().unwrap().clone();
+        volume.with_sinks(vec![]);
+        OutputMutes::kept_in(file.clone()).put_back(&*volume).await;
+        assert!(!file.exists());
+        volume.with_sinks(all);
+        assert!(muted(&volume).await.is_empty());
+    }
+
+    /// What is not known is not guessed, and does not stop anything.
+    #[tokio::test]
+    async fn a_file_that_cannot_be_read_changes_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("volumes.json");
+        std::fs::write(&file, "{").unwrap();
+        let volume = outputs();
+        let run = OutputMutes::kept_in(file.clone());
+        run.put_back(&*volume).await;
+        assert_eq!(muted(&volume).await, ["tv"]);
+        run.begin_ring(&*volume).await;
+        run.end_ring(&*volume).await;
+        assert_eq!(muted(&volume).await, ["tv"]);
+        assert!(!file.exists());
     }
 }

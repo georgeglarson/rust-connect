@@ -41,7 +41,8 @@ pub fn load_default_plugins(
     let notifying_apps = Arc::new(super::NotifyingApps::new(
         settings.data_dir.join("notifying-apps.json"),
     ));
-    let output_mutes: Arc<super::OutputMutes> = Arc::default();
+    let volumes = settings.data_dir.join("volumes-to-put-back.json");
+    let output_mutes = Arc::new(super::OutputMutes::kept_in(volumes));
 
     PluginAccess {
         share: Arc::new(

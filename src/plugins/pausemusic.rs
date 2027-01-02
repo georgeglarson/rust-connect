@@ -169,7 +169,10 @@ impl PausemusicPlugin {
         // For devices set to lower or mute. Looked up whatever is set now: a
         // setting can be changed at any time, and a backend cannot appear.
         match tokio::task::spawn_blocking(backend::detect).await {
-            Ok(Some(volume_backend)) => self.set_volume_backend(Arc::new(volume_backend)),
+            Ok(Some(volume_backend)) => {
+                // It may take a while to answer, and is not waited for.
+                tokio::spawn(self.begin_with(Arc::new(volume_backend)));
+            }
             _ => info!(
                 event = "pausemusic_volume_backend_unavailable",
                 "No pactl backend; muting during calls will do nothing"
@@ -201,6 +204,17 @@ impl PausemusicPlugin {
             .clone()
     }
 
+    /// Use `volume`. What the last run left to be put back is put back by what
+    /// this returns.
+    pub(crate) fn begin_with(
+        &self,
+        volume: Arc<dyn VolumeBackend>,
+    ) -> impl std::future::Future<Output = ()> + Send + 'static {
+        self.set_volume_backend(volume.clone());
+        let mutes = self.mutes.clone();
+        async move { mutes.put_back(&*volume).await }
+    }
+
     pub(crate) fn set_volume_backend(&self, backend: Arc<dyn VolumeBackend>) {
         *self
             .volume_backend
@@ -228,8 +242,8 @@ impl PausemusicPlugin {
 
     /// Sink names currently recorded as muted-by-us for a device.
     #[cfg(test)]
-    pub(crate) fn muted_for(&self, device_id: &str) -> Vec<String> {
-        self.mutes.of_call(device_id)
+    pub(crate) async fn muted_for(&self, device_id: &str) -> Vec<String> {
+        self.mutes.of_call(device_id).await
     }
 
     /// Best-effort, like the pause.
@@ -949,7 +963,10 @@ mod tests {
             .change_volume("device1", CallVolume::Mute, false)
             .await;
 
-        assert_eq!(plugin.muted_for("device1"), vec!["speakers".to_string()]);
+        assert_eq!(
+            plugin.muted_for("device1").await,
+            vec!["speakers".to_string()]
+        );
         assert!(
             volume.calls().iter().any(|c| c.contains("speakers")),
             "the unmuted sink must have been acted on: {:?}",
@@ -971,12 +988,15 @@ mod tests {
         plugin
             .change_volume("device1", CallVolume::Mute, false)
             .await;
-        assert_eq!(plugin.muted_for("device1"), vec!["speakers".to_string()]);
+        assert_eq!(
+            plugin.muted_for("device1").await,
+            vec!["speakers".to_string()]
+        );
 
         plugin.end_mute("device1").await;
 
         assert!(
-            plugin.muted_for("device1").is_empty(),
+            plugin.muted_for("device1").await.is_empty(),
             "restored sinks must be forgotten"
         );
         let sinks = volume.list_sinks().await.unwrap();
@@ -996,7 +1016,7 @@ mod tests {
 
         plugin.end_mute("device1").await;
 
-        assert!(plugin.muted_for("device1").is_empty());
+        assert!(plugin.muted_for("device1").await.is_empty());
         assert!(
             volume.calls().is_empty(),
             "no backend call when nothing was recorded as muted"
@@ -1024,7 +1044,7 @@ mod tests {
             calls_after_first_unmute,
             "a second end_mute must not issue any further backend calls"
         );
-        assert!(plugin.muted_for("device1").is_empty());
+        assert!(plugin.muted_for("device1").await.is_empty());
     }
 
     #[tokio::test]
@@ -1055,7 +1075,10 @@ mod tests {
             plugin.paused_for("device1"),
             vec!["org.mpris.MediaPlayer2.brave".to_string()]
         );
-        assert_eq!(plugin.muted_for("device1"), vec!["speakers".to_string()]);
+        assert_eq!(
+            plugin.muted_for("device1").await,
+            vec!["speakers".to_string()]
+        );
 
         plugin
             .handle_packet(
@@ -1067,7 +1090,7 @@ mod tests {
         plugin.end_mute("device1").await;
 
         assert!(plugin.paused_for("device1").is_empty());
-        assert!(plugin.muted_for("device1").is_empty());
+        assert!(plugin.muted_for("device1").await.is_empty());
         assert_eq!(
             media.resumed(),
             vec![vec!["org.mpris.MediaPlayer2.brave".to_string()]]
@@ -1204,7 +1227,7 @@ mod tests {
         assert!(call.muted().await);
         // Forgotten all the same: the next call's end is not theirs.
         assert!(call.plugin.paused_for("device1").is_empty());
-        assert!(call.plugin.muted_for("device1").is_empty());
+        assert!(call.plugin.muted_for("device1").await.is_empty());
     }
 
     /// What a call started is undone at its end, whatever was set meanwhile.
@@ -1254,7 +1277,7 @@ mod tests {
         plugin
             .change_volume("device1", CallVolume::Mute, false)
             .await;
-        assert!(plugin.muted_for("device1").is_empty());
+        assert!(plugin.muted_for("device1").await.is_empty());
         plugin.end_mute("device1").await; // no panic with nothing recorded
     }
 }
