@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When the desktop's message bus dropped the connection, this computer's
+  notifications no longer went to devices until the service was started again.
+  They go on by themselves now, also when the bus was not there at the start.
 - A password that was on the clipboard for a moment between two ordinary copies
   could go to a device that is set not to get passwords.
 - With `api_bind` set to an address this computer does not have, commands sent

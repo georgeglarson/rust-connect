@@ -38,17 +38,10 @@ use zbus::message::Type;
 
 use super::{NotificationEntry, NotificationPlugin, PLUGIN_NAME};
 use crate::protocol::types::Packet;
+use crate::utils::backoff::Backoff;
 
 /// `NotificationClosed` reason: dismissed by the user.
 const REASON_DISMISSED: u32 = 2;
-
-/// The first wait before the watch tries the session bus again.
-const BACKOFF_START: Duration = Duration::from_millis(500);
-/// The longest wait between tries.
-const BACKOFF_MAX: Duration = Duration::from_secs(30);
-/// A watch that ran at least this long was healthy: the next wait starts
-/// again from `BACKOFF_START`.
-const HEALTHY_RUN: Duration = Duration::from_secs(5);
 
 /// The packet that tells the phone to clear one of its notifications.
 ///
@@ -68,24 +61,6 @@ pub fn dismiss_request_packet(notification_id: &str) -> Packet {
         "kdeconnect.notification.request".to_string(),
         serde_json::json!({ "cancel": notification_id }),
     )
-}
-
-/// The wait before the next try. `pending` is the wait the last failure
-/// earned; `ran_for` is how long the last watch read signals (`None`
-/// when it never got that far). A watch that ran for `HEALTHY_RUN` was
-/// healthy, and the wait starts over.
-fn retry_wait(pending: Duration, ran_for: Option<Duration>) -> Duration {
-    if ran_for.is_some_and(|ran| ran >= HEALTHY_RUN) {
-        BACKOFF_START
-    } else {
-        pending
-    }
-}
-
-/// The wait the next failure earns after waiting `wait`: doubled, up to
-/// `BACKOFF_MAX`.
-fn grown(wait: Duration) -> Duration {
-    (wait * 2).min(BACKOFF_MAX)
 }
 
 /// The D-Bus name the notification server owns.
@@ -276,13 +251,13 @@ impl NotificationPlugin {
 }
 
 /// Keep the dismissal watch running: when the session bus is missing or
-/// the watch ends, try again after a wait that grows to `BACKOFF_MAX`.
+/// the watch ends, try again after a wait that grows.
 ///
 /// When a watch ends its popup ids are held back, and the next watch
 /// uses them again only if the same server still owns the name: the
 /// server may have changed while nobody was watching.
 async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
-    let mut pending = BACKOFF_START;
+    let mut backoff = Backoff::default();
     loop {
         let ran_for = match zbus::Connection::session().await {
             Ok(connection) => watch_once(&plugin, &connection).await,
@@ -297,8 +272,7 @@ async fn watch_supervisor(plugin: Arc<NotificationPlugin>) {
         };
         *plugin.bus.lock().unwrap_or_else(|e| e.into_inner()) = None;
         plugin.suspend_popups();
-        let wait = retry_wait(pending, ran_for);
-        pending = grown(wait);
+        let wait = backoff.after(ran_for);
         // A watch that ran and ended is news; a host with no session bus
         // retrying every 30 s is not.
         if ran_for.is_some() {
@@ -783,22 +757,6 @@ mod tests {
         let packet = dismiss_request_packet(NOTIF_ID);
         assert_eq!(packet.packet_type, "kdeconnect.notification.request");
         assert_eq!(packet.body, serde_json::json!({ "cancel": NOTIF_ID }));
-    }
-
-    #[test]
-    fn test_the_retry_wait_doubles_to_a_cap_and_resets_after_a_healthy_run() {
-        let short = Some(Duration::from_millis(10));
-        // The first failure waits BACKOFF_START, then each doubles.
-        assert_eq!(retry_wait(BACKOFF_START, None), BACKOFF_START);
-        assert_eq!(grown(BACKOFF_START), BACKOFF_START * 2);
-        assert_eq!(grown(Duration::from_secs(20)), BACKOFF_MAX);
-        assert_eq!(grown(BACKOFF_MAX), BACKOFF_MAX);
-        // A short run, or one that never read a signal however long its
-        // setup took, keeps the grown wait.
-        assert_eq!(retry_wait(BACKOFF_MAX, short), BACKOFF_MAX);
-        assert_eq!(retry_wait(BACKOFF_MAX, None), BACKOFF_MAX);
-        // A healthy run starts over.
-        assert_eq!(retry_wait(BACKOFF_MAX, Some(HEALTHY_RUN)), BACKOFF_START);
     }
 
     fn name_owner_changed(sender: &str, old: &str, new: &str) -> zbus::Message {
