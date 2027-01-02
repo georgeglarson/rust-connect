@@ -33,8 +33,9 @@ pub(super) struct Layout {
     keys: HashMap<char, Key>,
     /// The keys that do anything.
     used: HashSet<u16>,
-    /// There are several, and which is in use is not known.
-    pub one_of_several: bool,
+    /// What another layout has on another key or not at all, where there are
+    /// several and which is in use is not known.
+    doubted: HashSet<char>,
 }
 
 impl Layout {
@@ -57,32 +58,41 @@ impl Layout {
             Self::parse(&of_our_own(&[]), None).unwrap_or(Self {
                 keys: HashMap::new(),
                 used: HashSet::new(),
-                one_of_several: false,
+                doubted: HashSet::new(),
             })
         })
     }
 
     fn of(keymap: &xkb::Keymap, active: Option<u32>) -> Self {
+        let mut this = Self::number(keymap, active.unwrap_or(0));
+        if active.is_none() {
+            for other in 1..keymap.num_layouts() {
+                let other = Self::number(keymap, other);
+                let differs =
+                    |(ch, key): (&char, &Key)| (other.key(*ch) != Some(*key)).then_some(*ch);
+                this.doubted.extend(this.keys.iter().filter_map(differs));
+            }
+        }
+        this
+    }
+
+    fn number(keymap: &xkb::Keymap, number: u32) -> Self {
         // A key that has fewer of them starts over.
         let group = |raw: u32| {
             let count = keymap.num_layouts_for_key(raw.into()).max(1);
-            active.unwrap_or(0) % count
+            number % count
         };
-        let mut keys = HashMap::from([
-            ('\n', KeyCode::KEY_ENTER),
-            ('\t', KeyCode::KEY_TAB),
-            (' ', KeyCode::KEY_SPACE),
-        ])
-        .into_iter()
-        .map(|(ch, code)| {
-            let key = Key {
-                code,
-                shift: false,
-                alt_gr: false,
-            };
-            (ch, key)
-        })
-        .collect::<HashMap<_, _>>();
+        let mut keys = HashMap::from([('\n', KeyCode::KEY_ENTER), ('\t', KeyCode::KEY_TAB)])
+            .into_iter()
+            .map(|(ch, code)| {
+                let key = Key {
+                    code,
+                    shift: false,
+                    alt_gr: false,
+                };
+                (ch, key)
+            })
+            .collect::<HashMap<_, _>>();
         let codes = keymap.min_keycode().raw()..=keymap.max_keycode().raw();
         let codes: Vec<u32> = codes.filter(|c| *c > EVDEV_OFFSET).collect();
         // A key that types it on its own comes before one that needs help,
@@ -114,6 +124,11 @@ impl Layout {
                 }
             }
         }
+        keys.entry(' ').or_insert(Key {
+            code: KeyCode::KEY_SPACE,
+            shift: false,
+            alt_gr: false,
+        });
         let used = codes
             .iter()
             .filter(|raw| keymap.num_layouts_for_key((**raw).into()) > 0);
@@ -121,13 +136,18 @@ impl Layout {
         Self {
             keys,
             used: used.collect(),
-            one_of_several: active.is_none() && keymap.num_layouts() > 1,
+            doubted: HashSet::new(),
         }
     }
 
     /// Whether the key does nothing in this layout.
     pub fn has_no(&self, key: KeyCode) -> bool {
         !self.used.contains(&key.0)
+    }
+
+    /// Whether its key types it in whichever layout is in use.
+    pub fn is_sure_of(&self, ch: char) -> bool {
+        !self.doubted.contains(&ch)
     }
 
     pub fn key(&self, ch: char) -> Option<Key> {
@@ -307,7 +327,7 @@ mod tests {
         let printable = (' '..='~').filter(|ch| us.key(*ch).is_none());
         assert_eq!(printable.collect::<String>(), "");
         assert_eq!(us.key('ü'), None);
-        assert!(!us.one_of_several);
+        assert!(us.is_sure_of('z'));
 
         let german = named("de");
         for (ch, code, held) in [
@@ -329,8 +349,11 @@ mod tests {
         // AZERTY needs Shift for what others need none.
         assert_eq!(named("fr").key('1'), key(K::KEY_1, "shift"));
         let two = named("ru,us");
-        assert!(two.one_of_several);
+        assert!(!two.is_sure_of('ф') && two.is_sure_of(' '));
         assert_eq!(two.key('ф'), key(K::KEY_A, ""));
+        // Khmer has another character there, and the space with Shift.
+        assert_eq!(named("kh").key(' '), key(K::KEY_SPACE, "shift"));
+        assert!(!named("us,kh").is_sure_of(' '));
         assert!(Layout::parse("nonsense", None).is_none());
     }
 

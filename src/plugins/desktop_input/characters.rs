@@ -53,7 +53,11 @@ pub(crate) struct Characters {
     read: Option<Instant>,
     /// The keys that got a character, the one that has waited longest first.
     given: VecDeque<KeyCode>,
+    /// On GNOME, the layouts the user has chosen, as `gsettings` says it.
+    chosen: Option<Chosen>,
 }
+
+type Chosen = Box<dyn Fn() -> Option<String> + Send>;
 
 impl Characters {
     pub(super) fn of(place: Place) -> Self {
@@ -63,17 +67,37 @@ impl Characters {
             active: None,
             read: None,
             given: VecDeque::new(),
+            chosen: None,
         }
+    }
+
+    pub(super) fn on_gnome(mut self, says: impl Fn() -> Option<String> + Send + 'static) -> Self {
+        self.chosen = Some(Box::new(says));
+        self
     }
 
     /// Of the desktop this program runs on.
     pub fn here() -> Self {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         let display = std::env::var("DISPLAY").ok().filter(|d| !d.is_empty());
-        Self::of(match (socket(), display) {
+        let here = Self::of(match (socket(), display) {
             (Some(socket), _) => Place::Wayland(socket),
             (None, Some(display)) => Place::X11(display),
             (None, None) => Place::Unknown,
-        })
+        });
+        if desktop.split(':').any(|name| name == "GNOME") {
+            return here.on_gnome(chosen_on_gnome);
+        }
+        here
+    }
+
+    /// GNOME puts one of its own behind the layouts of the user, for the
+    /// shortcuts of menus, and types with it never. With only one chosen,
+    /// the first is the one in use. With none they are those of the system,
+    /// which may be several.
+    fn has_chosen_one(&self) -> bool {
+        let says = self.chosen.as_ref().and_then(|chosen| chosen());
+        says.is_some_and(|says| says.matches("('").count() == 1)
     }
 
     /// The key, and whether that is sure to be it. `active` says which of
@@ -87,7 +111,8 @@ impl Characters {
         let has_switched = || self.active.is_some() && self.active != active();
         if self.read.is_none_or(|at| at.elapsed() > READ_AGAIN_AFTER) || has_switched() {
             self.active = active();
-            self.layout = self.place.layout(self.active);
+            let only = || self.has_chosen_one().then_some(0);
+            self.layout = self.place.layout(self.active.or_else(only));
             self.read = Some(Instant::now());
         }
         // Without a word from the desktop the US one is as good a guess as
@@ -97,7 +122,7 @@ impl Characters {
         };
         let key = layout.key(ch);
         if key.is_some() || ch.is_control() {
-            return (key, !layout.one_of_several);
+            return (key, layout.is_sure_of(ch));
         }
         let key = self.give_a_key_to(ch);
         (key, key.is_some())
@@ -125,6 +150,17 @@ impl Characters {
         self.layout = self.place.layout(None);
         self.layout.as_ref()?.key(ch)
     }
+}
+
+/// Such as `[('xkb', 'us'), ('xkb', 'de')]`.
+fn chosen_on_gnome() -> Option<String> {
+    let said = Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.input-sources", "sources"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8(said.stdout).ok()
 }
 
 impl Place {
