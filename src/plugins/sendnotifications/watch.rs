@@ -639,11 +639,13 @@ mod tests {
         let (state, phone, _temp) = state_with_phone(ON()).await;
         let plugin = &state.plugins.sendnotifications;
         let made: Arc<Mutex<Vec<Connection>>> = Arc::default();
+        let away = Arc::new(tokio::sync::Mutex::new(()));
         let connect = {
-            let (desktop, made) = (desktop.clone(), made.clone());
+            let (desktop, made, away) = (desktop.clone(), made.clone(), away.clone());
             move || {
-                let (desktop, made) = (desktop.clone(), made.clone());
+                let (desktop, made, away) = (desktop.clone(), made.clone(), away.clone());
                 async move {
+                    drop(away.lock().await);
                     let both = [desktop.connect().await, desktop.connect().await];
                     made.lock().unwrap().extend(both.clone());
                     Ok(both)
@@ -658,10 +660,10 @@ mod tests {
             connect,
         ));
         let program = desktop.connect().await;
-        let notify = |title: &'static str| {
+        let notify = |title: &'static str, replaces: u32| {
             let (program, phone) = (&program, &phone);
             async move {
-                let body = arguments("Signal", 0, title, &[]);
+                let body = arguments("Signal", replaces, title, &[]);
                 let call = program.call_method(Some(SERVER), PATH, Some(SERVER), "Notify", &body);
                 let number = call.await.unwrap().body().deserialize::<u32>().unwrap();
                 (number, Setup::at(phone, PHONE).await)
@@ -669,7 +671,7 @@ mod tests {
         };
         assert!(!plugin.is_backend_available(), "nothing is watched yet");
         until(|| plugin.is_backend_available()).await;
-        let (here, sent) = notify("one").await;
+        let (here, sent) = notify("one", 0).await;
         assert_eq!(sent["title"], "one");
 
         // Each of the two can be dropped alone.
@@ -678,11 +680,26 @@ mod tests {
             both[dropped].clone().close().await.unwrap();
             until(|| !plugin.is_backend_available()).await;
             until(|| plugin.is_backend_available()).await;
-            assert_eq!(notify("two").await.1["title"], "two");
+            assert_eq!(notify("two", 0).await.1["title"], "two");
         }
         // The same server still shows the one from before.
         desktop.dismiss(here).await;
         assert_eq!(Setup::at(&phone, PHONE).await, cancel(&sent["id"]));
+
+        // Another server comes while nothing is watched: its numbers are not
+        // those of the one before.
+        let (here, sent) = notify("three", 0).await;
+        let gone = away.lock().await;
+        let both = std::mem::take(&mut *made.lock().unwrap());
+        both[0].clone().close().await.unwrap();
+        until(|| !plugin.is_backend_available()).await;
+        let other = desktop.connect().await;
+        let _serves = Desktop::serve_on(&other).await;
+        desktop.server().release_name(SERVER).await.unwrap();
+        other.request_name(SERVER).await.unwrap();
+        drop(gone);
+        until(|| plugin.is_backend_available()).await;
+        assert_ne!(notify("four", here).await.1["id"], sent["id"]);
         watching.abort();
     }
 
