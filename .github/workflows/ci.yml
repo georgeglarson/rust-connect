@@ -71,6 +71,11 @@ jobs:
           cd "$RUNNER_TEMP"
           skipped=$({ grep -v 'not running as root' tests.txt; cat root-tests.txt; } | grep -iE '^skip(s|ped|ping)?\b|(—|:) skipping' || true)
           [ -z "$skipped" ] || { echo "$skipped"; exit 1; }
+          # Four need a phone on a cable, two the kernel's input devices, one a
+          # systemd user session and one the desktop's own bus.
+          ignored=$(grep '^test result:' tests.txt | grep -oE '[0-9]+ ignored' | awk '{n += $1} END {print n + 0}')
+          echo "$ignored tests are marked #[ignore] and were not run"
+          [ "$ignored" -le 8 ] || { echo "That was 8: say here what the new one needs"; exit 1; }
 
       - name: Web page tests
         # Functions cut from src/api/ui/index.html, run under node's own
