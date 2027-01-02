@@ -34,9 +34,16 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
             // the value goes on in the next line, which is not indented.
             // A line that starts a new property is not taken in, so a
             // stray '=' at the end of a value cannot swallow it.
-            if *quoted_printable == Some(true) && last.ends_with('=') && !starts_property(raw) {
+            // Android breaks a label in the parameters in the same way:
+            // `TEL;X-CUSTOM(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,=57=`
+            // (VCardBuilder.appendTelLine).
+            let goes_on = quoted_printable.unwrap_or_else(|| has_encoded_label(last));
+            if goes_on && last.ends_with('=') && !starts_property(raw) {
                 last.pop();
                 last.push_str(raw);
+                if quoted_printable.is_none() && raw.contains(':') {
+                    *quoted_printable = Some(is_quoted_printable(last));
+                }
                 continue;
             }
             if raw.starts_with(' ') || raw.starts_with('\t') {
@@ -78,9 +85,12 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// FN -> name, TEL -> phone numbers, EMAIL -> emails.
+/// FN -> name, TEL -> phone numbers, EMAIL -> emails. Without an FN the
+/// name is that of the company, as in KDE's address book (KContacts
+/// `Addressee::realName`): Android writes no FN for a company.
 pub(super) fn fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) {
     let mut name = None;
+    let mut company = None;
     let mut phones = Vec::new();
     let mut emails = Vec::new();
     let properties = properties(vcard);
@@ -88,18 +98,41 @@ pub(super) fn fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) 
     let has_escapes = properties
         .iter()
         .any(|(head, value)| head == "VERSION" && value != "2.1");
+    let text = |value: &str| match has_escapes {
+        true => unescape(value),
+        false => value.to_string(),
+    };
     for (head, value) in properties {
         match head.split(';').next() {
-            Some("FN") if name.is_none() => {
-                name = Some(if has_escapes { unescape(&value) } else { value });
+            Some("FN") if name.is_none() => name = Some(text(&value)),
+            Some("ORG") if company.is_none() => {
+                company = Some(text(first_part(&value))).filter(|company| !company.is_empty());
             }
             // 4.0 may write a number as a link.
-            Some("TEL") => phones.push(value.strip_prefix("tel:").unwrap_or(&value).to_string()),
-            Some("EMAIL") => emails.push(value),
+            Some("TEL") => add_new(&mut phones, value.strip_prefix("tel:").unwrap_or(&value)),
+            Some("EMAIL") => add_new(&mut emails, &value),
             _ => {}
         }
     }
-    (name, phones, emails)
+    (name.or(company), phones, emails)
+}
+
+/// A card that a phone made of several accounts has the same number for each.
+fn add_new(all: &mut Vec<String>, one: &str) {
+    if !all.iter().any(|had| had == one) {
+        all.push(one.to_string());
+    }
+}
+
+/// What comes before the first semicolon that parts.
+fn first_part(value: &str) -> &str {
+    let mut is_escaped = false;
+    let end = value.find(|c| {
+        let parts = c == ';' && !is_escaped;
+        is_escaped = c == '\\' && !is_escaped;
+        parts
+    });
+    &value[..end.unwrap_or(value.len())]
 }
 
 /// RFC 6350 §3.4.
@@ -177,6 +210,13 @@ fn is_quoted_printable(line: &str) -> bool {
     })
 }
 
+/// Whether a line, as far as it goes, has a label in its parameters that
+/// is quoted-printable.
+fn has_encoded_label(line: &str) -> bool {
+    let encoded = "ENCODING=QUOTED-PRINTABLE,";
+    line.contains('(') && line.to_ascii_uppercase().contains(encoded)
+}
+
 /// Whether a physical line opens a new property: a name (with an
 /// optional `group.` prefix) of letters, digits and '-', then ';' or
 /// ':'. A quoted-printable continuation line from Android starts with
@@ -249,6 +289,44 @@ mod tests {
         assert_eq!(name.as_deref(), Some("Doe, Jo\\hn"));
         assert_eq!(numbers, ["+1555"]);
         assert_eq!(fields(&card("2.1")).0.as_deref(), Some("Doe\\, Jo\\\\hn"));
+    }
+
+    /// Android writes a label of one's own encoded, and breaks it like a
+    /// value, in the middle of the parameters.
+    #[test]
+    fn a_number_whose_label_is_broken_over_lines_is_read() {
+        let label =
+            "TEL;X-CUSTOM(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,=57=6F=\r\n=72=6B=\r\n=29)";
+        let card = format!("FN:A\r\n{label}:5550100\r\nEMAIL:a@example.com\r\n");
+        let (_, numbers, emails) = fields(&card);
+        assert_eq!(numbers, ["5550100"]);
+        assert_eq!(emails, ["a@example.com"]);
+    }
+
+    #[test]
+    fn a_line_without_a_value_does_not_swallow_the_next() {
+        let (name, numbers, _) = fields("X-ODD;ENCODING=QUOTED-PRINTABLE,=\nFN:A\nTEL:1=\nTEL:2");
+        assert_eq!(name.as_deref(), Some("A"));
+        assert_eq!(numbers, ["1=", "2"]);
+    }
+
+    #[test]
+    fn a_company_without_a_person_goes_by_its_name() {
+        let name = |card: &str| fields(card).0;
+        assert_eq!(name("ORG:Acme;Sales\nTEL:1").as_deref(), Some("Acme"));
+        assert_eq!(name("ORG:Acme\nFN:Jo").as_deref(), Some("Jo"));
+        let escaped = "VERSION:3.0\nORG:A\\;B\\, C;Sales";
+        assert_eq!(name(escaped).as_deref(), Some("A;B, C"));
+        assert_eq!(name("ORG:;Sales"), None);
+    }
+
+    /// A phone puts the same person of two accounts together in one card.
+    #[test]
+    fn what_is_there_twice_is_read_once() {
+        let card = "TEL;CELL:1\nTEL;HOME:2\nTEL;VOICE:1\nEMAIL:a@b.c\nEMAIL;HOME:a@b.c";
+        let (_, numbers, emails) = fields(card);
+        assert_eq!(numbers, ["1", "2"]);
+        assert_eq!(emails, ["a@b.c"]);
     }
 
     #[test]

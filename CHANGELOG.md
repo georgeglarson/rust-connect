@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A phone with many notifications could lose some of them when it connected. It
+  has only 26 ports for their icons, and the icons were fetched one after the
+  other. They are now fetched side by side.
+- A conversation that was deleted on the phone stayed in the list of messages. It
+  goes about a minute after the phone has connected and sent its conversations.
+- A contact whose number has a long label of its own was shown without the
+  number, and without its name when that came after it.
+- A contact that is only a company is shown by the name of the company, and no
+  longer as "(no name)".
+- A contact that the phone put together from several accounts had the same number
+  more than once.
+
 ## [0.8.14] - 2027-01-02
 
 ### Fixed

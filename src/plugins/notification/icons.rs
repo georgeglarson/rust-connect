@@ -16,7 +16,9 @@ use std::sync::Arc;
 use std::sync::RwLock;
 
 /// The cached notification icons: the files under `root`, plus the LRU
-/// that decides which of them survive the per-device cap.
+/// that decides which of them survive the per-device cap. A clone is the
+/// same cache.
+#[derive(Clone)]
 pub(super) struct IconCache {
     root: PathBuf,
     lru: Arc<RwLock<HashMap<String, VecDeque<String>>>>,

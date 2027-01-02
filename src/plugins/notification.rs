@@ -5,6 +5,9 @@
 
 mod answer;
 mod desktop_close;
+mod icon_fetch;
+#[cfg(test)]
+mod icon_fetch_tests;
 mod icons;
 mod left_behind;
 mod popup;
@@ -20,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::sync::RwLock;
 
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 use crate::plugins::events::{PluginEvent, PluginEventBroadcaster};
 use crate::protocol::types::Packet;
@@ -31,6 +34,7 @@ use crate::utils::in_order::InOrder;
 use super::plugin::Plugin;
 use super::tool::Tool;
 
+use icon_fetch::Icon;
 use icons::IconCache;
 
 pub use desktop_close::dismiss_request_packet;
@@ -124,6 +128,28 @@ pub struct NotificationEntry {
     pub received_at: jiff::Timestamp,
 }
 
+impl NotificationEntry {
+    fn event(&self) -> PluginEvent {
+        let note = self.clone();
+        PluginEvent::Notification {
+            device_id: note.device_id,
+            id: note.id,
+            app_name: note.app_name,
+            title: note.title,
+            text: note.text,
+            ticker: note.ticker,
+            is_cancel: note.is_cancel,
+            silent: note.silent,
+            actions: note.actions,
+            conversation: note.conversation,
+            group_name: note.group_name,
+            reply_id: note.reply_id,
+            icon_hash: note.icon_hash,
+            icon_url: note.icon_url,
+        }
+    }
+}
+
 pub struct NotificationPlugin {
     plugin_events: Arc<PluginEventBroadcaster>,
     show_desktop: bool,
@@ -139,6 +165,7 @@ pub struct NotificationPlugin {
     shown: Arc<ShownMemory>,
     /// The cached notification icons of every device (see `icons`).
     icons: IconCache,
+    icon_transfers: icon_fetch::Transfers,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
     /// Rate limiter for the "desktop notification failed" log line.
     desktop_failures: Arc<DesktopFailureLog>,
@@ -336,6 +363,7 @@ impl NotificationPlugin {
                 std::env::temp_dir().join("rust-connect-notification-icons"),
                 MAX_ICONS_PER_DEVICE,
             ),
+            icon_transfers: icon_fetch::Transfers::default(),
             connection_manager: None,
             desktop_watch_started: AtomicBool::new(false),
             desktop_failures: Arc::new(DesktopFailureLog {
@@ -471,74 +499,26 @@ impl NotificationPlugin {
         self.icons.icon_path(device_id, hash)
     }
 
-    async fn receive_icon(
-        &self,
-        device_id: &str,
-        payload_hash: &str,
-        packet: &Packet,
-    ) -> Option<PathBuf> {
-        if !IconCache::valid_device_component(device_id)
-            || !IconCache::valid_icon_hash(payload_hash)
-        {
-            debug!(device_id = %device_id, payload_hash = %payload_hash, "Ignoring invalid notification icon key");
-            return None;
-        }
-
-        let path = self.icons.icon_path_unchecked(device_id, payload_hash);
-        if IconCache::is_regular_icon(&path) {
-            self.icons.record(device_id, payload_hash);
-            return Some(path);
-        }
-
-        // Icon transfers don't support the payloadSize=-1 endless-stream
-        // sentinel (android's share plugin, which this mirrors, never uses
-        // it either) — a stream declines exactly like a missing
-        // payloadSize (parity-checklist.md gap 7; out of scope for icons).
-        let payload_size = packet
-            .payload_size
-            .and_then(crate::protocol::types::PayloadSize::known)?;
-        if payload_size == 0 || payload_size > MAX_NOTIFICATION_ICON_BYTES {
-            debug!(device_id = %device_id, payload_size, "Notification icon payload exceeds the bound");
-            return None;
-        }
-        let announced = packet.payload_transfer_info.clone()?;
-        let transfer_info = match crate::protocol::payload_transfer::PayloadTransferInfo::announced(
-            announced,
-        ) {
-            Ok(transfer_info) => transfer_info,
-            Err(e) => {
-                warn!(
-                    device_id = %device_id,
-                    error = %e,
-                    event = "notification_payload_info_invalid",
-                    "Notification payload transfer info did not parse; showing it without the icon"
-                );
-                return None;
+    /// Tell of a notification once its icon is here, unless it is gone or
+    /// there is a newer one in its place by then.
+    fn tell_with_icon(&self, device_id: &str, id: &str, received_at: jiff::Timestamp, icon: Icon) {
+        let (history, events) = (self.history.clone(), self.plugin_events.clone());
+        let (device_id, id) = (device_id.to_string(), id.to_string());
+        tokio::spawn(async move {
+            let is_here = icon.path().await.is_some();
+            // Held while it is told, so that it is not told after its end.
+            let mut history = history.write().unwrap_or_else(|e| e.into_inner());
+            let is_it = |one: &&mut NotificationEntry| {
+                one.device_id == device_id && one.id == id && one.received_at == received_at
+            };
+            let Some(note) = history.iter_mut().find(is_it) else {
+                return;
+            };
+            if let Some(hash) = note.icon_hash.as_deref().filter(|_| is_here) {
+                note.icon_url = Some(Self::icon_api_url(&device_id, hash));
             }
-        };
-        let connection_manager = self.connection_manager.as_ref()?;
-
-        if let Some(parent) = path.parent() {
-            if tokio::fs::create_dir_all(parent).await.is_err() {
-                return None;
-            }
-        }
-        // The link address is read here, just before the dial, so a phone
-        // that reconnected from a new address is held to that one.
-        let transfer = connection_manager.transfer(device_id).await;
-        match transfer
-            .receive_file(&transfer_info, payload_size, &path)
-            .await
-        {
-            Ok(_) => {
-                self.icons.record(device_id, payload_hash);
-                Some(path)
-            }
-            Err(error) => {
-                debug!(device_id = %device_id, error = %error, "Failed to receive notification icon payload");
-                None
-            }
-        }
+            events.broadcast(note.event());
+        });
     }
 
     #[cfg(test)]
@@ -776,6 +756,7 @@ impl Plugin for NotificationPlugin {
         // which notifications were on screen.
         self.shown.save_logged();
 
+        self.icon_transfers.call_off(device_id);
         self.icons.clear_device(device_id);
     }
 
@@ -869,14 +850,6 @@ impl Plugin for NotificationPlugin {
                 .as_deref()
                 .filter(|hash| IconCache::valid_icon_hash(hash))
                 .map(|hash| hash.to_ascii_lowercase());
-            let icon_path = match icon_hash.as_deref() {
-                Some(hash) => self.receive_icon(device_id, hash, &packet).await,
-                None => None,
-            };
-            let icon_url = icon_path
-                .as_ref()
-                .and(icon_hash.as_deref())
-                .map(|hash| Self::icon_api_url(device_id, hash));
 
             if is_cancel {
                 let removed_from_history = {
@@ -935,6 +908,16 @@ impl Plugin for NotificationPlugin {
                 "Received notification from device"
             );
 
+            let icon = match icon_hash.as_deref() {
+                Some(hash) => self.icon(device_id, hash, &packet),
+                None => Icon::Here(None),
+            };
+            let icon_url = match &icon {
+                Icon::Here(Some(_)) => icon_hash.as_deref(),
+                _ => None,
+            };
+            let icon_url = icon_url.map(|hash| Self::icon_api_url(device_id, hash));
+
             let note = NotificationEntry {
                 device_id: device_id.to_string(),
                 id: id.to_string(),
@@ -964,32 +947,16 @@ impl Plugin for NotificationPlugin {
             let showing = showing::Showing {
                 words,
                 note: note.clone(),
-                icon: icon_path,
+                icon: icon.clone(),
                 page: self.page.is_some(),
                 gone: self.to_show.add(device_id, id),
                 desktop: self.desktop(),
             };
 
-            self.plugin_events.broadcast(PluginEvent::Notification {
-                device_id: device_id.to_string(),
-                id: id.to_string(),
-                app_name: app_name.to_string(),
-                title: title.to_string(),
-                text: text.to_string(),
-                ticker: if ticker.is_empty() {
-                    None
-                } else {
-                    Some(ticker.to_string())
-                },
-                is_cancel: false,
-                silent,
-                actions: note.actions.clone(),
-                conversation: note.conversation.clone(),
-                group_name: note.group_name.clone(),
-                reply_id: note.reply_id.clone(),
-                icon_hash: note.icon_hash.clone(),
-                icon_url: note.icon_url.clone(),
-            });
+            let received_at = note.received_at;
+            if matches!(icon, Icon::Here(_)) {
+                self.plugin_events.broadcast(note.event());
+            }
 
             if let Ok(mut history) = self.history.write() {
                 // Android's notification key is the stable identity
@@ -1023,6 +990,9 @@ impl Plugin for NotificationPlugin {
                 if !evicted_keys.is_empty() {
                     self.shown.shelve_live_keys(&evicted_keys);
                 }
+            }
+            if let Icon::Coming(_) = &icon {
+                self.tell_with_icon(device_id, id, received_at, icon);
             }
             // Last, and not waited for: the desktop may not be there yet,
             // and the device has more to say.
@@ -1081,7 +1051,7 @@ mod tests {
 
         let receive = {
             let plugin = plugin.clone();
-            tokio::spawn(async move { plugin.receive_icon(device_id, hash, &packet).await })
+            tokio::spawn(async move { plugin.icon(device_id, hash, &packet).path().await })
         };
         // Bounds one failure mode, a receive that never dials; a dial
         // lands in microseconds.
@@ -1111,7 +1081,7 @@ mod tests {
         packet.payload_transfer_info = Some(serde_json::json!({ "port": 99_999u64 }));
 
         let lines = capture_logs_async(move || async move {
-            let icon = plugin.receive_icon(device_id, hash, &packet).await;
+            let icon = plugin.icon(device_id, hash, &packet).path().await;
             assert!(
                 icon.is_none(),
                 "an unparseable transfer info must not produce an icon"

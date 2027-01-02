@@ -125,6 +125,7 @@ impl NotificationPlugin {
     pub(super) async fn close_all_of(&self, device_id: &str) {
         self.list_over(device_id);
         drop_from_history(&self.history, &self.plugin_events, device_id, |_| true);
+        self.icon_transfers.call_off(device_id);
         self.icons.clear_device(device_id);
         self.to_show.withdraw(device_id, |_| true);
         let popups = self.shown.take_where(device_id, |_, _| true);

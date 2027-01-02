@@ -6,12 +6,12 @@
 //! shell has started), and what the device sends next must not wait.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 
 use tracing::{debug, info, warn};
 
+use super::icon_fetch::Icon;
 use super::popup::{self, Popup, Words};
 use super::shown_memory::{DesktopAction, ShownMemory};
 use super::{
@@ -63,7 +63,7 @@ pub(super) struct Desktop {
 pub(super) struct Showing {
     pub(super) note: NotificationEntry,
     pub(super) words: Words,
-    pub(super) icon: Option<PathBuf>,
+    pub(super) icon: Icon,
     /// Whether there is a web page to answer it on.
     pub(super) page: bool,
     pub(super) gone: Arc<AtomicBool>,
@@ -122,13 +122,14 @@ impl Showing {
             self.shelve_unless_kept();
             return;
         }
+        let icon = self.icon.clone().path().await;
         let device = popups.device_name(device_id).await;
         let bus = bus_of(&self.desktop.bus).await;
         let watched = matches!(bus, Ok((_, true)));
         let popup = Popup {
             note: &self.note,
             words: &self.words,
-            icon: self.icon.as_ref().and_then(|path| path.to_str()),
+            icon: icon.as_ref().and_then(|path| path.to_str()),
             device: device.as_deref(),
             replaces: match action {
                 DesktopAction::Replace(popup_id) => popup_id,
