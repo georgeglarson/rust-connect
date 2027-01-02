@@ -127,6 +127,7 @@ pub async fn request_sms_threads(
     require_connected(&state, &device_id).await?;
 
     let packet = conversations_request_packet();
+    state.plugins.sms.expect_list(&device_id);
     state
         .connection_manager
         .send_packet(&device_id, &packet)

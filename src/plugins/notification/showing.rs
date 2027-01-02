@@ -6,12 +6,12 @@
 //! shell has started), and what the device sends next must not wait.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 
 use tracing::{debug, info, warn};
 
+use super::icon_fetch::Icon;
 use super::popup::{self, Popup, Words};
 use super::shown_memory::{DesktopAction, ShownMemory};
 use super::{
@@ -63,7 +63,7 @@ pub(super) struct Desktop {
 pub(super) struct Showing {
     pub(super) note: NotificationEntry,
     pub(super) words: Words,
-    pub(super) icon: Option<PathBuf>,
+    pub(super) icon: Icon,
     /// Whether there is a web page to answer it on.
     pub(super) page: bool,
     pub(super) gone: Arc<AtomicBool>,
@@ -72,6 +72,8 @@ pub(super) struct Showing {
 
 impl Showing {
     pub(super) async fn show(self) {
+        // First: it may be gone by the time its icon is here.
+        let icon = self.icon.clone().path().await;
         if self.gone.load(Ordering::SeqCst) {
             return;
         }
@@ -128,7 +130,7 @@ impl Showing {
         let popup = Popup {
             note: &self.note,
             words: &self.words,
-            icon: self.icon.as_ref().and_then(|path| path.to_str()),
+            icon: icon.as_ref().and_then(|path| path.to_str()),
             device: device.as_deref(),
             replaces: match action {
                 DesktopAction::Replace(popup_id) => popup_id,

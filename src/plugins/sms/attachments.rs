@@ -95,7 +95,6 @@ impl Attachments {
         self
     }
 
-    #[cfg(test)]
     pub(super) fn connections(&self) -> Option<Arc<ConnectionManager>> {
         self.connections.clone()
     }

@@ -25,18 +25,26 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
     // Unfold continuation lines. Each logical line carries whether its
     // value is quoted-printable, decided once, when its parameters are
     // complete (the line has its first ':'), so a long run of joined
-    // lines never rescans them.
-    let mut lines: Vec<(String, Option<bool>)> = Vec::new();
+    // lines never rescans them. And whether they have an encoded label,
+    // which its first line says.
+    let mut lines: Vec<(String, Option<bool>, bool)> = Vec::new();
     for raw in vcard.lines() {
         let raw = raw.trim_end_matches('\r');
-        if let Some((last, quoted_printable)) = lines.last_mut() {
+        if let Some((last, quoted_printable, has_label)) = lines.last_mut() {
             // Quoted-printable soft line break (RFC 2045 §6.7 rule 5):
             // the value goes on in the next line, which is not indented.
             // A line that starts a new property is not taken in, so a
             // stray '=' at the end of a value cannot swallow it.
-            if *quoted_printable == Some(true) && last.ends_with('=') && !starts_property(raw) {
+            // Android breaks a label in the parameters in the same way:
+            // `TEL;X-CUSTOM(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,=57=`
+            // (VCardBuilder.appendTelLine).
+            let goes_on = quoted_printable.unwrap_or(*has_label);
+            if goes_on && last.ends_with('=') && !starts_property(raw) {
                 last.pop();
                 last.push_str(raw);
+                if quoted_printable.is_none() && raw.contains(':') {
+                    *quoted_printable = Some(is_quoted_printable(last));
+                }
                 continue;
             }
             if raw.starts_with(' ') || raw.starts_with('\t') {
@@ -50,12 +58,13 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
             }
         }
         let quoted_printable = raw.contains(':').then(|| is_quoted_printable(raw));
-        lines.push((raw.to_string(), quoted_printable));
+        let has_label = quoted_printable.is_none() && has_encoded_label(raw);
+        lines.push((raw.to_string(), quoted_printable, has_label));
     }
 
     lines
         .into_iter()
-        .filter_map(|(line, quoted_printable)| {
+        .filter_map(|(line, quoted_printable, _)| {
             let (head, value) = line.split_once(':')?;
             let head = head.to_ascii_uppercase();
             // vCard 2.1 group prefix (RFC 2425 §3.3): real phones emit e.g.
@@ -78,9 +87,12 @@ fn properties(vcard: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// FN -> name, TEL -> phone numbers, EMAIL -> emails.
+/// FN -> name, TEL -> phone numbers, EMAIL -> emails. Without an FN the
+/// name is that of the company, as in KDE's address book (KContacts
+/// `Addressee::realName`): Android writes no FN for a company.
 pub(super) fn fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) {
     let mut name = None;
+    let mut company = None;
     let mut phones = Vec::new();
     let mut emails = Vec::new();
     let properties = properties(vcard);
@@ -88,10 +100,15 @@ pub(super) fn fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) 
     let has_escapes = properties
         .iter()
         .any(|(head, value)| head == "VERSION" && value != "2.1");
+    let text = |value: &str| match has_escapes {
+        true => unescape(value),
+        false => value.to_string(),
+    };
     for (head, value) in properties {
         match head.split(';').next() {
-            Some("FN") if name.is_none() => {
-                name = Some(if has_escapes { unescape(&value) } else { value });
+            Some("FN") if name.is_none() => name = Some(text(&value)),
+            Some("ORG") if company.is_none() => {
+                company = Some(text(first_part(&value))).filter(|company| !company.is_empty());
             }
             // 4.0 may write a number as a link.
             Some("TEL") => phones.push(value.strip_prefix("tel:").unwrap_or(&value).to_string()),
@@ -99,7 +116,25 @@ pub(super) fn fields(vcard: &str) -> (Option<String>, Vec<String>, Vec<String>) 
             _ => {}
         }
     }
-    (name, phones, emails)
+    (name.or(company), each_once(phones), each_once(emails))
+}
+
+/// A card that a phone made of several accounts has the same number for each.
+fn each_once(mut all: Vec<String>) -> Vec<String> {
+    let mut had = std::collections::HashSet::new();
+    all.retain(|one| had.insert(one.clone()));
+    all
+}
+
+/// What comes before the first semicolon that parts.
+fn first_part(value: &str) -> &str {
+    let mut is_escaped = false;
+    let end = value.find(|c| {
+        let parts = c == ';' && !is_escaped;
+        is_escaped = c == '\\' && !is_escaped;
+        parts
+    });
+    &value[..end.unwrap_or(value.len())]
 }
 
 /// RFC 6350 §3.4.
@@ -177,6 +212,13 @@ fn is_quoted_printable(line: &str) -> bool {
     })
 }
 
+/// Whether a line that ends within its parameters has a label there that is
+/// quoted-printable.
+fn has_encoded_label(line: &str) -> bool {
+    line.to_ascii_uppercase()
+        .contains("ENCODING=QUOTED-PRINTABLE,")
+}
+
 /// Whether a physical line opens a new property: a name (with an
 /// optional `group.` prefix) of letters, digits and '-', then ';' or
 /// ':'. A quoted-printable continuation line from Android starts with
@@ -249,6 +291,44 @@ mod tests {
         assert_eq!(name.as_deref(), Some("Doe, Jo\\hn"));
         assert_eq!(numbers, ["+1555"]);
         assert_eq!(fields(&card("2.1")).0.as_deref(), Some("Doe\\, Jo\\\\hn"));
+    }
+
+    /// Android writes a label of one's own encoded, and breaks it like a
+    /// value, in the middle of the parameters.
+    #[test]
+    fn a_number_whose_label_is_broken_over_lines_is_read() {
+        let label =
+            "TEL;X-CUSTOM(CHARSET=UTF-8,ENCODING=QUOTED-PRINTABLE,=57=6F=\r\n=72=6B=\r\n=29)";
+        let card = format!("FN:A\r\n{label}:5550100\r\nEMAIL:a@example.com\r\n");
+        let (_, numbers, emails) = fields(&card);
+        assert_eq!(numbers, ["5550100"]);
+        assert_eq!(emails, ["a@example.com"]);
+    }
+
+    #[test]
+    fn a_line_without_a_value_does_not_swallow_the_next() {
+        let (name, numbers, _) = fields("X-ODD;ENCODING=QUOTED-PRINTABLE,=\nFN:A\nTEL:1=\nTEL:2");
+        assert_eq!(name.as_deref(), Some("A"));
+        assert_eq!(numbers, ["1=", "2"]);
+    }
+
+    #[test]
+    fn a_company_without_a_person_goes_by_its_name() {
+        let name = |card: &str| fields(card).0;
+        assert_eq!(name("ORG:Acme;Sales\nTEL:1").as_deref(), Some("Acme"));
+        assert_eq!(name("ORG:Acme\nFN:Jo").as_deref(), Some("Jo"));
+        let escaped = "VERSION:3.0\nORG:A\\;B\\, C;Sales";
+        assert_eq!(name(escaped).as_deref(), Some("A;B, C"));
+        assert_eq!(name("ORG:;Sales"), None);
+    }
+
+    /// A phone puts the same person of two accounts together in one card.
+    #[test]
+    fn what_is_there_twice_is_read_once() {
+        let card = "TEL;CELL:1\nTEL;HOME:2\nTEL;VOICE:1\nEMAIL:a@b.c\nEMAIL;HOME:a@b.c";
+        let (_, numbers, emails) = fields(card);
+        assert_eq!(numbers, ["1", "2"]);
+        assert_eq!(emails, ["a@b.c"]);
     }
 
     #[test]

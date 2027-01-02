@@ -15,8 +15,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::RwLock;
 
+/// What the name of an icon that is not all here ends with.
+pub(super) const PART: &str = ".part";
+
 /// The cached notification icons: the files under `root`, plus the LRU
-/// that decides which of them survive the per-device cap.
+/// that decides which of them survive the per-device cap. A clone is the
+/// same cache.
+#[derive(Clone)]
 pub(super) struct IconCache {
     root: PathBuf,
     lru: Arc<RwLock<HashMap<String, VecDeque<String>>>>,
@@ -117,6 +122,11 @@ impl IconCache {
                 .flatten()
                 .filter_map(|entry| {
                     let hash = entry.file_name().to_string_lossy().into_owned();
+                    // The last run ended while it was on its way.
+                    if hash.ends_with(PART) {
+                        let _ = std::fs::remove_file(entry.path());
+                        return None;
+                    }
                     if !Self::valid_icon_hash(&hash)
                         || !entry.file_type().is_ok_and(|kind| kind.is_file())
                     {
