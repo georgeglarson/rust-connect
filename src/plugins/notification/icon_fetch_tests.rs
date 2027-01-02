@@ -283,8 +283,16 @@ async fn the_list_is_asked_for_twice() {
     assert_eq!(again.packet_type, "kdeconnect.notification.request");
     assert_eq!(again.body, json!({ "request": true }));
 
-    setup.sends("a", &hash(1), b"picture").await;
-    setup.sends("b", &hash(2), b"picture").await;
+    // As Android sends it then: silent, and without the icons.
+    for (id, hash) in [("a", hash(1)), ("b", hash(2))] {
+        let mut packet = notification(id, &hash, 0, json!({}));
+        packet.body["silent"] = true.into();
+        (packet.payload_size, packet.payload_transfer_info) = (None, None);
+        setup.plugin.handle_packet(PHONE, packet).await.unwrap();
+    }
+    let listed = setup.plugin.get_history(Some(PHONE), 9);
+    assert_eq!(listed.len(), 2);
+    assert!(setup.icon_url("a").is_some() && setup.icon_url("b").is_none());
     let third = tokio::time::timeout(quiet, setup.phone.recv_packet(&phone)).await;
     assert!(third.is_err(), "it was asked a third time");
 }
