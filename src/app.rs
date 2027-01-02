@@ -364,6 +364,27 @@ mod tests {
         assert!(state.plugin_switches.is_enabled("ping", "d2"));
     }
 
+    /// The daemon was killed while this computer rang.
+    #[tokio::test]
+    async fn the_next_start_puts_the_volumes_back() {
+        use crate::plugins::systemvolume::backend::{LocalSinkState, MockBackend, VolumeBackend};
+        let temp = tempfile::TempDir::new().unwrap();
+        let left = temp.path().join("volumes-to-put-back.json");
+        std::fs::write(&left, r#"{"before": {"speaker": true}}"#).unwrap();
+        let sink = LocalSinkState {
+            name: "speaker".to_string(),
+            muted: Some(false),
+            ..Default::default()
+        };
+        let sound = MockBackend::new().with_sinks(vec![sink]);
+
+        let settings = AppSettings::new_with_data_dir(temp.path().to_path_buf());
+        let state = AppState::new_without_input(settings).unwrap();
+        state.plugins.pausemusic.begin_with(sound.clone()).await;
+        assert_eq!(sound.list_sinks().await.unwrap()[0].muted, Some(true));
+        assert!(!left.exists(), "it is done only once");
+    }
+
     /// The same switches reach the connection manager, so its send gate and
     /// the plugins that ask it (`plugin_enabled`) see one answer.
     #[test]

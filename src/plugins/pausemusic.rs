@@ -170,11 +170,8 @@ impl PausemusicPlugin {
         // setting can be changed at any time, and a backend cannot appear.
         match tokio::task::spawn_blocking(backend::detect).await {
             Ok(Some(volume_backend)) => {
-                let volume: Arc<dyn VolumeBackend> = Arc::new(volume_backend);
-                self.set_volume_backend(volume.clone());
-                // The sound server may not be there yet: it is not waited for.
-                let mutes = self.mutes.clone();
-                tokio::spawn(async move { mutes.put_back(&*volume).await });
+                // It may take a while to answer, and is not waited for.
+                tokio::spawn(self.begin_with(Arc::new(volume_backend)));
             }
             _ => info!(
                 event = "pausemusic_volume_backend_unavailable",
@@ -205,6 +202,17 @@ impl PausemusicPlugin {
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// Use `volume`. What the last run left to be put back is put back by what
+    /// this returns.
+    pub(crate) fn begin_with(
+        &self,
+        volume: Arc<dyn VolumeBackend>,
+    ) -> impl std::future::Future<Output = ()> + Send + 'static {
+        self.set_volume_backend(volume.clone());
+        let mutes = self.mutes.clone();
+        async move { mutes.put_back(&*volume).await }
     }
 
     pub(crate) fn set_volume_backend(&self, backend: Arc<dyn VolumeBackend>) {
