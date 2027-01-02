@@ -231,6 +231,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_player_last_heard_is_told() {
+        use crate::api::handlers::device_tests::{test_state, PEER_ID};
+        use crate::plugins::plugin::Plugin;
+        use crate::protocol::types::Packet;
+
+        let (state, _dir) = test_state();
+        for (player, is_playing) in [("Google", false), ("Music", true), ("Music", false)] {
+            let body = serde_json::json!({ "player": player, "isPlaying": is_playing });
+            let packet = Packet::new("kdeconnect.mpris".to_string(), body);
+            let mpris = &state.plugins.mpris;
+            mpris.handle_packet(PEER_ID, packet).await.expect("taken");
+        }
+        let told = get_device_mpris(State(state), Path(PEER_ID.to_string())).await;
+        let told = serde_json::to_value(&told.expect("answers").0).expect("json");
+        assert_eq!(told["data"]["last_played"], "Music");
+    }
+
+    #[tokio::test]
     async fn the_picture_of_what_plays_is_fetched_and_shown() {
         use crate::api::handlers::device_tests::{
             connect_paired_peer, test_state, OUR_ID, PEER_ID,
