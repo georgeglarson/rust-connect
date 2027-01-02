@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.14] - 2027-01-02
+
 ### Fixed
 
 - `rust-connect media DEVICE play` after a pause could go to another player of
@@ -1085,7 +1087,8 @@ than a delta against a previous version.
 - `cargo audit` and `cargo deny` run in CI, weekly as well as per-PR, so
   new advisories surface between commits.
 
-[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.13...HEAD
+[Unreleased]: https://github.com/georgeglarson/rust-connect/compare/v0.8.14...HEAD
+[0.8.14]: https://github.com/georgeglarson/rust-connect/compare/v0.8.13...v0.8.14
 [0.8.13]: https://github.com/georgeglarson/rust-connect/compare/v0.8.12...v0.8.13
 [0.8.12]: https://github.com/georgeglarson/rust-connect/compare/v0.8.11...v0.8.12
 [0.8.11]: https://github.com/georgeglarson/rust-connect/compare/v0.8.10...v0.8.11

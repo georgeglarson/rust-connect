@@ -2074,7 +2074,7 @@ dependencies = [
 
 [[package]]
 name = "rust-connect"
-version = "0.8.13"
+version = "0.8.14"
 dependencies = [
  "anyhow",
  "async-trait",
