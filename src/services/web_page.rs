@@ -183,6 +183,14 @@ mod tests {
             ..Default::default()
         };
         assert!(WebPage::new(&settings).is_none());
+        // Nor for one this computer does not serve: 192.0.2.0/24 is for
+        // documentation (RFC 5737).
+        let settings = AppSettings {
+            api_keys: vec!["the key".to_string()],
+            api_bind: "192.0.2.1".to_string(),
+            ..Default::default()
+        };
+        assert!(WebPage::new(&settings).is_none());
     }
 
     #[test]
