@@ -25,6 +25,7 @@ use serde_json::json;
 use super::client::{self, ApiClient, ClientConfig};
 use super::output::{self, format_uptime, DeviceRow};
 use super::{Cli, CliError, ClipboardAction, Command, CommandsChange, DeviceList};
+use crate::config::settings::is_of_this_computer;
 use crate::plugins::{DeviceSettingsChange, NotifyAppChange};
 use crate::services::browsers::Folders;
 use crate::services::finding::{Computer, ComputerChange};
@@ -77,13 +78,7 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
         return Ok(write!(out, "{}", complete::script(*shell))?);
     }
     let asked = cli.clone();
-    let connect = move || {
-        let opts = asked.resolve_client_opts()?;
-        Ok(ApiClient::new(ClientConfig {
-            base_url: opts.api_url,
-            api_key: opts.api_key,
-        }))
-    };
+    let connect = move || client_for(&asked);
     if let Command::Open { items, device } = command {
         let mut desktop = open::Desktop::default();
         return open::open(&connect, items, device.as_deref(), &mut desktop, out);
@@ -94,6 +89,20 @@ pub fn run(cli: &Cli, command: &Command, out: &mut impl Write) -> Result<(), Cli
     }
     let client = connect()?;
     execute(&client, command, cli.json, out)
+}
+
+fn client_for(cli: &Cli) -> Result<ApiClient, CliError> {
+    let opts = cli.resolve_client_opts()?;
+    // The browser starts it with the address the daemon had when it started.
+    // By now that can be another computer's, which must not get the key.
+    if matches!(cli.command, Some(Command::BrowserHost)) && !is_of_this_computer(&opts.api_url) {
+        let why = "the daemon is set to an address this computer does not have";
+        return Err(CliError::Usage(why.to_string()));
+    }
+    Ok(ApiClient::new(ClientConfig {
+        base_url: opts.api_url,
+        api_key: opts.api_key,
+    }))
 }
 
 /// Dispatch a client subcommand against a prepared client.
@@ -1361,6 +1370,21 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     #![allow(clippy::expect_used)]
     use super::*;
+
+    /// 192.0.2.0/24 is for documentation (RFC 5737).
+    #[test]
+    fn what_a_browser_starts_asks_no_other_computer() {
+        use clap::Parser as _;
+        let asks = |url: &str, command: &str| {
+            let words = ["rust-connect", "--api-key", "k", "--api-url", url, command];
+            client_for(&Cli::parse_from(words)).is_ok()
+        };
+        assert!(asks("http://127.0.0.1:9090", "browser-host"));
+        assert!(asks("http://[::1]:9090", "browser-host"));
+        assert!(!asks("http://192.0.2.1:9090", "browser-host"));
+        // Whoever names another one means it.
+        assert!(asks("http://192.0.2.1:9090", "status"));
+    }
 
     /// The wait for the phone ends when it says it does, also when the
     /// daemon takes a request and then says nothing.

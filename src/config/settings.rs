@@ -133,11 +133,18 @@ fn default_api_bind() -> String {
 impl AppSettings {
     /// Where the API and the web page are reached from this computer. It can
     /// listen on all interfaces, but that is no address to connect to, so
-    /// loopback stands in. So it does for an address this computer does not
-    /// have (any more): the API key must not go to the one that has it.
-    pub fn local_url(&self) -> String {
-        let host = own_address(&self.api_bind).unwrap_or(Ipv4Addr::LOCALHOST.into());
-        format!("http://{}", SocketAddr::new(host, self.api_port))
+    /// loopback stands in. None for an address this computer does not have
+    /// (any more): the API does not run then, and the key must go neither to
+    /// the computer that has the address nor to a program here that has the
+    /// port.
+    pub fn local_url(&self) -> Option<String> {
+        let host = own_address(&self.api_bind)?;
+        let host = if host.is_unspecified() {
+            Ipv4Addr::LOCALHOST.into()
+        } else {
+            host
+        };
+        Some(format!("http://{}", SocketAddr::new(host, self.api_port)))
     }
 
     pub fn new() -> Self {
@@ -288,12 +295,18 @@ impl AppSettings {
 }
 
 /// The address of this computer that the API listens on: of those a name has,
-/// the first that can be listened on, as when the API starts. None when that
-/// is all of them (`0.0.0.0`, `::`).
+/// the first that can be listened on, as when the API starts. It can be all
+/// of them (`0.0.0.0`, `::`).
 fn own_address(bind: &str) -> Option<IpAddr> {
     let addresses = (bind, 0).to_socket_addrs().ok()?;
     let mut own = addresses.filter(|address| UdpSocket::bind(address).is_ok());
-    Some(own.next()?.ip()).filter(|ip| !ip.is_unspecified())
+    Some(own.next()?.ip())
+}
+
+/// Whether an address `local_url` gave is still one of this computer's.
+pub(crate) fn is_of_this_computer(url: &str) -> bool {
+    let address = url.strip_prefix("http://").map(str::parse::<SocketAddr>);
+    matches!(address, Some(Ok(at)) if UdpSocket::bind((at.ip(), 0)).is_ok())
 }
 
 /// A directory of the config file. A relative one is in the home directory,
@@ -364,7 +377,7 @@ mod tests {
 
     /// The key goes with every request to that address.
     #[test]
-    fn test_local_url_is_never_another_computer() {
+    fn test_local_url_is_only_where_the_daemon_can_listen() {
         let url = |bind: &str| {
             let api_bind = bind.to_string();
             let settings = AppSettings {
@@ -373,16 +386,19 @@ mod tests {
             };
             settings.local_url()
         };
-        // Of a block that is for documentation (RFC 5737), so not ours.
-        assert_eq!(url("192.0.2.1"), "http://127.0.0.1:9090");
-        assert_eq!(url("no-such-name.invalid"), "http://127.0.0.1:9090");
+        let here = |url: &str| Some(url.to_string());
+        // Of a block that is for documentation (RFC 5737), so not ours. The
+        // daemon cannot listen on it, so whoever has the port is another.
+        assert_eq!(url("192.0.2.1"), None);
+        assert_eq!(url("no-such-name.invalid"), None);
+        assert_eq!(url(""), None);
         // A name could mean another address when the request is made.
-        assert!(["http://127.0.0.1:9090", "http://[::1]:9090"].contains(&url("localhost").as_str()));
-        assert_eq!(url("127.0.0.2"), "http://127.0.0.2:9090");
-        assert_eq!(url("0.0.0.0"), "http://127.0.0.1:9090");
-        assert_eq!(url("::"), "http://127.0.0.1:9090");
-        assert_eq!(url("0:0:0:0:0:0:0:0"), "http://127.0.0.1:9090");
-        assert_eq!(url(""), "http://127.0.0.1:9090");
+        let named = url("localhost").expect("ours");
+        assert!(["http://127.0.0.1:9090", "http://[::1]:9090"].contains(&named.as_str()));
+        assert_eq!(url("127.0.0.2"), here("http://127.0.0.2:9090"));
+        assert_eq!(url("0.0.0.0"), here("http://127.0.0.1:9090"));
+        assert_eq!(url("::"), here("http://127.0.0.1:9090"));
+        assert_eq!(url("0:0:0:0:0:0:0:0"), here("http://127.0.0.1:9090"));
     }
 
     #[test]

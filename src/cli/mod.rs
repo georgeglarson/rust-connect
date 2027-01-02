@@ -741,13 +741,19 @@ impl Cli {
                 None => None,
             };
 
-        let api_url = self.api_url.clone().unwrap_or_else(|| {
-            // Explicit flag beats config file; config beats the default.
-            self.api_port
-                .map(|p| format!("http://127.0.0.1:{p}"))
-                .or_else(|| file_settings.as_ref().map(AppSettings::local_url))
-                .unwrap_or_else(|| DEFAULT_API_URL.to_string())
-        });
+        // Explicit flag beats config file; config beats the default.
+        let api_url = match (&self.api_url, self.api_port, &file_settings) {
+            (Some(url), ..) => url.clone(),
+            (None, Some(port), _) => format!("http://127.0.0.1:{port}"),
+            (None, None, Some(settings)) => settings.local_url().ok_or_else(|| {
+                CliError::Usage(tr!(
+                    "api_bind is {address}, which is not an address of this computer. \
+                     Correct it in the config file, or pass --api-url",
+                    address = settings.api_bind
+                ))
+            })?,
+            (None, None, None) => DEFAULT_API_URL.to_string(),
+        };
         let api_key = match &self.api_key {
             Some(key) => key.clone(),
             None => {
