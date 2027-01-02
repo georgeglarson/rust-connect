@@ -265,3 +265,39 @@ async fn what_an_interrupted_run_left_is_removed() {
     setup.plugin.icons.load_existing();
     assert_eq!(setup.files(), [hash(1)]);
 }
+
+/// Those that found no port for their icon are only in the second list.
+#[tokio::test]
+async fn the_list_is_asked_for_twice() {
+    let mut setup = setup().await;
+    setup.plugin.asks_again_after = Duration::from_millis(50);
+    let _first = setup.plugin.on_connected(PHONE);
+    let phone = PHONE.to_string();
+    let quiet = Duration::from_millis(300);
+    let early = tokio::time::timeout(quiet, setup.phone.recv_packet(&phone)).await;
+    assert!(early.is_err(), "it was asked before its list began");
+
+    setup.sends("a", &hash(1), b"picture").await;
+    let again = tokio::time::timeout(Duration::from_secs(5), setup.phone.recv_packet(&phone));
+    let again = again.await.expect("it was not asked again").unwrap();
+    assert_eq!(again.packet_type, "kdeconnect.notification.request");
+    assert_eq!(again.body, json!({ "request": true }));
+
+    setup.sends("a", &hash(1), b"picture").await;
+    setup.sends("b", &hash(2), b"picture").await;
+    let third = tokio::time::timeout(quiet, setup.phone.recv_packet(&phone)).await;
+    assert!(third.is_err(), "it was asked a third time");
+}
+
+#[tokio::test]
+async fn a_phone_that_left_is_not_asked_again() {
+    let mut setup = setup().await;
+    setup.plugin.asks_again_after = Duration::from_millis(50);
+    let _first = setup.plugin.on_connected(PHONE);
+    setup.sends("a", &hash(1), b"picture").await;
+    setup.plugin.on_disconnected(PHONE).await;
+    let phone = PHONE.to_string();
+    let asked = setup.phone.recv_packet(&phone);
+    let asked = tokio::time::timeout(Duration::from_millis(300), asked).await;
+    assert!(asked.is_err());
+}

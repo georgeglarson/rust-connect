@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A phone with many notifications could still lose some of them when it
+  connected: it sends them faster than their icons can be fetched. It is now
+  asked for them a second time a few seconds later. Those it lost the first time
+  come without an icon.
+
 ## [0.8.15] - 2027-01-02
 
 ### Fixed

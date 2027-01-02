@@ -25,12 +25,21 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio_util::sync::{CancellationToken, DropGuard};
-use tracing::info;
+use tracing::{debug, info};
 
 use super::{close_popup_on, content_signature, drop_from_history, NotificationPlugin};
+use crate::protocol::types::Packet;
 
 /// In 233 reconnections of two phones no list had a gap of 5 s in it.
 pub(super) const LIST_TAKES: Duration = Duration::from_secs(60);
+
+/// So long after the list began it is asked for a second time. Android needs a
+/// port for each icon, has about 25, and sends its list faster than any of
+/// them gets free: a notification that finds none is lost
+/// (LanLinkProvider.kt `openServerSocketOnFreePort`). It takes the lost icon
+/// for sent all the same (NotificationsPlugin.kt `notificationsIcons`), so the
+/// second list comes without icons, needs no ports, and is whole.
+pub(super) const ASKS_AGAIN_AFTER: Duration = Duration::from_secs(5);
 
 /// The ids come from the device. After a list this long nothing is closed.
 const MOST_HEARD: usize = 10_000;
@@ -45,6 +54,18 @@ pub(super) struct List {
     /// There once the list began. Dropped, it calls the look at what is
     /// left off.
     running: Option<DropGuard>,
+}
+
+/// `request` only: kdeconnect-kde notificationsplugin.cpp:29 and
+/// kdeconnect-android ReceiveNotificationsPlugin.kt:39-41 both send this
+/// single field. `cancel` on this packet type means "the peer dismissed
+/// notification <id>" and carries a string (notificationsplugin.cpp:143);
+/// a bool there is not a shape any upstream client emits.
+pub(super) fn list_request() -> Packet {
+    Packet::new(
+        "kdeconnect.notification.request".to_string(),
+        serde_json::json!({ "request": true }),
+    )
 }
 
 fn hashed(id: &str) -> u64 {
@@ -77,6 +98,7 @@ impl NotificationPlugin {
         let (listing, shown, bus) = (self.listing.clone(), self.shown.clone(), self.bus.clone());
         let (history, events) = (self.history.clone(), self.plugin_events.clone());
         let (device_id, takes) = (device_id.to_string(), self.list_takes);
+        self.ask_again(&device_id, off.clone());
         tokio::spawn(async move {
             tokio::select! {
                 () = off.cancelled() => return,
@@ -113,6 +135,20 @@ impl NotificationPlugin {
                 close_popup_on(&bus, &shown, epoch, popup_id).await;
             }
         });
+    }
+
+    fn ask_again(&self, device_id: &str, off: CancellationToken) {
+        let Some(connections) = self.connection_manager.clone() else {
+            return;
+        };
+        let (device_id, after) = (device_id.to_string(), self.asks_again_after);
+        tokio::spawn(off.run_until_cancelled_owned(async move {
+            tokio::time::sleep(after).await;
+            let asked = connections.send_packet(&device_id, &list_request()).await;
+            if let Err(e) = asked {
+                debug!(device_id = %device_id, error = %e, "Could not ask for the notifications again");
+            }
+        }));
     }
 
     /// The device is gone: its next list is a new one.

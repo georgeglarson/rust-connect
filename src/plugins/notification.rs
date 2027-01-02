@@ -182,6 +182,7 @@ pub struct NotificationPlugin {
     /// See `left_behind`.
     listing: left_behind::Listing,
     list_takes: std::time::Duration,
+    asks_again_after: std::time::Duration,
     /// The popups whose buttons were pressed just now, and when.
     pressed: std::sync::Mutex<HashMap<u32, std::time::Instant>>,
     /// The web page, unless it is turned off.
@@ -375,6 +376,7 @@ impl NotificationPlugin {
             bus: Bus::default(),
             listing: left_behind::Listing::default(),
             list_takes: left_behind::LIST_TAKES,
+            asks_again_after: left_behind::ASKS_AGAIN_AFTER,
             pressed: std::sync::Mutex::default(),
             page: None,
             opener: Arc::new(super::share::XdgOpenUrlOpener),
@@ -808,15 +810,7 @@ impl Plugin for NotificationPlugin {
 
     fn on_connected(&self, device_id: &str) -> Vec<Packet> {
         self.expect_list(device_id);
-        // `request` only — kdeconnect-kde notificationsplugin.cpp:29 and
-        // kdeconnect-android ReceiveNotificationsPlugin.kt:39-41 both send this
-        // single field. `cancel` on this packet type means "the peer dismissed
-        // notification <id>" and carries a string (notificationsplugin.cpp:143);
-        // a bool there is not a shape any upstream client emits.
-        vec![Packet::new(
-            "kdeconnect.notification.request".to_string(),
-            serde_json::json!({ "request": true }),
-        )]
+        vec![left_behind::list_request()]
     }
 
     fn tools(&self) -> Vec<Tool> {

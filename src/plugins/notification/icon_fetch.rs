@@ -4,11 +4,12 @@
 //! each one once, and let go of those that are not needed.
 //!
 //! Android holds a port open for each icon until it is fetched, or for 10 s.
-//! It has 25 of them (LanLinkProvider.kt `openServerSocketOnFreePort`, 1739
-//! to 1763), and a notification that finds none free is not sent at all. A
+//! It has about 25 of them (LanLinkProvider.kt `openServerSocketOnFreePort`,
+//! from 1739 on), and a notification that finds none free is not sent at all. A
 //! phone that connects sends its whole list at once, so the icons are
 //! fetched side by side, and one that is here already is turned down and
-//! not just left waiting.
+//! not just left waiting. That helps the next ones; a long list is still
+//! faster, and is asked for twice (see `left_behind`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
