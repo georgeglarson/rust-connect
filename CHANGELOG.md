@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A password that was on the clipboard for a moment between two ordinary copies
+  could go to a device that is set not to get passwords.
+
 ## [0.8.11] - 2027-01-01
 
 ### Fixed
