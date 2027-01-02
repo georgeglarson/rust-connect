@@ -808,8 +808,6 @@ impl Plugin for NotificationPlugin {
 
     fn on_connected(&self, device_id: &str) -> Vec<Packet> {
         self.expect_list(device_id);
-        // What the last link offered. All of it comes again.
-        self.icon_transfers.call_off(device_id);
         // `request` only — kdeconnect-kde notificationsplugin.cpp:29 and
         // kdeconnect-android ReceiveNotificationsPlugin.kt:39-41 both send this
         // single field. `cancel` on this packet type means "the peer dismissed

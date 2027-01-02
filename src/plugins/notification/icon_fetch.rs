@@ -32,7 +32,8 @@ pub(super) type Coming = Shared<BoxFuture<'static, Option<PathBuf>>>;
 pub(super) enum Icon {
     /// Or there is none.
     Here(Option<PathBuf>),
-    /// Called off when the device goes, or connects again.
+    /// Called off when the device goes. Not when it connects again: Android
+    /// sends an icon only once (NotificationsPlugin.kt `notificationsIcons`).
     Coming(Coming, CancellationToken),
 }
 

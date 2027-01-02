@@ -208,15 +208,20 @@ async fn nothing_is_left_of_an_icon_when_the_phone_goes() {
     assert!(setup.plugin.icon_path(PHONE, &hash(1)).is_some());
 }
 
-/// The last link's icon may never come, and its port may be another's now.
+/// The phone does not send it again.
 #[tokio::test]
-async fn a_phone_that_connects_again_is_asked_again() {
+async fn an_icon_on_its_way_comes_though_the_phone_connects_again() {
     let mut setup = setup().await;
-    let _old = fetched(&setup.offers("a", &hash(1)).await).await;
+    let (mut icon, content) = tokio::io::duplex(64);
+    let transfer = setup.phone.transfer(PHONE).await;
+    let (info, _sent) = transfer.send_from(content, 7).await.unwrap();
+    let packet = notification("a", &hash(1), 7, serde_json::to_value(info).unwrap());
+    setup.plugin.handle_packet(PHONE, packet).await.unwrap();
+    icon.write_all(b"pic").await.unwrap();
+    until(|| !setup.files().is_empty()).await;
     setup.plugin.on_connected(PHONE);
-    setup.sends("a", &hash(1), b"picture").await;
-    let (id, url) = setup.told().await;
-    assert_eq!((&*id, url.is_some()), ("a", true));
+    icon.write_all(b"ture").await.unwrap();
+    assert!(setup.told().await.1.is_some());
 }
 
 #[tokio::test]
