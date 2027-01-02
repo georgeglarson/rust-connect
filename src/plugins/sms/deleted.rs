@@ -30,12 +30,11 @@ use crate::protocol::ConnectionManager;
 /// by then is asked for, which does no harm.
 pub(super) const LIST_TAKES: Duration = Duration::from_secs(60);
 
-/// It does not answer for a conversation it fails to read.
+/// It does not answer for a conversation it fails to read. Then it is not
+/// asked for more until it connects again: a late answer would be taken for
+/// one about the next conversation. They are asked for in no set order, so
+/// each has its turn.
 const ANSWER_TAKES: Duration = Duration::from_secs(30);
-
-/// After so many without an answer it is not asked for more, until it
-/// connects again.
-const MOST_UNANSWERED: usize = 3;
 
 /// What each device has said since it connected.
 pub(super) type Listing = Arc<Mutex<HashMap<String, List>>>;
@@ -87,15 +86,13 @@ impl SmsPlugin {
                 let of_device = threads.keys().filter(|(of, _)| *of == device_id);
                 of_device.map(|(_, thread)| *thread).collect()
             };
-            let mut unanswered = 0;
             for thread in here {
                 let ask = |is_second| ask(&connections, &listing, &device_id, thread, is_second);
                 let mut answer = ask(false).await;
                 if answer == Answer::Nothing {
                     answer = ask(true).await;
                 }
-                unanswered += usize::from(answer == Answer::None);
-                if unanswered == MOST_UNANSWERED {
+                if answer == Answer::None {
                     break;
                 }
             }

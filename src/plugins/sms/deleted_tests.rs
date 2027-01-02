@@ -109,6 +109,8 @@ async fn a_new_list_ends_the_asking_of_the_last() {
     setup.plugin.on_connected(PHONE);
     let _ = setup.asked().await;
     setup.plugin.on_connected(PHONE);
+    // The first was not answered, and yet it is asked again.
+    let _ = setup.asked().await;
     setup.sends(&[1, 2, 3, 4]).await;
     setup.sends(&[]).await;
     setup.is_not_asked().await;

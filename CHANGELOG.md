@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   minute after the phone has connected it is now asked for each one it did not
   name, and those it does not have any more go.
 - A contact whose number has a long label of its own was shown without the
-  number, and without its name when that came after it.
+  number.
 - A contact that is only a company is shown by the name of the company, and no
   longer as "(no name)".
 - A contact that the phone put together from several accounts had the same number
