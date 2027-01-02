@@ -564,7 +564,7 @@ impl RemoteDesktop {
         let mut handshake = EisHandshaker::new(&context, 1);
         let mut requests: Option<EisRequestConverter> = None;
         let mut told = Vec::new();
-        let (mut added, mut ready) = (0, 0);
+        let (mut added, mut ready) = (0, Vec::new());
         loop {
             let mut wait = [rustix::event::PollFd::new(
                 &wait,
@@ -593,6 +593,8 @@ impl RemoteDesktop {
                 requests.handle_request(request).unwrap();
                 while let Some(request) = requests.next_request() {
                     if let EisRequest::DeviceStartEmulating(it) = &request {
+                        // Another desktop would not listen to it before.
+                        assert!(ready.contains(&it.device), "{request:?}");
                         told.push(it.device.clone());
                     } else if matches!(request, EisRequest::Ready(_)) {
                         // Nothing is sent with it.
@@ -621,9 +623,9 @@ impl RemoteDesktop {
                             }
                             continue;
                         }
-                        EisRequest::Ready(_) => {
-                            ready += 1;
-                            if ready == added && self.ends_at_once.load(Ordering::SeqCst) {
+                        EisRequest::Ready(it) => {
+                            ready.push(it.device);
+                            if ready.len() == added && self.ends_at_once.load(Ordering::SeqCst) {
                                 let _ = context.flush();
                                 self.connected.lock().unwrap().take();
                                 return;
