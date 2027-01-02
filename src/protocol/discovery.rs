@@ -1618,8 +1618,9 @@ mod tests {
             .expect("Value expected to be present");
 
         let result = tokio::time::timeout(Duration::from_secs(2), service.listen()).await;
-        if let Ok(Ok((identity, _))) = result {
-            assert_eq!(identity.device_name, "Valid Sender");
-        }
+        let (identity, _) = result
+            .expect("the valid packet is heard after the garbage")
+            .expect("listen");
+        assert_eq!(identity.device_name, "Valid Sender");
     }
 }

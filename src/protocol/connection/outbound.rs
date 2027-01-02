@@ -664,7 +664,10 @@ mod tests {
             Ok(s) => s,
             // Host without IPv6 loopback (some CI containers): nothing to
             // test — the v4 leg is covered above.
-            Err(_) => return,
+            Err(_) => {
+                eprintln!("skipped: no IPv6");
+                return;
+            }
         };
         let capture_port = capture.local_addr().expect("local_addr").port();
 

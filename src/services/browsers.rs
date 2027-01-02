@@ -282,6 +282,8 @@ mod tests {
             folders.set(false).unwrap_err();
             may(0o700);
             assert!(at(firefox).exists() && !at(brave).exists());
+        } else {
+            eprintln!("skipped: this process writes into a read-only directory");
         }
         // GSConnect came back for one of them.
         std::fs::write(at(brave), r#"{"path":"/gsconnect"}"#).unwrap();
