@@ -380,6 +380,16 @@ pub(crate) mod fake {
                 }
                 (object, opcode) => {
                     let of = objects[&object].clone();
+                    // The only one that comes with one.
+                    let has_file = of == "keyboard" && opcode == 0;
+                    let file = has_file.then(|| client.take_file()).flatten();
+                    // Before the answer: whoever has that may look at once.
+                    let _ = tell.send(Asked {
+                        of: of.clone(),
+                        opcode,
+                        arguments: words.clone(),
+                        file,
+                    });
                     if (of.as_str(), opcode) == ("wl_seat", 1) {
                         use std::io::Write;
                         let mut file = tempfile::tempfile()?;
@@ -399,16 +409,6 @@ pub(crate) mod fake {
                     if let Some((at, made)) = makes(&of, opcode) {
                         objects.insert(words[at], made.to_string());
                     }
-                    // The only one that comes with one.
-                    let has_file = of == "keyboard" && opcode == 0;
-                    let file = has_file.then(|| client.take_file()).flatten();
-                    let asked = Asked {
-                        of,
-                        opcode,
-                        arguments: words,
-                        file,
-                    };
-                    let _ = tell.send(asked);
                     *left -= 1;
                     if *left == 0 {
                         return Ok(());
