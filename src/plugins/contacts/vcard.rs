@@ -213,8 +213,8 @@ fn is_quoted_printable(line: &str) -> bool {
 /// Whether a line, as far as it goes, has a label in its parameters that
 /// is quoted-printable.
 fn has_encoded_label(line: &str) -> bool {
-    let encoded = "ENCODING=QUOTED-PRINTABLE,";
-    line.contains('(') && line.to_ascii_uppercase().contains(encoded)
+    line.to_ascii_uppercase()
+        .contains("ENCODING=QUOTED-PRINTABLE,")
 }
 
 /// Whether a physical line opens a new property: a name (with an

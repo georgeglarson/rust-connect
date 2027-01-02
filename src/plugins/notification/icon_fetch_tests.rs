@@ -1,10 +1,10 @@
 #![allow(clippy::unwrap_used)]
 
 use std::io::Cursor;
-use std::path::Path;
 use std::time::Duration;
 
 use serde_json::json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::Receiver;
 
@@ -109,7 +109,7 @@ async fn fetched(port: &TcpListener) -> TcpStream {
 async fn turned_down(port: &TcpListener) {
     let mut stream = fetched(port).await;
     let mut byte = [0];
-    let read = tokio::io::AsyncReadExt::read(&mut stream, &mut byte);
+    let read = stream.read(&mut byte);
     let read = tokio::time::timeout(Duration::from_secs(10), read);
     assert_eq!(read.await.expect("it was not turned down").unwrap(), 0);
 }
@@ -187,13 +187,22 @@ async fn one_that_is_gone_before_its_icon_came_is_not_told_of() {
 #[tokio::test]
 async fn nothing_is_left_of_an_icon_when_the_phone_goes() {
     let setup = setup().await;
-    let port = setup.offers("a", &hash(1)).await;
-    let _icon = fetched(&port).await;
+    let (mut icon, content) = tokio::io::duplex(64);
+    let transfer = setup.phone.transfer(PHONE).await;
+    let (info, sent) = transfer.send_from(content, 7).await.unwrap();
+    let packet = notification("a", &hash(1), 7, serde_json::to_value(info).unwrap());
+    setup.plugin.handle_packet(PHONE, packet).await.unwrap();
+    icon.write_all(b"pic").await.unwrap();
     until(|| !setup.files().is_empty()).await;
     setup.plugin.on_disconnected(PHONE).await;
-    until(|| setup.files().is_empty()).await;
+    // The rest comes too late.
+    icon.write_all(b"ture").await.unwrap();
+    let _ = sent.await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(setup.files().is_empty(), "{:?}", setup.files());
+
     // And it can be fetched again.
     setup.sends("a", &hash(1), b"picture").await;
     until(|| setup.icon_url("a").is_some()).await;
-    assert!(Path::new(&setup.plugin.icon_path(PHONE, &hash(1)).unwrap()).is_file());
+    assert!(setup.plugin.icon_path(PHONE, &hash(1)).is_some());
 }

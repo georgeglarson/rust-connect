@@ -71,7 +71,8 @@ async fn a_conversation_the_phone_does_not_list_goes() {
 async fn a_slow_list_is_waited_for() {
     let plugin = with_four().await;
     plugin.on_connected(PHONE);
-    for one in [(1, 40), (2, 30), (3, 20), (4, 10)] {
+    // The newest message of the second was deleted, so it comes later.
+    for one in [(1, 40), (3, 20), (2, 15), (4, 10)] {
         receives(&plugin, &[one]).await;
         after(QUIET - SHORT).await;
     }
