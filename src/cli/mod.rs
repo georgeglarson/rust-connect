@@ -661,6 +661,11 @@ pub enum CliError {
 }
 
 impl CliError {
+    /// Whoever reads the output stopped reading.
+    pub fn is_closed_pipe(&self) -> bool {
+        matches!(self, Self::Io(e) if e.kind() == std::io::ErrorKind::BrokenPipe)
+    }
+
     pub fn exit_code(&self) -> i32 {
         match self {
             Self::Unreachable(_) => 2,

@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the phone, such as the Google app, and nothing played. Without `--player` it
   means the player that was the last to play now.
 - A player without a volume, as a Mac has it, was shown with volume -1.
+- `rust-connect status | head -1` and the like no longer end with "Broken pipe".
+- The steps for `/dev/uinput` in docs/troubleshooting.md work without the source
+  code.
 
 ## [0.8.13] - 2027-01-02
 

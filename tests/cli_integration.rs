@@ -233,6 +233,19 @@ fn test_devices_table_has_the_time_here() {
     assert!(output.contains("2026-07-29 20:34"), "{output}");
 }
 
+/// `rust-connect devices | head -1` is no mistake.
+#[test]
+fn a_reader_that_has_enough_is_no_error() {
+    let (reader, writer) = std::io::pipe().expect("pipe");
+    drop(reader);
+    let ran = std::process::Command::new(env!("CARGO_BIN_EXE_rust-connect"))
+        .args(["completion", "bash"])
+        .stdout(writer)
+        .output()
+        .expect("run");
+    assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
+}
+
 #[test]
 fn test_devices_json_merged_output() {
     let server = MockServer::start(|_, _| {
