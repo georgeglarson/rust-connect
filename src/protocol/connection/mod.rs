@@ -19,6 +19,7 @@ use crate::protocol::transcript::{self, Direction};
 use crate::protocol::types::{ConnectionInfo, Identity, Packet, DEFAULT_UDP_PORT};
 use crate::utils::errors::{Error, Result};
 
+pub(crate) mod closing;
 mod inbound;
 mod outbound;
 pub(crate) mod over_bluetooth;
@@ -155,6 +156,7 @@ pub struct ConnectionManager {
     /// nothing is sent there and nobody listens.
     pub(crate) network: tokio::sync::watch::Sender<bool>,
     pub(crate) connections: Arc<RwLock<HashMap<DeviceId, Arc<Connection>>>>,
+    pub(crate) closing: closing::Closing,
     pub(crate) cancel_tokens: Arc<RwLock<HashMap<DeviceId, CancellationToken>>>,
     pub(crate) last_connection_attempt: Arc<RwLock<HashMap<DeviceId, Instant>>>,
     /// Per-IP throttle for the mDNS identity unicast (vk #1101). Kept
@@ -410,6 +412,7 @@ impl ConnectionManager {
             pending_connections: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             quiet_links: std::sync::Mutex::new(std::collections::HashSet::new()),
             cert_manager,
+            closing: closing::Closing::default(),
             device_id: Arc::new(std::sync::RwLock::new(String::new())),
             device_name: Arc::new(std::sync::RwLock::new("Rust Connect".to_string())),
             device_type: std::sync::OnceLock::new(),
@@ -1473,10 +1476,12 @@ impl ConnectionManager {
         // socket shutdown. On a stalled peer the shutdown blocks until
         // TCP_USER_TIMEOUT (30 s), and every lookup, send, accept and
         // connect for every other device waited behind this lock for it.
+        let closing = self.closing.begin();
         drop(connections);
 
         if let Some(handle) = conn_handle {
             handle.close().await;
+            drop(closing);
             info!(
                 device_id = %device_id,
                 event = "connection_disconnected",

@@ -76,7 +76,8 @@ pub async fn start_services(
     })
 }
 
-/// Stops all services and persists state to disk.
+/// Stops all services and persists state to disk. Returns once devices have
+/// seen that this computer is gone.
 pub async fn stop_services(handles: ServiceHandles, state: &Arc<AppState>) {
     let timeout = std::time::Duration::from_secs(5);
     let _ = tokio::time::timeout(timeout, handles.discovery.listen_handle).await;
@@ -99,6 +100,7 @@ pub async fn stop_services(handles: ServiceHandles, state: &Arc<AppState>) {
     if let Err(e) = state.pairing_handler.save_to_disk().await {
         warn!(error = %e, "Failed to persist pairing state on shutdown");
     }
+    super::stay_away::stay_away(&state.connection_manager).await;
 }
 
 async fn ears(state: &AppState) -> Result<DiscoveryService> {
@@ -433,5 +435,16 @@ mod tests {
             took < std::time::Duration::from_secs(2),
             "stop_services took {took:?}; the service tasks are not observing the shutdown token"
         );
+
+        // Somebody was there until now.
+        let shutdown = CancellationToken::new();
+        let handles = start_services(state.clone(), shutdown.clone())
+            .await
+            .expect("services must start again");
+        shutdown.cancel();
+        drop(state.connection_manager.closing.begin());
+        let closed = std::time::Instant::now();
+        stop_services(handles, &state).await;
+        assert!(closed.elapsed() >= std::time::Duration::from_millis(600));
     }
 }

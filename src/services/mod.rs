@@ -28,6 +28,7 @@ pub mod plugin_switch;
 pub mod report;
 pub mod service_manager;
 pub mod shortcuts;
+pub(crate) mod stay_away;
 pub(crate) mod tray;
 pub mod update_check;
 pub mod web_page;
