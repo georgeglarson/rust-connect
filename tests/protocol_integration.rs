@@ -1410,38 +1410,39 @@ async fn test_connection_loop_future_pair_timestamp_ignored_fresh_stored() {
 #[tokio::test]
 async fn test_connection_loop_non_pair_packet_is_routed() {
     let (state, _temp) = create_test_state();
-    state.init_plugins().await;
-
+    state.initialize().await.unwrap();
     let device_id = "peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
-
-    let (peer_cm, server_handle, _generation) = setup_peer_pair(&state).await;
-
-    let cm = state.connection_manager.clone();
-    let router = state.packet_router.clone();
-    let device_id_clone = device_id.clone();
-    let loop_handle = tokio::spawn(async move {
-        tokio::select! {
-            result = cm.recv_packet(&device_id_clone) => {
-                let Ok(packet) = result else { return };
-                if !packet.is_pair() {
-                    let _ = router.route(&device_id_clone, packet).await;
-                }
-            }
-            _ = tokio::time::sleep(std::time::Duration::from_millis(500)) => {}
-        }
-    });
-
-    let ping = Packet::ping();
-    peer_cm
-        .send_packet(&"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(), &ping)
+    state
+        .pairing_handler
+        .initiate_pairing(&device_id)
         .await
         .unwrap();
+    let (peer_cm, server_handle, generation) = setup_peer_pair(&state).await;
+    let (cancel, _loop_handle) = spawn_real_packet_loop(&state, &device_id, generation);
+    let our_id = "clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let yes = Packet::pair_response(true);
+    peer_cm.send_packet(&our_id, &yes).await.unwrap();
+    let paired = wait_until(|| state.pairing_handler.is_paired(&device_id)).await;
+    assert!(paired);
 
-    loop_handle.await.unwrap();
+    let battery = Packet::new(
+        "kdeconnect.battery".to_string(),
+        serde_json::json!({ "currentCharge": 42, "isCharging": false, "thresholdEvent": 0 }),
+    );
+    peer_cm.send_packet(&our_id, &battery).await.unwrap();
 
+    let battery = &state.plugins.battery;
+    let arrived = wait_until(|| async {
+        let status = battery.get_battery(&device_id);
+        status.is_some_and(|status| status.current_charge == 42)
+    })
+    .await;
+    assert!(arrived, "the plugin never got the packet");
+
+    cancel.cancel();
     state
         .connection_manager
-        .disconnect(&device_id, _generation)
+        .disconnect(&device_id, generation)
         .await
         .unwrap();
     server_handle.abort();
@@ -1910,51 +1911,31 @@ async fn test_identity_exchange_no_pair_request_for_paired() {
     server_handle.abort();
 }
 
+/// What the peer sent before it closed the link still arrives. Then the link
+/// is at its end in both directions.
 #[tokio::test]
-async fn test_identity_exchange_send_failure_disconnects() {
+async fn test_a_link_the_peer_closed_ends_after_what_it_sent() {
     let (state, _temp) = create_test_state();
-
     let device_id = "peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
+    let our_id = "clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string();
     let (peer_cm, server_handle, _generation) = setup_peer_pair(&state).await;
 
-    let identity = make_identity("peeraaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Test Peer");
-    peer_cm
-        .send_packet(
-            &"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-            &identity.to_packet().unwrap(),
-        )
-        .await
-        .unwrap();
+    let identity = make_identity(&device_id, "Test Peer").to_packet().unwrap();
+    peer_cm.send_packet(&our_id, &identity).await.unwrap();
+    let generation = peer_cm.get_generation(&our_id).await.unwrap();
+    peer_cm.disconnect(&our_id, generation).await.unwrap();
 
-    peer_cm
-        .disconnect(
-            &"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
-            peer_cm
-                .get_generation(&"clientaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string())
-                .await
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let cm = &state.connection_manager;
+    let within = std::time::Duration::from_secs(10);
+    let first = tokio::time::timeout(within, cm.recv_packet(&device_id));
+    assert!(first.await.expect("in time").expect("sent").is_identity());
+    let next = tokio::time::timeout(within, cm.recv_packet(&device_id));
+    next.await.expect("in time").expect_err("nothing follows");
 
-    let cm = state.connection_manager.clone();
-    let our_identity = make_identity("clientaaaaaaaaaaaaaaaaaaaaaaaaaa", "Test Client");
-    let device_id_clone = device_id.clone();
-    let loop_handle = tokio::spawn(async move {
-        let result = cm.recv_packet(&device_id_clone).await;
-        if result.is_ok() {
-            let send_result = cm
-                .send_packet(&device_id_clone, &our_identity.to_packet().unwrap())
-                .await;
-            assert!(
-                send_result.is_err(),
-                "Send should fail after peer disconnect"
-            );
-        }
-    });
-
-    let result = tokio::time::timeout(std::time::Duration::from_secs(2), loop_handle).await;
-    assert!(result.is_ok(), "Identity exchange task should complete");
+    // The system takes what is sent until the peer's refusal is back.
+    let ours = make_identity(&our_id, "Test Client").to_packet().unwrap();
+    let fails = wait_until(|| async { cm.send_packet(&device_id, &ours).await.is_err() }).await;
+    assert!(fails, "what goes to nobody is said to be sent");
 
     server_handle.abort();
 }

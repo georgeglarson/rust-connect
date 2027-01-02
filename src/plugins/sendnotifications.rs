@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 pub(super) use quiet::Quiet;
 use sha2::Digest;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 use crate::plugins::desktop_session::{DesktopSession, Presence};
 use crate::plugins::device_settings::{DeviceSettings, DeviceSettingsStore, Urgency};
@@ -22,6 +22,7 @@ use crate::plugins::notification_icon::{self, Icon};
 use crate::plugins::notifying_apps::NotifyingApps;
 use crate::plugins::plugin::Plugin;
 use crate::protocol::types::Packet;
+use crate::utils::backoff::Backoff;
 use crate::utils::errors::Result;
 
 /// The name `Plugin::name` returns — what the per-device switch is keyed
@@ -68,7 +69,7 @@ pub struct SendNotificationsPlugin {
     _plugin_events: Arc<PluginEventBroadcaster>,
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
     connection_manager: Option<Arc<crate::protocol::ConnectionManager>>,
-    watcher_started: Arc<AtomicBool>,
+    watcher_started: AtomicBool,
     device_settings: Arc<DeviceSettingsStore>,
     apps: Arc<NotifyingApps>,
     /// Places for pictures that wait to be fetched.
@@ -91,7 +92,7 @@ impl SendNotificationsPlugin {
             _plugin_events,
             pairing_handler,
             connection_manager: None,
-            watcher_started: Arc::new(AtomicBool::new(false)),
+            watcher_started: AtomicBool::new(false),
             device_settings: Arc::default(),
             apps: Arc::default(),
             pictures: Arc::new(tokio::sync::Semaphore::new(PICTURES_AT_ONCE)),
@@ -135,9 +136,6 @@ impl SendNotificationsPlugin {
     }
 
     fn try_start_watcher(&self) {
-        if self.watcher_started.load(Ordering::SeqCst) {
-            return;
-        }
         let Some(sender) = self.sender() else {
             return;
         };
@@ -150,21 +148,12 @@ impl SendNotificationsPlugin {
             return;
         }
 
-        let watcher_started = self.watcher_started.clone();
-        let (apps, shown) = (self.apps.clone(), self.shown.clone());
+        if self.watcher_started.swap(true, Ordering::SeqCst) {
+            return;
+        }
         self.session.start();
-        // Before it runs: it may fail at once.
-        self.watcher_started.store(true, Ordering::SeqCst);
-        tokio::spawn(async move {
-            if let Err(e) = watch_desktop(sender, apps, shown).await {
-                error!(
-                    error = %e,
-                    event = "sendnotifications_watcher_failed",
-                    "Notification monitor failed"
-                );
-                watcher_started.store(false, Ordering::SeqCst);
-            }
-        });
+        let (apps, shown) = (self.apps.clone(), self.shown.clone());
+        tokio::spawn(keep_watching(sender, apps, shown, session_bus));
     }
 }
 
@@ -263,24 +252,65 @@ pub(crate) fn ticker(summary: &str, text: &str) -> String {
     }
 }
 
-async fn watch_desktop(
-    sender: Sender,
-    apps: Arc<NotifyingApps>,
-    shown: Arc<watch::Shown>,
-) -> Result<()> {
-    // A program that does not answer holds up no more than this: what it is
-    // asked for is whether to be quiet, or to close a notification.
-    let bus = zbus::connection::Builder::session()
+/// Two connections: one that listens can only listen. The first is for
+/// asking, and a program that does not answer holds up no more than this:
+/// what it is asked for is whether to be quiet, or to close a notification.
+async fn session_bus() -> zbus::Result<[zbus::Connection; 2]> {
+    let ask = zbus::connection::Builder::session()
         .method_timeout(std::time::Duration::from_secs(5))
         .build()
         .await?;
-    let monitor = zbus::Connection::session().await?;
-    watch::Watcher::new(sender, apps, shown, bus)
-        .watch(monitor)
-        .await
+    Ok([ask, zbus::Connection::session().await?])
+}
+
+/// Watch the desktop, again and again: the bus may not be there yet, and
+/// may drop a connection.
+async fn keep_watching<Connected>(
+    sender: Sender,
+    apps: Arc<NotifyingApps>,
+    shown: Arc<watch::Shown>,
+    connect: impl Fn() -> Connected,
+) where
+    Connected: std::future::Future<Output = zbus::Result<[zbus::Connection; 2]>>,
+{
+    let mut backoff = Backoff::default();
+    let mut is_known = false;
+    loop {
+        let watched = async {
+            let [ask, monitor] = connect().await?;
+            watch::Watcher::new(sender.clone(), apps.clone(), shown.clone(), ask)
+                .watch(monitor)
+                .await
+        };
+        let watched = watched.await;
+        let wait = backoff.after(watched.as_ref().ok().copied());
+        match watched {
+            Ok(_) => warn!(
+                wait_ms = wait.as_millis() as u64,
+                event = "sendnotifications_watch_ended",
+                "The session bus ended the watch for notifications; trying again"
+            ),
+            // A computer without a desktop has none for as long as it runs.
+            Err(error) if is_known => debug!(
+                error = %error,
+                event = "sendnotifications_watch_unavailable",
+                "Still cannot watch this desktop's notifications"
+            ),
+            Err(error) => {
+                is_known = true;
+                warn!(
+                    error = %error,
+                    event = "sendnotifications_watch_unavailable",
+                    "Cannot watch this desktop's notifications; trying again from time to time"
+                );
+            }
+        }
+        tokio::time::sleep(wait).await;
+    }
 }
 
 /// Sends what is shown on this desktop to the devices that want it.
+#[derive(Clone)]
 struct Sender {
     cm: Arc<crate::protocol::ConnectionManager>,
     pairing_handler: Arc<crate::protocol::pairing::PairingHandler>,
@@ -514,13 +544,9 @@ impl Plugin for SendNotificationsPlugin {
         vec!["kdeconnect.notification".to_string()]
     }
 
-    // Task 1.7: this plugin has no swappable Option<Arc<dyn Backend>> the
-    // way clipboard/mpris/systemvolume/pausemusic/screensaver_inhibit do —
-    // watcher_started IS the availability signal, set true only once
-    // try_start_watcher has a connection_manager AND a tokio runtime, and
-    // reset false if the spawned D-Bus monitor task fails.
+    /// Whether this desktop is being watched now.
     fn is_backend_available(&self) -> bool {
-        self.watcher_started.load(Ordering::SeqCst)
+        self.shown.is_watched()
     }
 
     async fn handle_packet(&self, device_id: &str, packet: Packet) -> Result<Option<Vec<Packet>>> {
@@ -776,21 +802,6 @@ mod notification_request_tests {
             Arc::new(PairingHandler::new(cert_manager)),
         );
         (plugin, temp_dir)
-    }
-
-    /// Task 1.7: is_backend_available must reflect watcher_started, not
-    /// the Plugin trait's default `true` — this plugin has no injectable
-    /// backend mock (unlike clipboard/mpris/systemvolume/pausemusic/
-    /// screensaver_inhibit), so the field is driven directly rather than
-    /// starting the real watcher (which touches a live D-Bus connection
-    /// this test must not depend on).
-    #[test]
-    fn test_is_backend_available_reflects_watcher_started() {
-        let (plugin, _temp) = make_plugin();
-        assert!(!plugin.is_backend_available());
-
-        plugin.watcher_started.store(true, Ordering::SeqCst);
-        assert!(plugin.is_backend_available());
     }
 
     /// `cancel` carries a notification id as a STRING. kdeconnect-kde writes it

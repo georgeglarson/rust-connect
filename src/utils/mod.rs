@@ -1,5 +1,6 @@
 //! Utility modules for Rust Connect
 
+pub(crate) mod backoff;
 pub mod deferred_logs;
 pub mod errors;
 pub(crate) mod file_url;

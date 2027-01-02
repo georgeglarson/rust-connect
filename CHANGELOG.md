@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When rust-connect crashed or was killed while this computer rang, or while a
   call kept it quiet, its volume stayed as it was then. The next start puts it
   back now.
+- When the desktop's message bus dropped the connection, this computer's
+  notifications no longer went to devices until the service was started again.
+  They go on by themselves now, also when the bus was not there at the start.
+- A password that was on the clipboard for a moment between two ordinary copies
+  could go to a device that is set not to get passwords.
+- With `api_bind` set to an address this computer does not have, commands sent
+  the API key to 127.0.0.1, where another program could have the port. Now they
+  send nothing and say that the address is not one of this computer's. The
+  program behind the GSConnect browser extension no longer sends it to an
+  address this computer had and lost.
 
 ## [0.8.11] - 2027-01-01
 

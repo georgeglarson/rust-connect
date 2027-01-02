@@ -8,6 +8,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use tracing::{debug, warn};
@@ -21,7 +22,7 @@ use super::{Notice, Sender};
 use crate::plugins::desktop_entry::{self, DesktopEntry};
 use crate::plugins::notification_icon::{self, Icon};
 use crate::plugins::notifying_apps::NotifyingApps;
-use crate::utils::errors::{Error, Result};
+use crate::utils::errors::Result;
 
 const SERVER: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -40,14 +41,19 @@ const CLOSED_BY_PROGRAM: u32 = 3;
 /// What this desktop shows of what was sent.
 pub(super) struct Shown {
     sent: Mutex<Sent>,
-    bus: std::sync::OnceLock<Connection>,
+    /// The server that numbered what is in `sent`: the bus it is on, and its
+    /// name there. Neither is ever used again for another.
+    server: Mutex<Option<(String, String)>>,
+    /// For asking, while the desktop is watched.
+    bus: Mutex<Option<Connection>>,
 }
 
 impl Default for Shown {
     fn default() -> Self {
         Self {
             sent: Mutex::new(Sent::new()),
-            bus: std::sync::OnceLock::new(),
+            server: Mutex::default(),
+            bus: Mutex::default(),
         }
     }
 }
@@ -57,12 +63,38 @@ impl Shown {
         self.sent.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn bus(&self) -> Option<Connection> {
+        let bus = self.bus.lock().unwrap_or_else(|e| e.into_inner());
+        bus.clone()
+    }
+
+    fn set_bus(&self, bus: Option<Connection>) {
+        *self.bus.lock().unwrap_or_else(|e| e.into_inner()) = bus;
+    }
+
+    pub(super) fn is_watched(&self) -> bool {
+        self.bus().is_some()
+    }
+
+    /// Who has the server's name now. It may have changed while nobody
+    /// watched, and another one starts its numbers again.
+    fn served_by(&self, server: Option<(String, String)>) {
+        let mut known = self.server.lock().unwrap_or_else(|e| e.into_inner());
+        if known.is_some() && *known != server {
+            self.sent().server_left();
+        }
+        *known = server;
+    }
+
     /// The device dismissed what it got under this number: it goes here too.
     /// The other devices hear of it when it is gone. Whether there was one
     /// that could be closed: GNOME lets only the program that showed it.
     pub(super) async fn dismissed_by(&self, device_id: &str, number: &str) -> bool {
+        // Before the number is looked up: on a bus connected to since then, it
+        // can be that of another notification.
+        let bus = self.bus();
         let here = self.sent().dismissed_by(device_id, number);
-        let Some((here, bus)) = here.zip(self.bus.get()) else {
+        let Some((here, bus)) = here.zip(bus) else {
             return false;
         };
         let closed = match &here {
@@ -94,6 +126,7 @@ pub(super) struct Watcher {
     sender: Sender,
     apps: Arc<NotifyingApps>,
     shown: Arc<Shown>,
+    bus: Connection,
     quiet: Quiet,
     /// Where programs are installed.
     data_dirs: Vec<PathBuf>,
@@ -117,20 +150,23 @@ impl Watcher {
         shown: Arc<Shown>,
         bus: Connection,
     ) -> Self {
-        let _ = shown.bus.set(bus.clone());
         Self {
             sender,
             apps,
             shown,
-            quiet: Quiet::new(bus),
+            quiet: Quiet::new(bus.clone()),
+            bus,
             data_dirs: crate::plugins::findthisdevice::data_dirs(),
             server: None,
             waiting: VecDeque::new(),
         }
     }
 
-    /// Listen on `monitor` until it ends.
-    pub(super) async fn watch(mut self, monitor: Connection) -> Result<()> {
+    /// Listen on `monitor` until it ends. How long that was, or why it
+    /// could not.
+    pub(super) async fn watch(mut self, monitor: Connection) -> Result<Duration> {
+        let guid = monitor.server_guid().to_string();
+        let shown = self.shown.clone();
         let bus = "org.freedesktop.DBus";
         let rules = [
             format!("type='method_call',interface='{SERVER}',member='Notify'"),
@@ -150,21 +186,35 @@ impl Watcher {
             )
             .await?;
         let mut heard = zbus::MessageStream::from(monitor);
+        let since = Instant::now();
         // Asked now that a change would be heard.
-        if let Some(bus) = self.shown.bus.get() {
-            let bus = zbus::fdo::DBusProxy::new(bus).await?;
-            let owner = bus.get_name_owner(zbus::names::BusName::from_static_str(SERVER)?);
-            self.server = owner.await.ok().map(|owner| owner.to_string());
-        }
-        while let Some(message) = heard.next().await {
-            match message {
-                Ok(message) => self.hear(&message).await,
-                Err(e) => warn!(error = %e, "Error reading from monitor stream"),
+        let owner = zbus::fdo::DBusProxy::new(&self.bus)
+            .await?
+            .get_name_owner(zbus::names::BusName::from_static_str(SERVER)?)
+            .await;
+        self.server = owner.ok().map(|owner| owner.to_string());
+        let server = |name: &Option<String>| name.clone().map(|name| (guid.clone(), name));
+        self.shown.served_by(server(&self.server));
+        self.shown.set_bus(Some(self.bus.clone()));
+        let asks = self.bus.clone();
+        let listen = async {
+            while let Some(message) = heard.next().await {
+                match message {
+                    Ok(message) => {
+                        self.hear(&message).await;
+                        self.shown.served_by(server(&self.server));
+                    }
+                    Err(e) => warn!(error = %e, "Error reading from monitor stream"),
+                }
             }
+        };
+        // Either can be dropped alone, and is of no use without the other.
+        tokio::select! {
+            () = listen => {}
+            () = asks.closed() => {}
         }
-        // Said as a failure, so that it is started again.
-        let ended = "the session bus ended the watch".to_string();
-        Err(Error::ConnectionError(ended))
+        shown.set_bus(None);
+        Ok(since.elapsed())
     }
 
     async fn hear(&mut self, message: &zbus::Message) {
@@ -481,8 +531,7 @@ mod tests {
         other: Arc<ConnectionManager>,
         _temp: tempfile::TempDir,
         _link: tokio::task::JoinHandle<()>,
-        monitor: Connection,
-        watching: tokio::task::JoinHandle<Result<()>>,
+        _watching: tokio::task::JoinHandle<Result<Duration>>,
     }
 
     impl Setup {
@@ -507,7 +556,7 @@ mod tests {
                 desktop.connect().await,
             );
             let monitor = desktop.connect().await;
-            let watching = tokio::spawn(watcher.watch(monitor.clone()));
+            let watching = tokio::spawn(watcher.watch(monitor));
             let setup = Self {
                 program: desktop.connect().await,
                 desktop,
@@ -517,8 +566,7 @@ mod tests {
                 _temp: temp,
                 _link: link,
                 state,
-                monitor,
-                watching,
+                _watching: watching,
             };
             // Heard once it is listening. A notification without a title
             // is sent to nobody.
@@ -584,13 +632,95 @@ mod tests {
         serde_json::json!({ "id": id, "isCancel": true })
     }
 
-    /// Only a failed watch is started again.
+    /// The bus can drop a connection for a message it does not take.
     #[tokio::test]
-    async fn a_watch_that_loses_the_bus_has_failed() {
-        let s = Setup::new().await;
-        assert!(!s.watching.is_finished());
-        s.monitor.close().await.unwrap();
-        assert!(s.watching.await.unwrap().is_err());
+    async fn a_watch_that_loses_the_bus_is_started_again() {
+        let desktop = Arc::new(Desktop::start().await);
+        let (state, phone, _temp) = state_with_phone(ON()).await;
+        let plugin = &state.plugins.sendnotifications;
+        let made: Arc<Mutex<Vec<Connection>>> = Arc::default();
+        let away = Arc::new(tokio::sync::Mutex::new(()));
+        let connect = {
+            let (desktop, made, away) = (desktop.clone(), made.clone(), away.clone());
+            move || {
+                let (desktop, made, away) = (desktop.clone(), made.clone(), away.clone());
+                async move {
+                    drop(away.lock().await);
+                    let both = [desktop.connect().await, desktop.connect().await];
+                    made.lock().unwrap().extend(both.clone());
+                    Ok(both)
+                }
+            }
+        };
+        let (apps, shown) = (plugin.apps.clone(), plugin.shown.clone());
+        let watching = tokio::spawn(super::super::keep_watching(
+            plugin.sender().unwrap(),
+            apps,
+            shown,
+            connect,
+        ));
+        let program = desktop.connect().await;
+        let notify = |title: &'static str, replaces: u32| {
+            let (program, phone) = (&program, &phone);
+            async move {
+                let body = arguments("Signal", replaces, title, &[]);
+                let call = program.call_method(Some(SERVER), PATH, Some(SERVER), "Notify", &body);
+                let number = call.await.unwrap().body().deserialize::<u32>().unwrap();
+                (number, Setup::at(phone, PHONE).await)
+            }
+        };
+        assert!(!plugin.is_backend_available(), "nothing is watched yet");
+        until(|| plugin.is_backend_available()).await;
+        let (here, sent) = notify("one", 0).await;
+        assert_eq!(sent["title"], "one");
+
+        // Each of the two can be dropped alone.
+        for dropped in [1, 0] {
+            let both = std::mem::take(&mut *made.lock().unwrap());
+            both[dropped].clone().close().await.unwrap();
+            until(|| !plugin.is_backend_available()).await;
+            until(|| plugin.is_backend_available()).await;
+            assert_eq!(notify("two", 0).await.1["title"], "two");
+        }
+        // The same server still shows the one from before.
+        desktop.dismiss(here).await;
+        assert_eq!(Setup::at(&phone, PHONE).await, cancel(&sent["id"]));
+
+        // Another server comes while nothing is watched: its numbers are not
+        // those of the one before.
+        let (here, sent) = notify("three", 0).await;
+        let gone = away.lock().await;
+        let both = std::mem::take(&mut *made.lock().unwrap());
+        both[0].clone().close().await.unwrap();
+        until(|| !plugin.is_backend_available()).await;
+        let other = desktop.connect().await;
+        let _serves = Desktop::serve_on(&other).await;
+        desktop.server().release_name(SERVER).await.unwrap();
+        other.request_name(SERVER).await.unwrap();
+        drop(gone);
+        until(|| plugin.is_backend_available()).await;
+        assert_ne!(notify("four", here).await.1["id"], sent["id"]);
+        watching.abort();
+    }
+
+    #[test]
+    fn another_server_has_numbers_of_its_own() {
+        let shown = Shown::default();
+        let server = |bus: &str, name: &str| Some((bus.to_string(), name.to_string()));
+        let one = OnDesktop::Server(1);
+        let is_known = |after: Option<(String, String)>| {
+            shown.served_by(server("bus", ":1.5"));
+            let (number, _) = shown.sent().number(&one);
+            let device = [PHONE.to_string()];
+            shown.sent().goes_to(&one, number, device.into_iter());
+            shown.served_by(after);
+            let (_, is_new) = shown.sent().number(&one);
+            !is_new
+        };
+        assert!(is_known(server("bus", ":1.5")));
+        assert!(!is_known(server("bus", ":1.6")));
+        assert!(!is_known(server("another bus", ":1.5")));
+        assert!(!is_known(None));
     }
 
     #[tokio::test]
