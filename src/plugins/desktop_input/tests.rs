@@ -604,21 +604,24 @@ impl RemoteDesktop {
                         EisRequest::Bind(bind) => {
                             assert!(!bind.capabilities.contains(Can::Touch));
                             let kind = eis::device::DeviceType::Virtual;
+                            // Like Plasma, which listens to each as soon as
+                            // it is there, before it says that was all.
+                            let mut add = |can| {
+                                bind.seat.add_device(None, kind, can, |_| {}).resumed();
+                                added += 1;
+                            };
                             if self.ends_at_once.load(Ordering::SeqCst) {
                                 // One that can do all of it, and is ready
                                 // first and last.
-                                bind.seat.add_device(None, kind, bind.capabilities, |_| {});
-                                added += 1;
+                                add(bind.capabilities);
                             } else {
                                 for can in bind.capabilities {
-                                    bind.seat.add_device(None, kind, can.into(), |_| {});
-                                    added += 1;
+                                    add(can.into());
                                 }
                             }
                             continue;
                         }
-                        EisRequest::Ready(it) => {
-                            it.device.resumed();
+                        EisRequest::Ready(_) => {
                             ready += 1;
                             if ready == added && self.ends_at_once.load(Ordering::SeqCst) {
                                 let _ = context.flush();
