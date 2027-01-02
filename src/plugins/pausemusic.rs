@@ -169,7 +169,13 @@ impl PausemusicPlugin {
         // For devices set to lower or mute. Looked up whatever is set now: a
         // setting can be changed at any time, and a backend cannot appear.
         match tokio::task::spawn_blocking(backend::detect).await {
-            Ok(Some(volume_backend)) => self.set_volume_backend(Arc::new(volume_backend)),
+            Ok(Some(volume_backend)) => {
+                let volume: Arc<dyn VolumeBackend> = Arc::new(volume_backend);
+                self.set_volume_backend(volume.clone());
+                // The sound server may not be there yet: it is not waited for.
+                let mutes = self.mutes.clone();
+                tokio::spawn(async move { mutes.put_back(&*volume).await });
+            }
             _ => info!(
                 event = "pausemusic_volume_backend_unavailable",
                 "No pactl backend; muting during calls will do nothing"

@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- When rust-connect crashed or was killed while this computer rang, or while a
+  call kept it quiet, its volume stayed as it was then. The next start puts it
+  back now.
+
 ## [0.8.11] - 2027-01-01
 
 ### Fixed
