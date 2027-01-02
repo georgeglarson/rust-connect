@@ -90,8 +90,11 @@ impl Shown {
     /// The other devices hear of it when it is gone. Whether there was one
     /// that could be closed: GNOME lets only the program that showed it.
     pub(super) async fn dismissed_by(&self, device_id: &str, number: &str) -> bool {
+        // Before the number is looked up: on a bus connected to since then, it
+        // can be that of another notification.
+        let bus = self.bus();
         let here = self.sent().dismissed_by(device_id, number);
-        let Some((here, bus)) = here.zip(self.bus()) else {
+        let Some((here, bus)) = here.zip(bus) else {
             return false;
         };
         let closed = match &here {
@@ -163,6 +166,7 @@ impl Watcher {
     /// could not.
     pub(super) async fn watch(mut self, monitor: Connection) -> Result<Duration> {
         let guid = monitor.server_guid().to_string();
+        let shown = self.shown.clone();
         let bus = "org.freedesktop.DBus";
         let rules = [
             format!("type='method_call',interface='{SERVER}',member='Notify'"),
@@ -192,16 +196,24 @@ impl Watcher {
         let server = |name: &Option<String>| name.clone().map(|name| (guid.clone(), name));
         self.shown.served_by(server(&self.server));
         self.shown.set_bus(Some(self.bus.clone()));
-        while let Some(message) = heard.next().await {
-            match message {
-                Ok(message) => {
-                    self.hear(&message).await;
-                    self.shown.served_by(server(&self.server));
+        let asks = self.bus.clone();
+        let listen = async {
+            while let Some(message) = heard.next().await {
+                match message {
+                    Ok(message) => {
+                        self.hear(&message).await;
+                        self.shown.served_by(server(&self.server));
+                    }
+                    Err(e) => warn!(error = %e, "Error reading from monitor stream"),
                 }
-                Err(e) => warn!(error = %e, "Error reading from monitor stream"),
             }
+        };
+        // Either can be dropped alone, and is of no use without the other.
+        tokio::select! {
+            () = listen => {}
+            () = asks.closed() => {}
         }
-        self.shown.set_bus(None);
+        shown.set_bus(None);
         Ok(since.elapsed())
     }
 
@@ -660,13 +672,14 @@ mod tests {
         let (here, sent) = notify("one").await;
         assert_eq!(sent["title"], "one");
 
-        let dropped = std::mem::take(&mut *made.lock().unwrap());
-        for connection in dropped {
-            connection.close().await.unwrap();
+        // Each of the two can be dropped alone.
+        for dropped in [1, 0] {
+            let both = std::mem::take(&mut *made.lock().unwrap());
+            both[dropped].clone().close().await.unwrap();
+            until(|| !plugin.is_backend_available()).await;
+            until(|| plugin.is_backend_available()).await;
+            assert_eq!(notify("two").await.1["title"], "two");
         }
-        until(|| !plugin.is_backend_available()).await;
-        until(|| plugin.is_backend_available()).await;
-        assert_eq!(notify("two").await.1["title"], "two");
         // The same server still shows the one from before.
         desktop.dismiss(here).await;
         assert_eq!(Setup::at(&phone, PHONE).await, cancel(&sent["id"]));
