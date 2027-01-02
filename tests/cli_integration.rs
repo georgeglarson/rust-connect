@@ -244,6 +244,7 @@ fn a_reader_that_has_enough_is_no_error() {
         .output()
         .expect("run");
     assert_eq!(String::from_utf8_lossy(&ran.stderr), "");
+    assert!(ran.status.success());
 }
 
 #[test]

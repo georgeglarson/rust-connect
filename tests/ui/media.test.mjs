@@ -79,6 +79,9 @@ test('only what the player can do is offered', () => {
   assert.ok(p.button('Pause').disabled);
   p.show({ ...song, canPause: false, isPlaying: false });
   assert.ok(!p.button('Play').disabled);
+  // What a Mac says of a player without one.
+  p.show({ ...song, volume: -1 });
+  assert.ok(!there(p.line('Volume')));
 });
 
 test('the position goes on while it plays, and not past the end', () => {

@@ -19,10 +19,11 @@ async fn main() -> Result<()> {
     if let Some(command) = &cli.command {
         let mut out = std::io::stdout();
         if let Err(e) = rust_connect::cli::run(&cli, command, &mut out) {
-            // `| head -1` has read enough: nothing to tell.
-            if !e.is_closed_pipe() {
-                eprintln!("{e}");
+            // `| head -1` has read enough.
+            if e.is_closed_pipe() {
+                return Ok(());
             }
+            eprintln!("{e}");
             std::process::exit(e.exit_code());
         }
         return Ok(());

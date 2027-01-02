@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `rust-connect media DEVICE play` after a pause could go to another player of
   the phone, such as the Google app, and nothing played. Without `--player` it
-  means the player that was the last to play now.
+  now means the player that was the last to play since the phone connected.
 - A player without a volume, as a Mac has it, was shown with volume -1.
 - `rust-connect status | head -1` and the like no longer end with "Broken pipe".
 - The steps for `/dev/uinput` in docs/troubleshooting.md work without the source
